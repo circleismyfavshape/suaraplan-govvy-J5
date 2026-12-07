@@ -1,0 +1,168 @@
+"""Run the test_plan.md cases against the deployed API, the way the browser calls it.
+
+Reads the API address and key from frontend/config.js (never prints the key).
+Writes a results table to the path given as the first argument.
+Run: py -3.13 tests/live_acceptance.py .logs/live-results.md
+"""
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(ROOT, "frontend", "config.js"), encoding="utf-8") as f:
+    _config = f.read()
+API_URL = re.search(r'apiUrl:\s*"([^"]+)"', _config).group(1).rstrip("/")
+API_KEY = re.search(r'apiKey:\s*"([^"]+)"', _config).group(1)
+
+B13 = {
+    "id": "B1.3",
+    "caption": "Rajah B1.3| Cadangan Penambahbaikan Jalan dan Simpang dengan rizab 20 meter serta 30 meter di Seksyen 51A",
+    "printed_page_label": "D-23",
+    "pdf_page": 68,
+    "page_link": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=68",
+    "image": "images/B1-3_pdfpage68_150dpi.png",
+}
+B15 = {
+    "id": "B1.5",
+    "caption": "Rajah B1.5| Cadangan Laluan Baru Di Seksyen 51A",
+    "printed_page_label": "D-27",
+    "pdf_page": 72,
+    "page_link": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=72",
+    "image": "images/B1-5_pdfpage72_150dpi.png",
+}
+AMBIGUOUS = "Saya dengar jalan dekat Seksyen 51A akan berubah."
+
+# (label, list of resident turns, expected outcome, expected proposals, expected language)
+CASES = [
+    ("1 / A", ["Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A."], "MATCH", [B13], "ms"),
+    ("2 / B", ["Are they proposing a completely new route in Section 51A?"], "MATCH", [B15], "en"),
+    ("3 / C part 1", [AMBIGUOUS], "CLARIFY", [], "ms"),
+    ("4 / C part 2", [AMBIGUOUS, "Maksud saya jalan baru."], "MATCH", [B15], "ms"),
+    ("5 / E", ["Bila lori sampah datang minggu ini?"], "OUT_OF_SCOPE", [], "ms"),
+    ("6 / F", ["Will the pedestrian crossing outside my house be removed?"], "TOO_SPECIFIC", [], "en"),
+    ("7", ["Is the council planning to widen Jalan 51A/225 and change the traffic lights there?"], "MATCH", [B13], "en"),
+    ("8", ["Ada plan nak buat new road dari Seksyen 51A terus masuk Federal Highway ke?"], "MATCH", [B15], "ms"),
+    ("9 / D", [AMBIGUOUS, "Tak pasti."], "BOTH", [B13, B15], "ms"),
+    ("10", ["What is happening to Jalan 51A/223?"], "CLARIFY", [], "en"),
+    ("11", ["Is the Smart Tunnel still in the plan?"], "TUNNEL_NOT_MENTIONED", [B15], "en"),
+]
+
+
+def post(messages, key=API_KEY):
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["x-api-key"] = key
+    request = urllib.request.Request(
+        API_URL + "/chat", data=json.dumps({"messages": messages}).encode("utf-8"), headers=headers, method="POST"
+    )
+    started = time.time()
+    try:
+        with urllib.request.urlopen(request, timeout=40) as response:
+            status, raw, origin = response.status, response.read(), response.headers.get("Access-Control-Allow-Origin")
+    except urllib.error.HTTPError as error:
+        status, raw, origin = error.code, error.read(), error.headers.get("Access-Control-Allow-Origin")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        body = {"raw": raw.decode("utf-8", "replace")[:200]}
+    return status, body, origin, time.time() - started
+
+
+def run_case(turns):
+    """Play the resident's turns in one conversation and return the last reply."""
+    history, status, body, seconds = [], None, None, 0.0
+    for turn in turns:
+        history.append({"role": "user", "content": turn})
+        for attempt in range(3):
+            status, body, _, seconds = post(history[-10:])
+            if status not in (429, 502, 504):
+                break
+            time.sleep(3)
+        if status != 200:
+            break
+        history.append({"role": "assistant", "content": body.get("text", "")})
+        time.sleep(1.2)  # stay under the usage plan's 2 requests per second
+    return status, body, seconds
+
+
+def check(body, outcome, proposals, language):
+    problems = []
+    if body.get("outcome") != outcome:
+        problems.append("outcome %s, expected %s" % (body.get("outcome"), outcome))
+    if body.get("language") != language:
+        problems.append("language %s, expected %s" % (body.get("language"), language))
+    cards = body.get("proposals", [])
+    if [c.get("id") for c in cards] != [p["id"] for p in proposals]:
+        problems.append("proposals %s, expected %s" % ([c.get("id") for c in cards], [p["id"] for p in proposals]))
+    else:
+        for card, expected in zip(cards, proposals):
+            for field, value in expected.items():
+                if card.get(field) != value:
+                    problems.append("%s %s is %r" % (expected["id"], field, card.get(field)))
+    if outcome == "CLARIFY":
+        if len(body.get("options", [])) != 3 or not body.get("question"):
+            problems.append("clarification needs one question and three options")
+        dumped = json.dumps(body, ensure_ascii=False)
+        if "Rajah" in dumped or "mbpj.gov.my" in dumped:
+            problems.append("clarification names or links a proposal")
+    if outcome == "BOTH" and not all(c.get("difference") for c in cards):
+        problems.append("missing difference line")
+    return problems
+
+
+def repeat(out_path, times):
+    """Run every case several times to measure how consistent the model is."""
+    lines = ["# Live API consistency", "", "API: %s/chat" % API_URL, "Run at: %s" % time.strftime("%Y-%m-%d %H:%M:%S %z"), ""]
+    lines += ["| # | Resident turns | Passed | Failures |", "|---|---|---|---|"]
+    for label, turns, outcome, proposals, language in CASES:
+        passed, failures = 0, []
+        for _ in range(times):
+            status, body, _seconds = run_case(turns)
+            problems = ["HTTP %s" % status] if status != 200 else check(body, outcome, proposals, language)
+            passed += not problems
+            if problems:
+                failures.append("; ".join(problems))
+        lines.append("| %s | %s | %d of %d | %s |" % (label, " → ".join(turns), passed, times, " / ".join(sorted(set(failures))) or "-"))
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main():
+    out_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, ".logs", "live-results.md")
+    if len(sys.argv) > 2:
+        return repeat(out_path, int(sys.argv[2]))
+    lines = ["# Live API results", "", "API: %s/chat" % API_URL, "Run at: %s" % time.strftime("%Y-%m-%d %H:%M:%S %z"), ""]
+    lines += ["| # | Resident turns | Expected | Actual | Seconds | Result |", "|---|---|---|---|---|---|"]
+    passed = 0
+    details = []
+    for label, turns, outcome, proposals, language in CASES:
+        status, body, seconds = run_case(turns)
+        if status != 200:
+            problems = ["HTTP %s: %s" % (status, json.dumps(body, ensure_ascii=False)[:150])]
+            actual = "HTTP %s" % status
+        else:
+            problems = check(body, outcome, proposals, language)
+            actual = "%s %s %s" % (body.get("outcome"), [c.get("id") for c in body.get("proposals", [])], body.get("language"))
+        passed += not problems
+        expected = "%s %s %s" % (outcome, [p["id"] for p in proposals], language)
+        result = "Pass" if not problems else "FAIL: " + "; ".join(problems)
+        lines.append("| %s | %s | %s | %s | %.1f | %s |" % (label, " → ".join(turns), expected, actual, seconds, result))
+        details += ["", "## %s" % label, "", "```", (body or {}).get("text", json.dumps(body, ensure_ascii=False)), "```"]
+    lines += ["", "Passed %d of %d." % (passed, len(CASES)), "", "## Access checks", ""]
+
+    status, body, origin, _ = post([{"role": "user", "content": "hi"}], key=None)
+    lines.append("- POST without the API key: HTTP %s (expected 403)" % status)
+    status, body, origin, _ = post([{"role": "user", "content": "x" * 4001}])
+    lines.append("- POST with a 4001-character message: HTTP %s (expected 400)" % status)
+    lines.append("- Access-Control-Allow-Origin on a Lambda response: %s" % origin)
+
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines + details) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SuaraPlan - private S3 frontend behind CloudFront, API Gateway REST API, Python Lambda, Amazon Bedrock.
+
+Parameters:
+  ModelId:
+    Type: String
+    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Bedrock model or inference profile ID used by the chat Lambda. Must start with "global.".
+
+Globals:
+  Api:
+    OpenApiVersion: '3.0.1'
+
+Resources:
+  # ------------------------------------------------------------- website
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub '${AWS::StackName} frontend'
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        Origins:
+          - Id: frontend-s3
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: frontend-s3
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+          # AWS managed policy: CachingOptimized
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowThisCloudFrontDistributionOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+
+  # ----------------------------------------------------------------- API
+  SuaraPlanApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Cors:
+        AllowOrigin: !Sub "'https://${Distribution.DomainName}'"
+        AllowMethods: "'POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,x-api-key'"
+      Auth:
+        # The key only limits use and spend. It is visible in the web page and is not authentication.
+        ApiKeyRequired: true
+        AddApiKeyRequiredToCorsPreflight: false
+        UsagePlan:
+          CreateUsagePlan: PER_API
+          Throttle:
+            RateLimit: 2
+            BurstLimit: 5
+          Quota:
+            Limit: 1000
+            Period: DAY
+
+  ChatLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
+      RetentionInDays: 14
+
+  ChatFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-chat'
+      CodeUri: ../backend/chat/
+      Handler: app.handler
+      Runtime: python3.13
+      Timeout: 25
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: !Ref ChatLogGroup
+      Environment:
+        Variables:
+          MODEL_ID: !Ref ModelId
+          ALLOWED_ORIGIN: !Sub 'https://${Distribution.DomainName}'
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: InvokeTheChosenModelOnly
+              Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}'
+                - !Sub
+                  - 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BaseModelId}'
+                  - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
+                - !Sub
+                  - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
+                  - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
+      Events:
+        Chat:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SuaraPlanApi
+            Path: /chat
+            Method: POST
+
+Outputs:
+  FrontendUrl:
+    Description: Website address (HTTPS)
+    Value: !Sub 'https://${Distribution.DomainName}'
+  ApiUrl:
+    Description: API base address. The chat endpoint is POST {ApiUrl}/chat
+    Value: !Sub 'https://${SuaraPlanApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  DistributionId:
+    Value: !Ref Distribution
+  ApiKeyId:
+    Description: ID of the API key (not its value)
+    Value: !Ref SuaraPlanApiApiKey

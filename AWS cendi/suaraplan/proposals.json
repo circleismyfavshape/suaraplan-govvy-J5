@@ -1,0 +1,111 @@
+{
+  "catalogue_version": "2026-12-07",
+  "consultation": {
+    "name_ms": "Program Publisiti dan Penyertaan Awam bagi Penyediaan Cadangan Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 dan 51A Petaling Jaya",
+    "period": "26 September 2025 - 27 October 2025",
+    "status_label": "HISTORICAL EXAMPLE - this consultation closed on 27 October 2025. Not a live consultation.",
+    "period_source": "Feedback form, page 2, item 8: 'Tempoh publisiti dan penyertaan awam adalah 26 September 2025 hingga 27 Oktober 2025'",
+    "announcement_page": "https://www.mbpj.gov.my/ms/mbpj/pusat-media/pengumuman/draf-rancangan-kawasan-khas-rkk-seksyen-19-51-51a-petaling-jaya",
+    "feedback_form_url": "https://www.mbpj.gov.my/sites/default/files/borang_maklumbalas.pdf",
+    "feedback_form_fields_relevant": "Form page 3 asks for: Perkara, Bantahan/Cadangan/Pandangan, Kawasan, Mukasurat, Peta (Guna Tanah), Penyataan Bertulis. A resident must cite area, page and map."
+  },
+  "source_document": {
+    "title": "Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A, Petaling Jaya",
+    "official_url": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf",
+    "found_via": "Linked as 'DRAF RANCANGAN KAWASAN KHAS (RKK) SEKSYEN 19, 51 & 51A, PETALING JAYA' on the MBPJ announcement page above, next to the feedback form. Checked 2026-12-07.",
+    "http_status_2026_12_07": 200,
+    "served_as": "Content-Type: application/pdf, no Content-Disposition: attachment header (should open inline in desktop browsers)",
+    "last_modified_header": "Mon, 29 Sep 2025 08:23:49 GMT",
+    "pdf_creation_date": "2025-09-29 13:09 +08:00",
+    "size_bytes": 38672913,
+    "sha1": "9f03c5b853e71e8dae03ce4bcd20854b0818bf86",
+    "page_count": 164,
+    "pdf_has_page_labels": false,
+    "page_numbering_note": "The PDF has no embedded page labels, so a #page=N link opens physical page N (one-based). Printed labels on the pages (e.g. D-23) are different from the viewer page numbers."
+  },
+  "superseded_url_from_brief": {
+    "url": "https://www.mbpj.gov.my/sites/default/files/draf_rkk_seksyen_19_51_51a_petaling_jaya.pdf",
+    "status_2026_12_07": "HTTP 404 (Halaman tidak dijumpai). Do not use in the app.",
+    "what_it_was": "An earlier draft (PDF created 2024-04-27, 126 pages), retrieved from the Internet Archive snapshot of 2025-04-15 (sha1 c030d2c3fe62943e79cc904d78b3538055517a46). It predates the Sept 2025 exhibition and differs from it: B1.3 was on PDF page 79 (label B-10), and B1.5 was on PDF page 83 (label B-14) with the caption 'Cadangan Laluan Baru Di Seksyen 51A dan Laluan Smart Tunnel'. The earlier research notes came from this version."
+  },
+  "proposals": [
+    {
+      "id": "B1.3",
+      "type": "EXISTING_ROADS_AND_JUNCTIONS",
+      "area": "Seksyen 51A",
+      "caption_ms_exact": "Rajah B1.3| Cadangan Penambahbaikan Jalan dan Simpang dengan rizab 20 meter serta 30 meter di Seksyen 51A",
+      "caption_note": "In the PDF the caption wraps across two lines after 'di'. Text above is joined with a single space.",
+      "description_ms": "Cadangan menaik taraf jalan dan simpang SEDIA ADA di Seksyen 51A. Ini termasuk penambahbaikan jalan PJ13-PJ18 (Jalan 51A/223, 51A/229, 51A/224, 51A/225, 51A/219 dan jalan sehala bersebelahan Hong Leong Bank) dan penambahbaikan simpang PS06-PS12, contohnya menukar bulatan Persiaran PP Narayanan/Jalan 51A/224/Jalan 51A/229 kepada simpang berlampu isyarat.",
+      "description_en": "Proposed upgrades to EXISTING roads and junctions in Section 51A. This includes road improvements PJ13-PJ18 (Jalan 51A/223, 51A/229, 51A/224, 51A/225, 51A/219 and the one-way road beside Hong Leong Bank) and junction improvements PS06-PS12, for example converting the Persiaran PP Narayanan/Jalan 51A/224/Jalan 51A/229 roundabout into a signalised junction.",
+      "catalogue_items_from_document": [
+        "PJ13 Jalan 51A/223, 0.85 km: road and junction improvement (20 m reserve)",
+        "PJ14 Jalan 51A/229, 0.90 km: road and junction improvement (table says 20 m reserve; justification text on PDF page 66 says 30 m - document is internally inconsistent)",
+        "PJ15 Jalan 51A/224, 0.60 km: one-way to two-way, 1 lane to 4 lanes",
+        "PJ16 Jalan 51A/225, 1.53 km: road and junction improvement (20 m reserve)",
+        "PJ17 Jalan Sehala (beside Hong Leong Bank), 0.34 km: road and junction improvement, one-way direction changed to northbound (20 m reserve)",
+        "PJ18 Jalan 51A/219, 0.76 km: road improvement, southern part becomes one-way, Federal Highway 2 entry/exit relocated",
+        "PS06 Persiaran PP Narayanan/Jalan 14/48 (T-junction): added lane for westbound U-turn",
+        "PS07 Persiaran PP Narayanan/Jalan 51A/224/Jalan 51A/229 (roundabout): redesign to signalised four-way junction, added lanes",
+        "PS08 Jalan 51A/229 with Jalan 14/56 and Jalan 22/49 (left-in/left-out): added lane",
+        "PS09 Jalan 51A/223/Jalan Dato Jamil Rais 14/15 (T-junction): improved signalised junction",
+        "PS10 Jalan 51A/225/one-way road beside Hong Leong Bank (T-junction): improved signalised junction",
+        "PS11 Jalan 51A/219/one-way road beside Hong Leong Bank (T-junction): improved signalised junction",
+        "PS12 Persiaran PP Narayanan/Lebuhraya Persekutuan 2/Jalan Templer (interchange): proposed traffic management (Diverging Diamond Interchange)",
+        "Estimated cost RM 66,800,000; phases 2026-2027, 2028-2030, 2031-2035"
+      ],
+      "supporting_text_pages": "PDF pages 66-67 (printed labels D-21 to D-22), Tindakan B1.1 'Menambah baik jalan dan persimpangan sedia ada di Seksyen 51A'",
+      "printed_page_label": "D-23",
+      "pdf_page": 68,
+      "official_url": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf",
+      "page_link": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=68",
+      "image_file": "images/B1-3_pdfpage68_150dpi.png",
+      "image_contents": "Full page rendered at 150 dpi: caption, aerial-photo map with PJ13-PJ18 and PS06-PS12 markers, PETUNJUK legend, PELAN LOKASI inset, printed label D-23",
+      "verification": {
+        "caption_verified": true,
+        "caption_method": "Extracted from the PDF text layer of the official 2025 file and visually confirmed on the rendered page",
+        "map_image_verified": true,
+        "map_method": "Rendered PDF page 68 locally (PyMuPDF) and inspected: caption, map, legend and D-23 label all present on that page",
+        "page_link_destination_verified": "PARTIAL",
+        "page_link_method": "Structurally verified: the PDF has no page labels, so #page=68 maps to physical page 68, which holds the caption and map. The URL returns HTTP 200 inline PDF. NOT yet clicked through in a desktop PDF viewer: the agent's browser pane downloads PDFs instead of displaying them. A human check is required (see HANDOFF.md).",
+        "verified_on": "2026-12-07"
+      }
+    },
+    {
+      "id": "B1.5",
+      "type": "NEW_ROUTES",
+      "area": "Seksyen 51A",
+      "caption_ms_exact": "Rajah B1.5| Cadangan Laluan Baru Di Seksyen 51A",
+      "caption_note": "The Sept 2025 caption does NOT mention a Smart Tunnel. The earlier 2024 draft's caption did ('... dan Laluan Smart Tunnel'). The phrase 'smart tunnel' does not appear anywhere in the 2025 PDF's text layer.",
+      "description_ms": "Cadangan laluan BAHARU di Seksyen 51A (LB03-LB06, jumlah 1.68 km): tanjakan berarah dari Jalan 51A/223 ke Jalan 51A/225, laluan sambungan Jalan 51A/223, laluan masuk dari susur keluar persimpangan bertingkat Lebuhraya Persekutuan (dari Jalan Templer dan Persiaran PP Narayanan) ke Seksyen 51A, dan tanjakan berarah dari Seksyen 51A ke Lebuhraya Persekutuan arah Klang.",
+      "description_en": "Proposed NEW routes in Section 51A (LB03-LB06, 1.68 km in total): a directional ramp from Jalan 51A/223 to Jalan 51A/225, a Jalan 51A/223 link road, a new entry into Section 51A from the Federal Highway interchange exit ramp (from Jalan Templer and Persiaran PP Narayanan), and a directional ramp from Section 51A onto the Federal Highway towards Klang.",
+      "catalogue_items_from_document": [
+        "LB03 Directional ramp from Jalan 51A/223 to Jalan 51A/225, 0.38 km, new road, 1 lane",
+        "LB04 Jalan 51A/223 link road, 0.40 km, new road, 2 lanes (justification: new route between Jalan 51A/223 and Jalan Barat as alternative exit/entry)",
+        "LB05 Entry from the Federal Highway interchange exit ramp (from Jalan Templer and Psn PP Narayanan) into Section 51A, 0.30 km, new road, 1 lane",
+        "LB06 Directional ramp from Section 51A to the Federal Highway towards Klang, 0.60 km, new road, 1 lane",
+        "Estimated cost RM 68,000,000; phases 2026-2027, 2028-2030, 2031-2035"
+      ],
+      "supporting_text_pages": "PDF page 71 (printed label D-26), Tindakan B1.2 'Membina jalan dan persimpangan baru di Seksyen 51A'",
+      "printed_page_label": "D-27",
+      "pdf_page": 72,
+      "official_url": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf",
+      "page_link": "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=72",
+      "image_file": "images/B1-5_pdfpage72_150dpi.png",
+      "image_contents": "Full page rendered at 150 dpi: caption, aerial-photo map with LB3-LB6 markers and red new-route lines, PETUNJUK legend, PELAN LOKASI inset, printed label D-27",
+      "verification": {
+        "caption_verified": true,
+        "caption_method": "Extracted from the PDF text layer of the official 2025 file and visually confirmed on the rendered page",
+        "map_image_verified": true,
+        "map_method": "Rendered PDF page 72 locally (PyMuPDF) and inspected: caption, map, legend and D-27 label all present on that page",
+        "page_link_destination_verified": "PARTIAL",
+        "page_link_method": "Structurally verified: the PDF has no page labels, so #page=72 maps to physical page 72, which holds the caption and map. The URL returns HTTP 200 inline PDF. NOT yet clicked through in a desktop PDF viewer. A human check is required (see HANDOFF.md).",
+        "verified_on": "2026-12-07"
+      }
+    }
+  ],
+  "not_verified_or_out_of_scope": [
+    "Effects on individual houses, lots, crossings or pedestrian facilities. The maps show 'Jejantas Pejalan Kaki Sedia ada' (existing pedestrian overpasses) in the legend, but nothing in B1.3 or B1.5 was checked for the removal of any specific crossing.",
+    "Whether MBPJ adopted, changed or gazetted these proposals after the consultation closed on 27 Oct 2025.",
+    "Map marker numbering: the B1.5 map labels routes 'LB3'-'LB6'; the table uses 'LB03'-'LB06'. They are treated as the same items."
+  ]
+}

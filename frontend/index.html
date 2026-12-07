@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuaraPlan</title>
+<style>
+  :root {
+    --bg: #0f1418; --panel: #182128; --panel2: #1f2b34; --line: #2e3d48;
+    --text: #e8eef2; --muted: #9db0bd; --accent: #c8f560; --accent-text: #10160a;
+    --warn-bg: #3a2f10; --warn-line: #8a6d1c; --warn-text: #ffe39a; --error: #ff9c9c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  p { margin: 0 0 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: .875rem; }
+  .banner { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-text); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+  .banner strong { display: block; }
+  #thread { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
+  .msg { border-radius: 12px; padding: 10px 12px; max-width: 100%; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--panel2); max-width: 85%; white-space: pre-wrap; }
+  .msg.bot { align-self: stretch; background: var(--panel); border: 1px solid var(--line); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0; background: var(--bg); }
+  .caption { font-weight: 700; margin-bottom: 6px; }
+  .label { font-weight: 600; }
+  .map { display: block; margin: 10px 0 4px; }
+  .map img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .pages { font-weight: 600; margin-top: 8px; }
+  a { color: var(--accent); }
+  .historical { font-style: italic; color: var(--muted); margin-top: 6px; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button.quiet { padding: 4px 10px; font-size: .875rem; }
+  .tools { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+  form { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 12px; }
+  textarea { flex: 1; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 48px; max-height: 160px; resize: vertical; }
+  textarea:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -3px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error { color: var(--error); }
+  .draft h2 { font-size: 1.1rem; margin: 0 0 6px; }
+  .draft dl { margin: 10px 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .draft dt { color: var(--muted); }
+  .draft dd { margin: 0; overflow-wrap: anywhere; }
+  .draft label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  .draft textarea { width: 100%; min-height: 110px; max-height: 320px; }
+  .draft pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 6px 0 10px; font: .875rem/1.45 ui-monospace, Consolas, monospace; }
+  @media (max-width: 480px) { .draft dl { grid-template-columns: 1fr; } .draft dt { margin-top: 6px; } }
+  footer { margin: 8px 0 24px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>SuaraPlan</h1>
+    <p>Cari cadangan pelan MBPJ di sebalik kebimbangan anda, kemudian semak sendiri peta asal majlis.</p>
+    <p class="muted">Find the MBPJ plan proposal behind your concern, then check the council's original map yourself.</p>
+    <div class="banner" role="note">
+      <strong>Contoh sejarah / Historical example</strong>
+      Konsultasi awam ini berlangsung 26 Sep – 27 Okt 2025 dan telah ditutup. This public consultation ran from 26 Sep to 27 Oct 2025 and is closed.
+    </div>
+    <p class="small muted"><strong>Skop demo / Demo scope:</strong> 2 cadangan jalan di Seksyen 51A, Petaling Jaya, daripada Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 &amp; 51A (MBPJ, versi 29 Sep 2025).</p>
+  </header>
+
+  <section id="thread" aria-live="polite" aria-label="Perbualan / Conversation"></section>
+
+  <form id="form">
+    <textarea id="input" rows="2" maxlength="4000" aria-label="Kebimbangan anda / Your concern" placeholder="Tulis kebimbangan anda di sini / Type your concern here"></textarea>
+    <button class="primary" id="send" type="submit">Hantar / Send</button>
+    <button id="reset" type="button">Mula semula / Start over</button>
+  </form>
+
+  <footer class="small muted">
+    Demo pertandingan, bukan perkhidmatan rasmi MBPJ. Peta dan rujukan datang daripada rekod yang telah disemak, bukan dijana oleh AI.<br>
+    Hackathon demo, not an official MBPJ service. Maps and references come from checked records, not from AI output.
+  </footer>
+</main>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+  var OPENING = "What concerns you about the roads in Seksyen 51A? You can write in BM or English.";
+  var SOURCE_PREFIX = "https://www.mbpj.gov.my/";
+  var config = window.APP_CONFIG || {};
+  var thread = document.getElementById("thread");
+  var form = document.getElementById("form");
+  var input = document.getElementById("input");
+  var sendButton = document.getElementById("send");
+  var history = [];
+  var busy = false;
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function labelled(label, text) {
+    var p = el("p");
+    p.appendChild(el("span", "label", label + ": "));
+    p.appendChild(document.createTextNode(text));
+    return p;
+  }
+
+  function addMessage(node) {
+    thread.appendChild(node);
+    node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return node;
+  }
+
+  function disableOptions() {
+    thread.querySelectorAll(".options button").forEach(function (b) { b.disabled = true; });
+  }
+
+  function setBusy(value) {
+    busy = value;
+    sendButton.disabled = value;
+  }
+
+  function copyButton(text) {
+    var button = el("button", "quiet", "Salin / Copy");
+    button.type = "button";
+    button.addEventListener("click", function () {
+      navigator.clipboard.writeText(text).then(function () {
+        button.textContent = "Disalin / Copied";
+        setTimeout(function () { button.textContent = "Salin / Copy"; }, 1500);
+      }, function () {
+        button.textContent = "Tidak dapat menyalin / Could not copy";
+      });
+    });
+    return button;
+  }
+
+  function renderCard(card, language) {
+    var box = el("div", "card");
+    box.appendChild(el("div", "caption", card.caption));
+    box.appendChild(labelled(card.summary_label, card.summary));
+    if (card.reason) box.appendChild(labelled(card.reason_label, card.reason));
+    if (card.difference) box.appendChild(labelled(card.difference_label, card.difference));
+
+    var mapLink = el("a", "map");
+    mapLink.href = card.image;
+    mapLink.target = "_blank";
+    mapLink.rel = "noopener";
+    var img = el("img");
+    img.src = card.image_preview;
+    img.alt = card.image_alt;
+    img.loading = "lazy";
+    mapLink.appendChild(img);
+    box.appendChild(mapLink);
+
+    box.appendChild(el("p", "pages", card.page_line));
+    // Only link to the council's own site, whatever the API returned.
+    if (typeof card.page_link === "string" && card.page_link.indexOf(SOURCE_PREFIX) === 0) {
+      var p = el("p");
+      var link = el("a", null, card.link_label);
+      link.href = card.page_link;
+      link.target = "_blank";
+      link.rel = "noopener";
+      p.appendChild(link);
+      box.appendChild(p);
+      box.appendChild(el("p", "small muted", card.link_hint));
+      var confirm = el("button", null, DRAFT_TEXT[language].confirm);
+      confirm.type = "button";
+      confirm.addEventListener("click", function () { openDraft(card, language); });
+      box.appendChild(confirm);
+    }
+    return box;
+  }
+
+  // ---- Feedback draft. Built in the browser from the confirmed catalogue record and the
+  // resident's own words. No AI writes or rewrites any part of it.
+  var DRAFT_TEXT = {
+    ms: {
+      confirm: "Ya, ini cadangannya. Sediakan draf maklum balas",
+      heading: "Draf maklum balas",
+      closed: "Konsultasi ini ditutup pada 27 Okt 2025, jadi draf ini tidak boleh dihantar. Anda boleh menyalinnya untuk simpanan sendiri.",
+      label: "Pemerhatian atau soalan anda, dalam kata-kata anda sendiri",
+      prefilled: "Ini ialah apa yang anda tulis tadi. Ubah supaya ia menyatakan apa yang anda mahu tanya atau beritahu majlis.",
+      empty: "Tulis pemerhatian atau soalan anda dahulu.",
+      preview: "Teks yang akan disalin",
+      copy: "Salin draf",
+      copied: "Draf disalin",
+      failed: "Tidak dapat menyalin. Pilih teks di atas dan salin secara manual.",
+      title: "DRAF MAKLUM BALAS (contoh sejarah: konsultasi ditutup 27 Okt 2025)",
+      fields: { document: "Dokumen", area: "Kawasan", map: "Peta", page: "Mukasurat", source: "Sumber", statement: "Penyataan bertulis" },
+      page: function (card) { return card.printed_page_label + " (halaman PDF " + card.pdf_page + ")"; }
+    },
+    en: {
+      confirm: "Yes, this is the one. Prepare a feedback draft",
+      heading: "Feedback draft",
+      closed: "This consultation closed on 27 Oct 2025, so this draft cannot be submitted. You can copy it for your own records.",
+      label: "Your observation or question, in your own words",
+      prefilled: "This is what you wrote earlier. Edit it to say what you want to ask or tell the council.",
+      empty: "Write your observation or question first.",
+      preview: "Text that will be copied",
+      copy: "Copy draft",
+      copied: "Draft copied",
+      failed: "Could not copy. Select the text above and copy it by hand.",
+      title: "FEEDBACK DRAFT (historical example: consultation closed 27 Oct 2025)",
+      fields: { document: "Dokumen (Document)", area: "Kawasan (Area)", map: "Peta (Map)", page: "Mukasurat (Page)", source: "Sumber (Source)", statement: "Penyataan bertulis (Written statement)" },
+      page: function (card) { return card.printed_page_label + " (PDF viewer page " + card.pdf_page + ")"; }
+    }
+  };
+
+  function draftRows(card, t) {
+    return [
+      [t.fields.document, card.document_title],
+      [t.fields.area, card.area],
+      [t.fields.map, card.caption],
+      [t.fields.page, t.page(card)],
+      [t.fields.source, card.page_link]
+    ];
+  }
+
+  function draftText(card, t, statement) {
+    var lines = [t.title, ""];
+    draftRows(card, t).forEach(function (row) { lines.push(row[0] + ": " + row[1]); });
+    lines.push("", t.fields.statement + ":", statement.trim());
+    return lines.join("\n");
+  }
+
+  function openDraft(card, language) {
+    var t = DRAFT_TEXT[language];
+    var old = document.getElementById("draft");
+    if (old) old.remove();
+    var firstWords = "";
+    for (var i = 0; i < history.length; i++) {
+      if (history[i].role === "user") { firstWords = history[i].content; break; }
+    }
+
+    var box = el("div", "msg bot draft");
+    box.id = "draft";
+    box.appendChild(el("h2", null, t.heading));
+    box.appendChild(el("p", "small muted", t.closed));
+    var list = el("dl");
+    draftRows(card, t).forEach(function (row) {
+      list.appendChild(el("dt", null, row[0]));
+      list.appendChild(el("dd", null, row[1]));
+    });
+    box.appendChild(list);
+
+    var label = el("label", null, t.label);
+    label.htmlFor = "draft-statement";
+    box.appendChild(label);
+    var statement = el("textarea");
+    statement.id = "draft-statement";
+    statement.maxLength = 4000;
+    statement.value = firstWords;
+    box.appendChild(statement);
+    var hint = el("p", "small muted", firstWords ? t.prefilled : "");
+    box.appendChild(hint);
+
+    box.appendChild(el("p", "label", t.preview));
+    var preview = el("pre");
+    preview.id = "draft-preview";
+    box.appendChild(preview);
+    var copy = el("button", "primary", t.copy);
+    copy.type = "button";
+    copy.id = "draft-copy";
+    box.appendChild(copy);
+    var status = el("p", "small muted");
+    status.id = "draft-status";
+    status.setAttribute("role", "status");
+    box.appendChild(status);
+
+    function refresh() {
+      var hasText = statement.value.trim().length > 0;
+      preview.textContent = draftText(card, t, statement.value);
+      copy.disabled = !hasText;
+      status.textContent = hasText ? "" : t.empty;
+    }
+    statement.addEventListener("input", refresh);
+    copy.addEventListener("click", function () {
+      navigator.clipboard.writeText(preview.textContent).then(function () {
+        status.textContent = t.copied;
+      }, function () {
+        status.textContent = t.failed;
+      });
+    });
+    refresh();
+    addMessage(box);
+    statement.focus();
+  }
+
+  function renderReply(data) {
+    var box = el("div", "msg bot");
+    (data.intro || []).forEach(function (line) { box.appendChild(el("p", null, line)); });
+    var language = data.language === "en" ? "en" : "ms";
+    (data.proposals || []).forEach(function (card) { box.appendChild(renderCard(card, language)); });
+    if (data.question) box.appendChild(el("p", null, data.question));
+    if (data.options && data.options.length) {
+      var options = el("div", "options");
+      data.options.forEach(function (option) {
+        var button = el("button", null, option.label);
+        button.type = "button";
+        button.addEventListener("click", function () { send(option.send); });
+        options.appendChild(button);
+      });
+      box.appendChild(options);
+    }
+    (data.outro || []).forEach(function (line) { box.appendChild(el("p", null, line)); });
+    if (data.historical) box.appendChild(el("p", "historical", data.historical));
+    var tools = el("div", "tools");
+    tools.appendChild(copyButton(data.text || ""));
+    box.appendChild(tools);
+    return box;
+  }
+
+  function showError(message, retry) {
+    var box = el("div", "msg bot");
+    box.appendChild(el("p", "error", message));
+    var button = el("button", null, "Cuba lagi / Try again");
+    button.type = "button";
+    button.addEventListener("click", function () { box.remove(); retry(); });
+    box.appendChild(button);
+    addMessage(box);
+  }
+
+  function request() {
+    if (!config.apiUrl) {
+      showError("Aplikasi belum dikonfigurasi (config.js). / The app is not configured yet (config.js).", request);
+      return;
+    }
+    setBusy(true);
+    var waiting = el("div", "msg bot");
+    waiting.appendChild(el("span", "spinner"));
+    waiting.appendChild(document.createTextNode("Sedang menyemak… / Checking…"));
+    addMessage(waiting);
+
+    fetch(config.apiUrl.replace(/\/+$/, "") + "/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": config.apiKey || "" },
+      body: JSON.stringify({ messages: history.slice(-10) })
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (!response.ok) throw new Error(data.error || data.message || ("HTTP " + response.status));
+        return data;
+      });
+    }).then(function (data) {
+      waiting.remove();
+      history.push({ role: "assistant", content: data.text || "" });
+      addMessage(renderReply(data));
+    }).catch(function (error) {
+      waiting.remove();
+      var detail = error && error.message && error.message !== "Failed to fetch" ? " (" + error.message + ")" : "";
+      showError("Maaf, permintaan gagal. Cuba lagi sebentar. / Sorry, the request failed. Try again in a moment." + detail, request);
+    }).then(function () {
+      setBusy(false);
+      input.focus();
+    });
+  }
+
+  function send(text) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+    disableOptions();
+    thread.querySelectorAll(".error").forEach(function (node) { node.parentNode.remove(); });
+    history.push({ role: "user", content: text });
+    addMessage(el("div", "msg user", text));
+    request();
+  }
+
+  function reset() {
+    history = [];
+    thread.textContent = "";
+    addMessage(el("div", "msg bot", OPENING));
+    input.value = "";
+    input.focus();
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var text = input.value;
+    if (!text.trim() || busy) return;
+    input.value = "";
+    send(text);
+  });
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  document.getElementById("reset").addEventListener("click", function () { if (!busy) reset(); });
+
+  reset();
+})();
+</script>
+</body>
+</html>

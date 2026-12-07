@@ -1,0 +1,11 @@
+Widget 1
+Type: User Input
+Title: [title]
+Placeholder: [placeholder text]
+
+Widget 2
+Type: Text Generation
+Title: [title]
+Uses: @[Widget 1 title]
+Prompt:
+[paste the exact prompt text from PartyRock here]

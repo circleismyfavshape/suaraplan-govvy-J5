@@ -1,0 +1,91 @@
+# Redeploy notes
+
+To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`). A new lease means a new Account ID, so update `sso_account_id` in `~/.aws/config` first.
+
+## Current deployment
+
+| Item | Value |
+|---|---|
+| Account ID | 811136281774 |
+| Region | ap-southeast-5 (Malaysia) |
+| Sign-in region (IAM Identity Center) | ap-southeast-1 |
+| AWS profile | sandbox |
+| Stack name | my-partyrock-app-app |
+| Website | https://d3b0vix8fuzkad.cloudfront.net |
+| API | https://bwcxqmhvvf.execute-api.ap-southeast-5.amazonaws.com/prod (endpoint: `POST /chat`) |
+| Frontend bucket | my-partyrock-app-app-frontendbucket-0szeeof6ud7g |
+| CloudFront distribution | E1HOCKGQI23LD6 |
+| API key ID (not the value) | 9kydx2vvj8 |
+| Bedrock model | global.amazon.nova-2-lite-v1:0 |
+
+The website address, API address, bucket, distribution and key ID all change in a new sandbox. Read them from the stack outputs.
+
+## Model
+
+Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) is the template default, but this sandbox refuses it with "Model use case details have not been submitted". To use it, submit the one-time form in the Bedrock console (Model catalog → Claude Haiku 4.5), wait up to 15 minutes, then deploy without the `--parameter-overrides` line and rerun the live tests. Until then the app runs on Nova 2 Lite.
+
+`sam deploy` keeps the previous value of a parameter it is not given, so always pass `ModelId` explicitly.
+
+## Commands that were run
+
+Sign in:
+
+```
+aws sso login --profile sandbox
+aws sts get-caller-identity --profile sandbox --region ap-southeast-5
+```
+
+Model check (`hi.json` holds `[{"role":"user","content":[{"text":"hi"}]}]`):
+
+```
+aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.anthropic.claude-haiku-4-5-20251001-v1:0 --messages file://hi.json --inference-config maxTokens=20
+aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.amazon.nova-2-lite-v1:0 --messages file://hi.json --inference-config maxTokens=20
+```
+
+Validate and deploy (no `sam build`):
+
+```
+sam validate --lint --template infra/template.yaml --region ap-southeast-5 --profile sandbox
+sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.amazon.nova-2-lite-v1:0
+```
+
+Website. The key value is written straight into `frontend/config.js` and never printed:
+
+```
+aws apigateway get-api-key --api-key <ApiKeyId> --include-value --query value --output text --profile sandbox --region ap-southeast-5
+aws s3 sync frontend/ s3://<FrontendBucketName>/ --delete --cache-control no-cache --profile sandbox --region ap-southeast-5
+aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/*" --profile sandbox --region ap-southeast-5
+```
+
+`frontend/config.js` has this shape:
+
+```
+window.APP_CONFIG = { apiUrl: "<ApiUrl>", apiKey: "<key value>" };
+```
+
+Tests:
+
+```
+py -3.13 -m unittest discover -s tests
+py -3.13 tests/live_acceptance.py .logs/live-results.md
+py -3.13 tests/live_acceptance.py .logs/live-repeat.md 5
+```
+
+The first command stubs Bedrock. The other two call the deployed API: one pass over the 11 cases, then five passes to measure consistency.
+
+## What to redeploy after a change
+
+- Backend or template changed: `sam validate --lint`, then `sam deploy` as above.
+- Only `frontend/` changed: `aws s3 sync`, then the CloudFront invalidation.
+
+## Clean up
+
+Empty the frontend bucket, then:
+
+```
+sam delete --stack-name my-partyrock-app-app --region ap-southeast-5 --profile sandbox --no-prompts
+```
+
+## The API key is not a password
+
+The key is in `frontend/config.js`, which every visitor's browser downloads. It only ties requests to the usage plan (2 requests per second, 1000 per day) to cap spend. Keep `config.js` out of git and off screen in the demo video.

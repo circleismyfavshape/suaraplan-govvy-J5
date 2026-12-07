@@ -1,0 +1,19 @@
+# Generated at deploy time. Holds the API key value.
+frontend/config.js
+
+# SAM and Python build output
+.aws-sam/
+samconfig.toml
+__pycache__/
+*.pyc
+
+# Never commit credentials
+.env
+*.pem
+.aws/
+
+# Large source PDFs (kept locally as evidence)
+AWS cendi/source_dl/*.pdf
+
+# Local command logs
+.logs/

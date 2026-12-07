@@ -1,0 +1,19 @@
+# SuaraPlan project rules
+
+## AWS
+- Use AWS profile `sandbox` and region `ap-southeast-5` (Malaysia) on every `aws` and `sam` command.
+- IAM Identity Center sign-in region is `ap-southeast-1`.
+- Never create IAM users or access keys. Never print, store or ask for secrets. Never `git push` without asking.
+- Never delete anything outside this project's own CloudFormation stack.
+- Keep all infrastructure in `infra/template.yaml` (infrastructure as code), not by hand in the console.
+- Do not run `sam build`. The Lambda uses only the Python standard library and boto3.
+- Never send `temperature` or `topP` to Bedrock.
+
+## SuaraPlan content
+- `AWS cendi/` is the original PartyRock evidence. Never edit, move or delete anything in it.
+- The verified catalogue is `backend/chat/proposals.json`, a byte-for-byte copy of `AWS cendi/suaraplan/proposals.json`.
+- Captions, page labels, PDF pages, links and map images come only from that catalogue in code. Model output never supplies a source reference.
+- The model returns only an outcome, a proposal ID, a language and short free text. Lambda validates all of it.
+- The consultation closed on 27 October 2025. The app labels it as a historical example.
+- The 2025 draft does not mention a Smart Tunnel. Its silence does not establish that a project was cancelled.
+- Scope is two proposals (B1.3 and B1.5). No accounts, database, external submission, GIS routing or wider ingestion.

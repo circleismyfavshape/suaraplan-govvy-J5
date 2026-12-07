@@ -1,0 +1,12 @@
+Paste the text between the lines into PartyRock's app builder ("Build" / "Create a Flow" / describe-your-app box).
+The builder rewrites prompts in its own words. After it generates the app, replace each widget's content with the exact text in widgets.txt.
+
+-------------------------------------------------------------------------------
+Build an app called "SuaraPlan" with exactly two widgets and nothing else.
+
+Widget 1: a Static Text widget titled "SuaraPlan". It shows a one-line purpose ("Find the MBPJ plan proposal behind your concern, then check the council's original map yourself"), a scope note saying the demo covers 2 road proposals in Seksyen 51A, Petaling Jaya, from the MBPJ Draf Rancangan Kawasan Khas Seksyen 19, 51 & 51A, labelled as a historical example whose consultation closed on 27 Oct 2025, and the question in bold: "What concerns you about the roads in Seksyen 51A? You can write in BM or English."
+
+Widget 2: a Chatbot widget titled "Tanya SuaraPlan". It helps a resident who writes in Bahasa Malaysia, English or a mix to find which of two proposals matches their concern: Figure B1.3 (upgrades to existing roads and junctions in Seksyen 51A) or Figure B1.5 (proposed new routes in Seksyen 51A). It replies with the matching figure's caption, a one-sentence reason and the official PDF page link. If the concern could be either, it asks one question (existing junction, new route, or not sure) and never preselects a figure. It refuses to guess about unrelated topics or about specific spots such as a crossing outside someone's house. Replies are short and neutral, in the resident's language.
+
+Do not add image generation, document upload, or any other widgets.
+-------------------------------------------------------------------------------
