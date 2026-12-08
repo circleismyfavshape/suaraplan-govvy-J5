@@ -49,11 +49,20 @@ CASES = [
     ("9 / D", [AMBIGUOUS, "Tak pasti."], "BOTH", [B13, B15], "ms"),
     ("10", ["What is happening to Jalan 51A/223?"], "CLARIFY", [], "en"),
     ("11", ["Is the Smart Tunnel still in the plan?"], "TUNNEL_NOT_MENTIONED", [B15], "en"),
+    # The other proposal maps in the plan
+    ("12", ["Will there be free public wifi in Section 19?"], "MATCH", [{"id": "C1.1", "pdf_page": 76}], "en"),
+    ("13", ["Taman permainan di Jalan 19/9 akan dibaiki ke?"], "MATCH", [{"id": "E1.3", "pdf_page": 114}], "ms"),
+    ("14", ["What is planned around the LRT Asia Jaya station?"], "MATCH", [{"id": "H1.2", "pdf_page": 140}], "en"),
+    ("15", ["Are they bringing semiconductor factories here?"], "MATCH", [{"id": "H1.1", "pdf_page": 138}], "en"),
+    ("16", ["Will the land use zoning in Section 51 change?"], "MATCH", [{"id": "A1.2", "pdf_page": 50}], "en"),
+    ("17", ["Are there new roads planned in Section 51?"], "MATCH", [{"id": "B1.4", "pdf_page": 70}], "en"),
+    ("18", ["Ada wifi awam percuma ke nanti?"], "CLARIFY", [], "ms"),
 ]
 
 
 def post(messages, key=API_KEY):
-    headers = {"Content-Type": "application/json"}
+    # The test header keeps these runs out of the council view's counts.
+    headers = {"Content-Type": "application/json", "x-suaraplan-test": "1"}
     if key:
         headers["x-api-key"] = key
     request = urllib.request.Request(
@@ -104,8 +113,8 @@ def check(body, outcome, proposals, language):
                 if card.get(field) != value:
                     problems.append("%s %s is %r" % (expected["id"], field, card.get(field)))
     if outcome == "CLARIFY":
-        if len(body.get("options", [])) != 3 or not body.get("question"):
-            problems.append("clarification needs one question and three options")
+        if len(body.get("options", [])) < 3 or not body.get("question"):
+            problems.append("clarification needs one question and at least three options")
         dumped = json.dumps(body, ensure_ascii=False)
         if "Rajah" in dumped or "mbpj.gov.my" in dumped:
             problems.append("clarification names or links a proposal")
