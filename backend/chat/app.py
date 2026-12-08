@@ -1,27 +1,37 @@
 """SuaraPlan chat Lambda.
 
 Bedrock interprets the resident's concern and returns only an outcome, a
-proposal ID, a language and short free text. This code validates that output
+map ID, a language and short free text. This code validates that output
 and then loads every caption, page, link and map image from the verified
-catalogue (proposals.json). The model never supplies a source reference.
+catalogues (proposals.json for the two hand-verified road maps, figures.json
+for all 18 proposal maps). The model never supplies a source reference.
+
+GET /pulse returns how many questions were matched to each map: counts only,
+no message text, so a council can see where residents are speaking up.
 """
 import json
 import logging
 import os
 import re
+import time
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 MODEL_ID = os.environ.get("MODEL_ID", "")
 ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "")
+TABLE_NAME = os.environ.get("TABLE_NAME", "")
 
 MAX_MESSAGES = 10
 MAX_CHARS = 4000
 MAX_REASON_CHARS = 400
 MAX_SUMMARY_CHARS = 140
+MAX_ANSWER_CHARS = 320
+MAX_POINT_CHARS = 260
+MAX_POINTS = 5
 
-ALLOWED_IDS = ("B1.3", "B1.5")
+ALLOWED_IDS = ("B1.3", "B1.5")  # the two hand-verified Seksyen 51A road maps
+MAX_CANDIDATES = 3
 OUTCOMES = (
     "MATCH",
     "CLARIFY",
@@ -29,6 +39,7 @@ OUTCOMES = (
     "OUT_OF_SCOPE",
     "TOO_SPECIFIC",
     "TUNNEL_NOT_MENTIONED",
+    "EXPLAIN",
 )
 LANGUAGES = ("en", "ms")
 
@@ -41,6 +52,17 @@ with open(os.path.join(_HERE, "proposals.json"), encoding="utf-8") as _f:
 PROPOSALS = {p["id"]: p for p in _CATALOGUE["proposals"]}
 if set(PROPOSALS) != set(ALLOWED_IDS):
     raise RuntimeError("proposals.json does not hold exactly B1.3 and B1.5")
+
+with open(os.path.join(_HERE, "figures.json"), encoding="utf-8") as _f:
+    _FIGURES_DOC = json.load(_f)
+FIGURES = {f["id"]: f for f in _FIGURES_DOC["figures"]}
+FIGURE_IDS = tuple(f["id"] for f in _FIGURES_DOC["figures"])
+THEMES = _FIGURES_DOC["themes"]
+PAGE_COUNT = _FIGURES_DOC["page_count"]
+for _pid in ALLOWED_IDS:
+    _a, _b = PROPOSALS[_pid], FIGURES.get(_pid)
+    if not _b or (_a["caption_ms_exact"], _a["pdf_page"], _a["page_link"]) != (_b["caption_ms_exact"], _b["pdf_page"], _b["page_link"]):
+        raise RuntimeError("figures.json disagrees with the hand-verified record for %s" % _pid)
 
 _ROAD_NUMBER_RE = re.compile(r"\b\d{1,2}A?/\d{1,3}\b", re.IGNORECASE)
 _ITEM_CODE_RE = re.compile(r"\b(PJ|PS|LB)\s?0?(\d{1,2})\b", re.IGNORECASE)
@@ -69,18 +91,7 @@ for _pid, _p in PROPOSALS.items():
     ITEM_CODES[_pid] = {_item_code(m) for m in _ITEM_CODE_RE.finditer(_items)}
     ROADS[_pid] = _roads_in(_items)
 
-# Short summaries and the one-line distinction. Wording is the tested wording
-# from the PartyRock prompt and test 9 in test_plan.md.
-SUMMARY = {
-    "B1.3": {
-        "ms": "Cadangan menaik taraf jalan dan simpang SEDIA ADA di Seksyen 51A.",
-        "en": "Proposed upgrades to EXISTING roads and junctions in Section 51A.",
-    },
-    "B1.5": {
-        "ms": "Cadangan laluan BAHARU di Seksyen 51A.",
-        "en": "Proposed NEW routes in Section 51A.",
-    },
-}
+# The one-line distinction between the two Seksyen 51A road maps. Tested wording from the PartyRock prompt.
 DIFFERENCE = {
     "B1.3": {
         "ms": "Ini tentang perubahan pada jalan dan simpang yang sudah wujud.",
@@ -112,14 +123,24 @@ TEXT = {
         "both_intro": "Berikut ialah kedua-dua cadangan supaya anda boleh bandingkan.",
         "both_intro_concern": "Untuk kebimbangan anda tentang {concern}: berikut ialah kedua-dua cadangan supaya anda boleh bandingkan.",
         "both_close": "Sila buka kedua-dua peta ini dan beritahu saya yang mana satu yang anda maksudkan.",
-        "out_of_scope": "Soalan itu di luar skop demo ini. SuaraPlan hanya meliputi dua cadangan jalan di Seksyen 51A, Petaling Jaya: naik taraf jalan dan simpang sedia ada, dan laluan baru yang dicadangkan. Saya tidak dapat menjawabnya di sini.",
-        "out_of_scope_invite": "Anda boleh bertanya tentang jalan di Seksyen 51A.",
+        "out_of_scope": "Soalan itu di luar skop demo ini. SuaraPlan meliputi 18 peta cadangan dalam Draf Rancangan Kawasan Khas Seksyen 19, 51 dan 51A, Petaling Jaya: zon guna tanah, jalan, wifi awam, taman, dan ekonomi, transit serta kesihatan. Saya tidak dapat menjawabnya di sini.",
+        "out_of_scope_invite": "Anda boleh bertanya tentang apa-apa yang dirancang di Seksyen 19, 51 atau 51A.",
+        "clarify_question": "Beberapa peta dalam pelan ini mungkin berkaitan. Yang mana satu yang anda maksudkan?",
+        "not_sure": ("Tak pasti, tunjukkan semua", "Tak pasti. Tunjukkan semua."),
+        "several_intro": "Berikut ialah peta yang mungkin berkaitan supaya anda boleh bandingkan.",
+        "several_close": "Buka peta-peta ini dan beritahu saya yang mana satu yang anda maksudkan.",
+        "too_specific_related": "Peta di bawah meliputi kawasan itu. Anda boleh semak sendiri peta asal.",
         "too_specific": "Maklumat yang saya ada hanya meliputi cadangan peringkat kawasan, jadi saya tidak dapat memastikan apa yang akan berlaku pada lokasi khusus itu.",
         "too_specific_map": "Peta majlis menunjukkan jalan, simpang dan laluan untuk seluruh kawasan. Peta itu tidak menunjukkan apa yang berlaku pada rumah, lintasan atau lot tertentu.",
         "too_specific_ask": "Jalan atau simpang mana di Seksyen 51A yang berdekatan dengannya?",
         "too_specific_listed": "Jalan yang anda sebut disenaraikan dalam cadangan di bawah. Anda boleh semak sendiri peta asal.",
         "tunnel": "Draf 2025 yang digunakan dalam demo ini tidak menyebut Smart Tunnel.",
+        "map_option": "{theme}, {area}",
         "tunnel_note": "Itu tidak menunjukkan sama ada mana-mana projek telah dibatalkan. Cadangan laluan baru dalam draf ini ada di bawah supaya anda boleh semak sendiri.",
+        "items_label": "Disenaraikan pada peta",
+        "explain_label": "Dalam bahasa mudah",
+        "explain_source": "Berdasarkan peta majlis sahaja. Jika sesuatu tiada di peta, pelan ini tidak menyatakannya di sini.",
+        "explain_fallback": "Saya tidak dapat menerangkannya dengan lebih mudah daripada ringkasan peta. Ini peta yang sedang kita bincangkan:",
     },
     "en": {
         "summary_label": "Summary",
@@ -140,38 +161,52 @@ TEXT = {
         "both_intro": "Here are both proposals so you can compare them.",
         "both_intro_concern": "For your concern about {concern}: here are both proposals so you can compare them.",
         "both_close": "Open both maps and tell me which one you meant.",
-        "out_of_scope": "That question is outside this demo. SuaraPlan covers only two road proposals in Seksyen 51A, Petaling Jaya: upgrades to existing roads and junctions, and proposed new routes. I can't answer it here.",
-        "out_of_scope_invite": "You can ask me about roads in Seksyen 51A.",
+        "out_of_scope": "That question is outside this demo. SuaraPlan covers the 18 proposal maps in MBPJ's draft special area plan for Seksyen 19, 51 and 51A, Petaling Jaya: land-use zoning, roads, public wifi, parks, and jobs, transit and health. I can't answer it here.",
+        "out_of_scope_invite": "You can ask me about anything planned for Seksyen 19, 51 or 51A.",
+        "clarify_question": "A few maps in the plan could fit. Which one do you mean?",
+        "not_sure": ("Not sure, show me all", "I'm not sure. Show me all of them."),
+        "several_intro": "Here are the maps that could fit, so you can compare them.",
+        "several_close": "Open these maps and tell me which one you meant.",
+        "too_specific_related": "The map below covers that area. You can check the original map yourself.",
         "too_specific": "The information I have covers area-level proposals only, so I cannot establish what will happen to that specific spot.",
         "too_specific_map": "The council map shows roads, junctions and routes for the whole area. It does not show what happens to an individual house, crossing or lot.",
         "too_specific_ask": "Which road or junction in Seksyen 51A is it near?",
         "too_specific_listed": "The road you named is listed in the proposal below. You can check the original map yourself.",
         "tunnel": "The 2025 draft used in this demo does not mention a Smart Tunnel.",
+        "map_option": "{theme}, {area}",
         "tunnel_note": "That does not tell us whether any project was cancelled. The draft's new-routes proposal is below so you can check it yourself.",
+        "items_label": "Listed on the map",
+        "explain_label": "In plain words",
+        "explain_source": "Based only on the council's map. If something isn't on the map, the plan doesn't say it here.",
+        "explain_fallback": "I couldn't put that more simply than the map's own summary. Here's the map we were talking about:",
     },
 }
 
 RETRY_MESSAGE = (
-    "Maaf, saya tidak dapat memahami mesej itu dengan pasti. Cuba sekali lagi, atau pilih satu jawapan di bawah. / "
-    "Sorry, I couldn't interpret that reliably. Try again, or pick one answer below."
+    "Sorry, I couldn't interpret that reliably. Try again, or pick one answer below. / "
+    "Maaf, saya tidak dapat memahami mesej itu dengan pasti. Cuba sekali lagi, atau pilih satu jawapan di bawah."
 )
 
 # ------------------------------------------------------------- model prompt
 
 
 def _catalogue_for_prompt():
-    lines = []
+    lines = ["DETAILED ROAD MAPS FOR SEKSYEN 51A"]
     for pid in ALLOWED_IDS:
         p = PROPOSALS[pid]
-        lines.append("PROPOSAL %s" % pid)
+        lines.append("MAP %s" % pid)
         lines.append("EN: " + p["description_en"])
         lines.append("BM: " + p["description_ms"])
         lines.append("Items: " + "; ".join(p["catalogue_items_from_document"]))
         lines.append("")
+    lines.append("ALL PROPOSAL MAPS IN THE PLAN (id | theme | area | what it shows | words printed on the map)")
+    for pid in FIGURE_IDS:
+        f = FIGURES[pid]
+        lines.append("%s | %s | %s | %s | %s" % (pid, THEMES[f["theme"]]["en"], f["area"], f["summary_en"], f["map_text"]))
     return "\n".join(lines)
 
 
-SYSTEM_PROMPT = """You are the classifier inside SuaraPlan, a neutral helper for Petaling Jaya residents. A resident writes in Bahasa Malaysia, English or a mix about roads in Seksyen 51A. Decide which of TWO council proposals their concern matches. Always answer by calling the record_outcome tool. You never write captions, page numbers or links: the application adds those from its own verified records.
+SYSTEM_PROMPT = """You are the classifier inside SuaraPlan, a neutral helper for Petaling Jaya residents. A resident writes in Bahasa Malaysia, English or a mix about something in MBPJ's draft special area plan for Seksyen 19, 51 and 51A. Decide which of the plan's proposal maps their concern matches. Always answer by calling the record_outcome tool. You never write captions, page numbers or links: the application adds those from its own verified records.
 
 === VERIFIED CATALOGUE (the only facts you may use) ===
 Source: Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A, Petaling Jaya, MBPJ, version dated 29 Sep 2025. Public consultation 26 Sep - 27 Oct 2025 (historical example, closed).
@@ -186,35 +221,42 @@ Write reason and concern_summary in that same language, in plain everyday words.
 
 OUTCOMES (read the whole conversation, not just the last message)
 
+ROADS IN SEKSYEN 51A (the most detailed part of the catalogue)
 MATCH with proposal_id "B1.3": the resident clearly means changing, upgrading, widening, adding lanes to, or changing traffic lights, roundabouts, U-turns, one-way or two-way direction or traffic management at an EXISTING road, junction or interchange in Seksyen 51A (for example "naik taraf simpang", "lebarkan jalan", "lampu isyarat", "bulatan", "two-way").
-
 MATCH with proposal_id "B1.5": the resident clearly means a NEW road, route, link, ramp, or way in or out of Seksyen 51A (for example "jalan baru", "laluan baru", "new road", "new route", "new ramp").
-
-CLARIFY: the concern is about roads in Seksyen 51A but does not say whether an existing road or junction is being changed or a new route is proposed (for example "jalan dekat Seksyen 51A akan berubah", "what is happening to the roads", or naming Jalan 51A/223, which appears in both proposals, without saying which kind of change). Do not pick a proposal. The application asks the resident whether they mean (1) an existing road or junction, (2) a proposed new route, or (3) not sure.
+CLARIFY with no candidates: the concern is about roads in Seksyen 51A but does not say whether an existing road or junction is being changed or a new route is proposed (for example "jalan dekat Seksyen 51A akan berubah", "what is happening to the roads", or naming Jalan 51A/223, which appears in both maps, without saying which kind of change). The application asks whether they mean (1) an existing road or junction, (2) a proposed new route, or (3) not sure.
 Use CLARIFY only when the message gives no hint of which kind of change is meant. A question that already names the kind is a clear MATCH, even when it is a yes/no question or the resident sounds unsure whether the proposal exists:
 - "Are they proposing a completely new route in Section 51A?" -> MATCH, B1.5.
 - "Ada cadangan jalan baru di Seksyen 51A ke?" -> MATCH, B1.5.
 - "Is there a plan to upgrade the existing junctions in Section 51A?" -> MATCH, B1.3.
 - "Betul ke simpang sedia ada di Seksyen 51A nak dinaik taraf?" -> MATCH, B1.3.
-
-ANSWER TO THE CLARIFYING QUESTION: if the previous assistant message asked that question, treat the resident's reply as an answer about their ORIGINAL concern. Never make them repeat the location.
+ANSWER TO THE ROAD QUESTION: if the previous assistant message asked about an existing road or junction versus a new route, treat the reply as an answer about their ORIGINAL concern. Never make them repeat the location.
 - "1", "sedia ada", "simpang", "existing", "junction" -> MATCH, B1.3.
 - "2", "jalan baru", "laluan baru", "new route", "new road" -> MATCH, B1.5.
-- "3", "tak pasti", "tidak pasti", "not sure", "unsure", "both" -> BOTH.
+- "3", "tak pasti", "tidak pasti", "not sure", "unsure", "both" -> BOTH with no candidates.
 
-BOTH: the resident said they are not sure which kind of change they mean, or asked to see both.
+EVERY OTHER MAP
+MATCH with that map's id when one map clearly fits: the topic (zoning or what may be built, roads, public wifi, parks and playgrounds, jobs and industry, development near train stations, health and care) and the section (19, 51, 51A) both point to it. Roads in Seksyen 19 are B1.1; existing roads and junctions in Seksyen 51 are B1.2; new routes in Seksyen 51 are B1.4.
+Anything planned around a train station (LRT Asia Jaya, KTM Kg Dato Harun, "near the station", "transit") is H1.2, the transit-oriented development map, not a zoning map. Factories, industry or semiconductors are H1.1. Hospitals, clinics, health or care services are H1.3. Free or public wifi is C1.1, C1.2 or C1.3 by section.
+CLARIFY with 2 or 3 candidates: the topic is clear but the section is not, or the concern could sit on 2 or 3 maps (for example "wifi awam" without a section -> C1.1, C1.2, C1.3; "what will be built near me" in Seksyen 51 -> A1.2 and H1.2). The application asks which map they mean.
+BOTH with the same candidates: the resident answers that question with "not sure" or asks to see them all.
+If the previous assistant message listed maps to choose from and the resident picks one, MATCH that map.
 
-OUT_OF_SCOPE: the message is not about roads in Seksyen 51A (for example rubbish collection, other sections, other council services, other parts of the plan, greetings, general chat).
+FOLLOW-UP QUESTIONS ABOUT A MAP ALREADY SHOWN
+EXPLAIN with proposal_id set to that map: an earlier assistant message showed a map (its caption starts "Rajah" and the map id, for example "Rajah E1.3|"), and the latest message asks about that same map instead of raising a new topic. For example "I don't understand", "explain in simple English", "what are they proposing", "what exactly is the playground", "what does PJ15 mean", "how much will it cost", "when will it be built", "does the plan say when", "terangkan dalam bahasa mudah", "maksudnya apa", "bila siap", "berapa kos". Cost or timing questions about the map as a whole are EXPLAIN, not TOO_SPECIFIC; the application says plainly when the map has no cost or date. The latest message may also name the map itself (for example "Explain map E1.3 in simple English"): that is EXPLAIN for that map. If several maps were shown, pick the one the question is about. A message about a different topic, place or map is a new question: classify it with the other outcomes. A question about a specific spot or personal effect is still TOO_SPECIFIC.
+The application then explains that map in plain words from its own records.
 
-TOO_SPECIFIC: the resident asks about a specific spot or personal effect the catalogue does not cover (a crossing, bus stop, tree, driveway, house, lot, parking, compensation, noise, or exact construction dates for their street). Use this even if they name a road. Never judge whether something will or will not happen.
-
+OTHER OUTCOMES
+OUT_OF_SCOPE: the message is not about this plan or these sections (for example rubbish collection, other sections, other council services, greetings, general chat).
+TOO_SPECIFIC: the resident asks about a specific spot or personal effect the catalogue does not cover (a crossing, bus stop, tree, driveway, house, lot, parking, compensation, noise, or exact construction dates for their street). Use this even if they name a road. Never judge whether something will or will not happen. Put the 1 or 2 maps that cover that area and topic in candidates if you can tell; otherwise leave candidates empty.
 TUNNEL_NOT_MENTIONED: the resident asks about a Smart Tunnel or any tunnel.
 
 FIELDS
 - outcome: one of the outcomes above.
-- proposal_id: "B1.3" or "B1.5" for MATCH. "NONE" for every other outcome.
+- proposal_id: a map id for MATCH or EXPLAIN. "NONE" for every other outcome.
+- candidates: map ids for CLARIFY, BOTH or TOO_SPECIFIC as described above; otherwise empty.
 - language: "en" or "ms".
-- reason: for MATCH only. One or two short sentences, spoken directly to the resident as "you" or "anda", linking their own words to the proposal. Never write "the resident" or "penduduk". Never name the proposal ID or any internal label. You may name catalogue item codes such as PJ15 or LB03 if the resident mentioned that road. Do not include page numbers, links, costs, dates, opinions or predictions.
+- reason: for MATCH only. One or two short sentences, spoken directly to the resident as "you" or "anda", linking their own words to the map. Never write "the resident" or "penduduk". Never name the map id or any internal label. You may name catalogue item codes such as PJ15 or LB03 if the resident mentioned that road. Do not include page numbers, links, costs, dates, opinions or predictions.
   Example for "ms": Anda menyebut "jalan baru", dan ini ialah cadangan untuk laluan baharu di Seksyen 51A.
   Example for "en": You asked about widening Jalan 51A/225, which is listed here as PJ16, a road and junction improvement.
 - concern_summary: a few words restating the resident's ORIGINAL concern, keeping the location (for example "jalan di Seksyen 51A yang akan berubah" or "roads changing near Seksyen 51A").
@@ -236,7 +278,8 @@ TOOL_CONFIG = {
                         "type": "object",
                         "properties": {
                             "outcome": {"type": "string", "enum": list(OUTCOMES)},
-                            "proposal_id": {"type": "string", "enum": ["B1.3", "B1.5", "NONE"]},
+                            "proposal_id": {"type": "string", "enum": list(FIGURE_IDS) + ["NONE"]},
+                            "candidates": {"type": "array", "items": {"type": "string", "enum": list(FIGURE_IDS)}},
                             "language": {"type": "string", "enum": list(LANGUAGES)},
                             "reason": {"type": "string"},
                             "concern_summary": {"type": "string"},
@@ -291,6 +334,82 @@ def call_model(messages):
     return None
 
 
+# ---------------------------------------------------------------- explainer
+
+
+def _entry_for_prompt(pid):
+    f = FIGURES[pid]
+    lines = [
+        "Map: " + f["caption_ms_exact"],
+        "Area: " + f["area"],
+        "Summary: " + f["summary_en"],
+        "Words printed on the map (Malay labels and legend, in no particular order): " + f["map_text"],
+    ]
+    if pid in PROPOSALS:
+        p = PROPOSALS[pid]
+        lines.append("Description: " + p["description_en"])
+        lines.append("Items listed in the plan's table:")
+        lines.extend("- " + item for item in p["catalogue_items_from_document"])
+    return "\n".join(lines)
+
+
+EXPLAIN_PROMPT = """You explain one map from MBPJ's draft special area plan for Seksyen 19, 51 and 51A, Petaling Jaya, to a resident with no planning background. Always answer by calling the explain_map tool.
+
+=== MAP ENTRY (the only facts you may use) ===
+%s
+=== END ===
+
+Answer the resident's latest question about this map, in {language}.
+- answer: one or two short sentences that directly answer the question in plain everyday words. Say what the plan proposes. Do not say why, who benefits, or what it will be like.
+- points: 3 to 5 short bullet points. Each one is a single plain fact from the map entry. Turn Malay map labels into plain {language} words (for example "Kawasan Permainan Kanak-kanak" is a children's play area, "Warga Emas" means older residents, "Kawasan Lapang" is open space, "Sempadan" is a boundary). Skip labels that are only map furniture, such as boundaries, roads or the legend for land use, unless the question is about them.
+- If the question asks something the entry doesn't cover (for example when, how much, or why), make one point say plainly that the map doesn't say.
+- Numbers, road names, item codes, costs and years may appear only exactly as they appear in the entry.
+- Never invent a feature, date, cost, reason or effect. Never give an opinion. Speak to the resident as "you" or "anda".
+
+Example, for a playground map whose labels are "Kawasan Lapang Gazebo Kawasan Permainan Kanak-kanak" and the question "what exactly is the playground?":
+answer: "The plan proposes improving this playground. The council's map shows what it would have."
+points: ["Open space", "A children's play area", "A gazebo", "The map doesn't say when the work would happen."]"""
+
+EXPLAIN_TOOL = {
+    "tools": [
+        {
+            "toolSpec": {
+                "name": "explain_map",
+                "description": "Explain the map in plain words using only the map entry.",
+                "inputSchema": {
+                    "json": {
+                        "type": "object",
+                        "properties": {
+                            "answer": {"type": "string"},
+                            "points": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 5},
+                        },
+                        "required": ["answer", "points"],
+                    }
+                },
+            }
+        }
+    ],
+    "toolChoice": {"tool": {"name": "explain_map"}},
+}
+
+
+def call_explainer(pid, messages, language):
+    """Second, narrow model call: sees only one map's checked entry and the resident's latest question."""
+    system = EXPLAIN_PROMPT.replace("{language}", "Bahasa Malaysia" if language == "ms" else "English") % _entry_for_prompt(pid)
+    response = _bedrock().converse(
+        modelId=MODEL_ID,
+        system=[{"text": system}],
+        messages=[{"role": "user", "content": [{"text": messages[-1]["content"]}]}],
+        inferenceConfig={"maxTokens": 800},
+        toolConfig=EXPLAIN_TOOL,
+    )
+    for block in response.get("output", {}).get("message", {}).get("content", []):
+        tool_use = block.get("toolUse")
+        if tool_use and tool_use.get("name") == "explain_map" and isinstance(tool_use.get("input"), dict):
+            return tool_use["input"]
+    return None
+
+
 # --------------------------------------------------------------- validation
 
 _REFERENCE_RES = (
@@ -300,7 +419,7 @@ _REFERENCE_RES = (
     re.compile(r"\bRM\s?\d", re.IGNORECASE),
     re.compile(r"\b(19|20)\d\d\b"),
 )
-_FIGURE_RE = re.compile(r"\bB\s?\d\.\d\b", re.IGNORECASE)
+_FIGURE_RE = re.compile(r"\b[A-H]\s?\d\.\d\b", re.IGNORECASE)
 
 
 def clean_free_text(value, max_chars, proposal_id=None):
@@ -316,7 +435,49 @@ def clean_free_text(value, max_chars, proposal_id=None):
         if match.group(0).replace(" ", "").upper() != proposal_id:
             return None
     for match in _ITEM_CODE_RE.finditer(text):
-        if proposal_id is None or _item_code(match) not in ITEM_CODES[proposal_id]:
+        if proposal_id is None or _item_code(match) not in ITEM_CODES.get(proposal_id, set()):
+            return None
+    return text
+
+
+def _source_text(pid):
+    """Everything the catalogue says about one map: the only facts an explanation may use."""
+    f = FIGURES[pid]
+    parts = [f["summary_en"], f["summary_ms"], f["map_text"], f["caption_ms_exact"], f["area"]]
+    if pid in PROPOSALS:
+        p = PROPOSALS[pid]
+        parts += [p["description_en"], p["description_ms"]] + p["catalogue_items_from_document"]
+    return " ".join(parts)
+
+
+SOURCES = {pid: _source_text(pid) for pid in FIGURE_IDS}
+_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def clean_explanation_line(value, pid, max_chars):
+    """A plain-words line about one map. It may repeat numbers, road numbers and item codes only when
+    that map's catalogue entry has them, so it cannot bring in a figure the council didn't print."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split()).strip(" -*\u2022")
+    if not text or len(text) > max_chars:
+        return None
+    # Links, printed-page labels and page numbers never; costs and years only when the map's entry has them.
+    if any(rx.search(text) for rx in _REFERENCE_RES[:3]) or _THIRD_PERSON_RE.search(text) or _INTERNAL_LABEL_RE.search(text):
+        return None
+    source = SOURCES[pid]
+    for match in _FIGURE_RE.finditer(text):
+        if match.group(0).replace(" ", "").upper() != pid:
+            return None
+    for match in _ITEM_CODE_RE.finditer(text):
+        if _item_code(match) not in ITEM_CODES.get(pid, set()):
+            return None
+    source_numbers = {n.replace(",", ".") for n in _NUMBER_RE.findall(source)} | {str(int(n)) for n in re.findall(r"\d+", source)}
+    for number in _NUMBER_RE.findall(text):
+        if number.replace(",", ".") not in source_numbers:
+            return None
+    for road in _ROAD_NUMBER_RE.findall(text):
+        if road.upper() not in source.upper():
             return None
     return text
 
@@ -337,13 +498,14 @@ _INTERNAL_LABEL_RE = re.compile(r"\b[A-Z]{3,}(_[A-Z]+)+\b")
 
 
 def detect_language(text, model_language):
-    """English only when the message has no Malay words. Road and place names do not count."""
+    """English only when the message has no Malay words. Road and place names do not count.
+    With no evidence either way, keep the model's answer, else English (the site's main language)."""
     words = re.findall(r"(?<![\w/])[a-z']+(?![\w/])", text.lower())
     if any(word in _MALAY_WORDS for word in words):
         return "ms"
     if any(word in _ENGLISH_WORDS for word in words):
         return "en"
-    return model_language if model_language in LANGUAGES else "ms"
+    return model_language if model_language in LANGUAGES else "en"
 
 
 def clean_reason(value, proposal_id, language):
@@ -379,58 +541,111 @@ def validate(raw, latest_user_text):
         return None
     language = detect_language(latest_user_text, raw.get("language"))
     proposal_id = None
+    candidates = []
+    if isinstance(raw.get("candidates"), list):
+        for cid in raw["candidates"]:
+            if cid in FIGURES and cid not in candidates:
+                candidates.append(cid)
+        candidates = sorted(candidates[:MAX_CANDIDATES], key=FIGURE_IDS.index)
+    if outcome == "EXPLAIN":
+        proposal_id = raw.get("proposal_id")
+        if proposal_id not in FIGURES:
+            return None
+        candidates = []
     if outcome == "MATCH":
         proposal_id = raw.get("proposal_id")
-        if proposal_id not in ALLOWED_IDS:
+        if proposal_id not in FIGURES:
             return None
+        candidates = []
         if re.search(r"tunnel|terowong", latest_user_text, re.IGNORECASE):
             outcome, proposal_id = "TUNNEL_NOT_MENTIONED", None
-        elif _names_shared_road_only(latest_user_text):
+        elif proposal_id in ALLOWED_IDS and _names_shared_road_only(latest_user_text):
             outcome, proposal_id = "CLARIFY", None
+    if outcome in ("CLARIFY", "BOTH") and set(candidates) == set(ALLOWED_IDS):
+        candidates = []  # the two Seksyen 51A road maps keep their own tested question
+    if outcome == "CLARIFY" and len(candidates) == 1:
+        outcome, proposal_id, candidates = "MATCH", candidates[0], []
+    if outcome == "TOO_SPECIFIC":
+        candidates = candidates[:2]
+    elif outcome not in ("CLARIFY", "BOTH"):
+        candidates = []
     return {
         "outcome": outcome,
         "proposal_id": proposal_id,
+        "candidates": candidates,
         "language": language,
-        "reason": clean_reason(raw.get("reason"), proposal_id, language) if proposal_id else None,
+        "reason": clean_reason(raw.get("reason"), proposal_id, language) if outcome == "MATCH" else None,
         "concern": clean_free_text(raw.get("concern_summary"), MAX_SUMMARY_CHARS),
+        "explanation": None,
     }
+
+
+def clean_explanation(raw, pid, language):
+    """The explainer's answer and points, kept only where every number and code is in the map's entry."""
+    if not isinstance(raw, dict):
+        return None
+    answer = clean_explanation_line(raw.get("answer"), pid, MAX_ANSWER_CHARS)
+    points = []
+    for point in raw.get("points") if isinstance(raw.get("points"), list) else []:
+        line = clean_explanation_line(point, pid, MAX_POINT_CHARS)
+        if line and line not in points:
+            points.append(line)
+    if language == "ms":
+        answer = answer if answer and not _ENGLISH_IN_REASON_RE.search(answer) else None
+        points = [p for p in points if not _ENGLISH_IN_REASON_RE.search(p)]
+    return {"answer": answer, "points": points[:MAX_POINTS]} if answer and points else None
 
 
 # ----------------------------------------------------------------- response
 
 
 def _card(pid, lang, reason=None, with_difference=False):
-    p = PROPOSALS[pid]
+    f = FIGURES[pid]
     t = TEXT[lang]
-    image = p["image_file"]
     card = {
         "id": pid,
         "document_title": _CATALOGUE["source_document"]["title"],
-        "area": p["area"],
-        "caption": p["caption_ms_exact"],
+        "area": f["area"],
+        "theme": f["theme"],
+        "theme_label": THEMES[f["theme"]][lang],
+        "caption": f["caption_ms_exact"],
         "summary_label": t["summary_label"],
-        "summary": SUMMARY[pid][lang],
-        "printed_page_label": p["printed_page_label"],
-        "pdf_page": p["pdf_page"],
-        "page_line": t["page_line"].format(label=p["printed_page_label"], page=p["pdf_page"]),
-        "page_link": p["page_link"],
-        "link_label": t["link_label"].format(page=p["pdf_page"]),
-        "link_hint": t["link_hint"].format(page=p["pdf_page"]),
-        "image": image,
-        "image_preview": image.rsplit(".", 1)[0] + "_preview.jpg",
-        "image_alt": t["image_alt"].format(caption=p["caption_ms_exact"]),
+        "summary": f["summary_" + lang],
+        "printed_page_label": f["printed_page_label"],
+        "pdf_page": f["pdf_page"],
+        "page_count": PAGE_COUNT,
+        "page_line": t["page_line"].format(label=f["printed_page_label"], page=f["pdf_page"]),
+        "page_link": f["page_link"],
+        "link_label": t["link_label"].format(page=f["pdf_page"]),
+        "link_hint": t["link_hint"].format(page=f["pdf_page"]),
+        "image": f["image_file"],
+        "image_preview": f["image_preview"],
+        "image_alt": t["image_alt"].format(caption=f["caption_ms_exact"]),
     }
     if reason:
         card["reason_label"] = t["reason_label"]
         card["reason"] = reason
-    if with_difference:
+    if pid in PROPOSALS:
+        card["items_label"] = t["items_label"]
+        card["items"] = list(PROPOSALS[pid]["catalogue_items_from_document"])
+    if with_difference and pid in DIFFERENCE:
         card["difference_label"] = t["difference_label"]
         card["difference"] = DIFFERENCE[pid][lang]
     return card
 
 
+def _map_option(pid, lang):
+    f = FIGURES[pid]
+    return TEXT[lang]["map_option"].format(theme=THEMES[f["theme"]][lang], area=f["area"])
+
+
 def _plain_text(body):
     lines = list(body["intro"])
+    if body.get("explain"):
+        ex = body["explain"]
+        lines.append(ex["answer"])
+        lines.extend("- " + point for point in ex["points"])
+        lines.append("(%s, %s)" % (ex["source"]["caption"], ex["source"]["page_line"]))
     for card in body["proposals"]:
         lines.append("")
         lines.append(card["caption"])
@@ -465,14 +680,36 @@ def build_response(result, user_texts):
         "options": [],
         "outro": [],
         "historical": None,
+        "explain": None,
     }
 
-    if outcome == "MATCH":
+    if outcome == "EXPLAIN" and result["explanation"]:
+        source = _card(result["proposal_id"], lang)
+        body["explain"] = {
+            "label": t["explain_label"],
+            "answer": result["explanation"]["answer"],
+            "points": result["explanation"]["points"],
+            "note": t["explain_source"],
+            "source": source,
+        }
+    elif outcome == "EXPLAIN":
+        body["intro"] = [t["explain_fallback"]]
+        body["proposals"] = [_card(result["proposal_id"], lang)]
+    elif outcome == "MATCH":
         body["proposals"] = [_card(result["proposal_id"], lang, reason=result["reason"])]
         body["outro"] = [t["check"]]
+    elif outcome == "CLARIFY" and result["candidates"]:
+        body["question"] = t["clarify_question"]
+        body["options"] = [
+            {"label": _map_option(pid, lang), "send": _map_option(pid, lang)} for pid in result["candidates"]
+        ] + [{"label": t["not_sure"][0], "send": t["not_sure"][1]}]
     elif outcome == "CLARIFY":
         body["question"] = t["question"]
         body["options"] = [{"label": label, "send": send} for label, send in t["options"]]
+    elif outcome == "BOTH" and result["candidates"]:
+        body["intro"] = [t["several_intro"]]
+        body["proposals"] = [_card(pid, lang) for pid in result["candidates"]]
+        body["outro"] = [t["several_close"]]
     elif outcome == "BOTH":
         if result["concern"]:
             body["intro"] = [t["both_intro_concern"].format(concern=result["concern"])]
@@ -491,6 +728,9 @@ def build_response(result, user_texts):
         if listed:
             body["intro"].append(t["too_specific_listed"])
             body["proposals"] = [_card(pid, lang, with_difference=len(listed) > 1) for pid in listed]
+        elif result["candidates"]:
+            body["intro"].append(t["too_specific_related"])
+            body["proposals"] = [_card(pid, lang) for pid in result["candidates"]]
         else:
             body["question"] = t["too_specific_ask"]
     elif outcome == "TUNNEL_NOT_MENTIONED":
@@ -505,24 +745,84 @@ def build_response(result, user_texts):
 
 def retry_response():
     options = [
-        {"label": "%s / %s" % (ms[0], en[0]), "send": ms[1]}
+        {"label": "%s / %s" % (en[0], ms[0]), "send": en[1]}
         for ms, en in zip(TEXT["ms"]["options"], TEXT["en"]["options"])
     ]
     body = {
         "outcome": "RETRY",
-        "language": "ms",
+        "language": "en",
         "intro": [RETRY_MESSAGE],
         "proposals": [],
         "question": None,
         "options": options,
         "outro": [],
         "historical": None,
+        "explain": None,
     }
     body["text"] = RETRY_MESSAGE
     return body
 
 
 # ------------------------------------------------------------------ handler
+
+
+# ------------------------------------------------------------------- pulse
+
+_table = None
+
+
+def _dynamo():
+    global _table
+    if _table is None:
+        import boto3
+
+        _table = boto3.resource("dynamodb").Table(TABLE_NAME)
+    return _table
+
+
+def record_pulse(body, is_test):
+    """Count which maps a question was matched to. Counts only: no message text is stored."""
+    if not TABLE_NAME or is_test or body.get("outcome") == "EXPLAIN":
+        return  # a follow-up about a map already shown is not a new question
+    keys = [card["id"] for card in body.get("proposals", [])] or ["OUTSIDE" if body.get("outcome") == "OUT_OF_SCOPE" else None]
+    try:
+        for key in filter(None, keys):
+            _dynamo().update_item(
+                Key={"figure": key},
+                UpdateExpression="ADD asks :one, #lang :one SET updated = :now",
+                ExpressionAttributeNames={"#lang": body.get("language", "en")},
+                ExpressionAttributeValues={":one": 1, ":now": int(time.time())},
+            )
+    except Exception:  # noqa: BLE001 - counting must never break a reply
+        logger.exception("Could not record pulse")
+
+
+def pulse():
+    counts, outside, total = {}, 0, 0
+    if TABLE_NAME:
+        items = _dynamo().scan().get("Items", [])
+        for item in items:
+            row = {k: int(item.get(k, 0)) for k in ("asks", "en", "ms")}
+            if item["figure"] == "OUTSIDE":
+                outside = row["asks"]
+            elif item["figure"] in FIGURES:
+                counts[item["figure"]] = row
+                total += row["asks"]
+    figures = [
+        {
+            "id": pid,
+            "theme": FIGURES[pid]["theme"],
+            "area": FIGURES[pid]["area"],
+            "pdf_page": FIGURES[pid]["pdf_page"],
+            "summary_en": FIGURES[pid]["summary_en"],
+            "asks": counts.get(pid, {}).get("asks", 0),
+            "en": counts.get(pid, {}).get("en", 0),
+            "ms": counts.get(pid, {}).get("ms", 0),
+        }
+        for pid in FIGURE_IDS
+    ]
+    return {"page_count": PAGE_COUNT, "themes": THEMES, "figures": figures, "matched": total, "outside": outside,
+            "live": bool(TABLE_NAME)}
 
 
 def _http(status, payload):
@@ -532,7 +832,7 @@ def _http(status, payload):
             "Content-Type": "application/json; charset=utf-8",
             "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
             "Access-Control-Allow-Headers": "Content-Type,x-api-key",
-            "Access-Control-Allow-Methods": "POST,OPTIONS",
+            "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
             "Cache-Control": "no-store",
         },
         "body": json.dumps(payload, ensure_ascii=False),
@@ -572,6 +872,12 @@ def parse_messages(event):
 def handler(event, context):
     if event.get("httpMethod") == "OPTIONS":
         return _http(204, {})
+    if event.get("httpMethod") == "GET":
+        try:
+            return _http(200, pulse())
+        except Exception:  # noqa: BLE001
+            logger.exception("Pulse read failed")
+            return _http(502, {"error": "The council view could not be loaded."})
     messages, error = parse_messages(event)
     if error:
         return _http(400, {"error": error})
@@ -590,5 +896,15 @@ def handler(event, context):
     if result is None:
         logger.warning("Model output failed validation: %s", json.dumps(raw, ensure_ascii=False)[:500])
         return _http(200, retry_response())
-    logger.info("outcome=%s proposal=%s language=%s", result["outcome"], result["proposal_id"], result["language"])
-    return _http(200, build_response(result, user_texts))
+    if result["outcome"] == "EXPLAIN":
+        try:
+            result["explanation"] = clean_explanation(
+                call_explainer(result["proposal_id"], messages, result["language"]), result["proposal_id"], result["language"])
+        except Exception:  # noqa: BLE001 - fall back to showing the map itself
+            logger.exception("Explainer call failed")
+    logger.info("outcome=%s proposal=%s candidates=%s language=%s explained=%s", result["outcome"], result["proposal_id"],
+                result["candidates"], result["language"], bool(result["explanation"]))
+    body = build_response(result, user_texts)
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    record_pulse(body, headers.get("x-suaraplan-test") == "1")
+    return _http(200, body)

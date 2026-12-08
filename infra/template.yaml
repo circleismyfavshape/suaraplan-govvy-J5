@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: SuaraPlan - private S3 frontend behind CloudFront, API Gateway REST API, Python Lambda, Amazon Bedrock.
+Description: SuaraPlan by Govvy - private S3 frontend behind CloudFront, API Gateway REST API, Python Lambda, Amazon Bedrock, DynamoDB counts per plan map.
 
 Parameters:
   ModelId:
@@ -82,7 +82,7 @@ Resources:
       StageName: prod
       Cors:
         AllowOrigin: !Sub "'https://${Distribution.DomainName}'"
-        AllowMethods: "'POST,OPTIONS'"
+        AllowMethods: "'GET,POST,OPTIONS'"
         AllowHeaders: "'Content-Type,x-api-key'"
       Auth:
         # The key only limits use and spend. It is visible in the web page and is not authentication.
@@ -96,6 +96,18 @@ Resources:
           Quota:
             Limit: 1000
             Period: DAY
+
+  # Counts of questions per plan map (the council view). Counts only: no message text is stored.
+  PulseTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: figure
+          AttributeType: S
+      KeySchema:
+        - AttributeName: figure
+          KeyType: HASH
 
   ChatLogGroup:
     Type: AWS::Logs::LogGroup
@@ -118,6 +130,7 @@ Resources:
         Variables:
           MODEL_ID: !Ref ModelId
           ALLOWED_ORIGIN: !Sub 'https://${Distribution.DomainName}'
+          TABLE_NAME: !Ref PulseTable
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -132,6 +145,12 @@ Resources:
                 - !Sub
                   - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
+            - Sid: CountQuestionsPerMap
+              Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+                - dynamodb:Scan
+              Resource: !GetAtt PulseTable.Arn
       Events:
         Chat:
           Type: Api
@@ -139,6 +158,12 @@ Resources:
             RestApiId: !Ref SuaraPlanApi
             Path: /chat
             Method: POST
+        Pulse:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SuaraPlanApi
+            Path: /pulse
+            Method: GET
 
 Outputs:
   FrontendUrl:

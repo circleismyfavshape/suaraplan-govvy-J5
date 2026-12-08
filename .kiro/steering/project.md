@@ -11,9 +11,12 @@
 
 ## SuaraPlan content
 - `AWS cendi/` is the original PartyRock evidence. Never edit, move or delete anything in it.
-- The verified catalogue is `backend/chat/proposals.json`, a byte-for-byte copy of `AWS cendi/suaraplan/proposals.json`.
+- The hand-verified catalogue is `backend/chat/proposals.json`, a byte-for-byte copy of `AWS cendi/suaraplan/proposals.json`.
+- The full-plan catalogue is `backend/chat/figures.json` (18 proposal maps), built only by `scripts/build_catalogue.py` from the official PDF. Never edit it by hand.
 - Captions, page labels, PDF pages, links and map images come only from that catalogue in code. Model output never supplies a source reference.
 - The model returns only an outcome, a proposal ID, a language and short free text. Lambda validates all of it.
 - The consultation closed on 27 October 2025. The app labels it as a historical example.
 - The 2025 draft does not mention a Smart Tunnel. Its silence does not establish that a project was cancelled.
-- Scope is two proposals (B1.3 and B1.5). No accounts, database, external submission, GIS routing or wider ingestion.
+- Scope is the 18 proposal maps of this one plan. B1.3 and B1.5 keep their tested road rules.
+- The only database is the DynamoDB counts table: map ID, counts and a timestamp. Never store message text or anything that identifies a resident.
+- No accounts, external submission or GIS routing.

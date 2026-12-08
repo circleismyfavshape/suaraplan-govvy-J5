@@ -168,7 +168,7 @@ class ScopeTests(unittest.TestCase):
     def test_out_of_scope_shows_no_proposal(self):
         _, body = post(user("Bila lori sampah datang minggu ini?"), {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "ms"})
         self.assertEqual(body["proposals"], [])
-        self.assertIn("dua cadangan jalan di Seksyen 51A", body["intro"][0])
+        self.assertIn("18 peta cadangan", body["intro"][0])
 
     def test_too_specific_without_location_asks_where(self):
         _, body = post(
@@ -213,7 +213,7 @@ class InvalidOutputTests(unittest.TestCase):
             "B1.3",
             {},
             {"outcome": "APPROVED", "proposal_id": "B1.3", "language": "en"},
-            {"outcome": "MATCH", "proposal_id": "B1.4", "language": "en"},
+            {"outcome": "MATCH", "proposal_id": "B9.9", "language": "en"},
             {"outcome": "MATCH", "proposal_id": "NONE", "language": "en"},
             {"outcome": "MATCH", "language": "en"},
         ]
@@ -224,9 +224,12 @@ class InvalidOutputTests(unittest.TestCase):
             self.assertEqual(body["proposals"], [])
             self.assertEqual(len(body["options"]), 3)
 
-    def test_unknown_language_defaults_to_malay(self):
+    def test_unknown_language_defaults_to_english(self):
         _, body = post(user("51A?"), {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "fr"})
-        self.assertEqual(body["language"], "ms")
+        self.assertEqual(body["language"], "en")
+
+    def test_card_carries_the_document_page_count(self):
+        self.assertEqual(app._card("B1.3", "en")["page_count"], 164)
 
 
 class LanguageTests(unittest.TestCase):
@@ -301,3 +304,185 @@ class RequestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullPlanTests(unittest.TestCase):
+    def test_every_map_card_comes_from_the_catalogue(self):
+        for pid in app.FIGURE_IDS:
+            card = app._card(pid, "en")
+            figure = app.FIGURES[pid]
+            self.assertEqual(card["caption"], figure["caption_ms_exact"])
+            self.assertTrue(card["caption"].startswith("Rajah %s|" % pid))
+            self.assertEqual(card["page_link"], app.FIGURES[pid]["page_link"])
+            self.assertTrue(card["page_link"].endswith("#page=%d" % figure["pdf_page"]))
+            for key in ("image", "image_preview"):
+                self.assertTrue(os.path.exists(os.path.join(ROOT, "frontend", card[key])), card[key])
+
+    def test_eighteen_maps_and_hand_verified_roads_agree(self):
+        self.assertEqual(len(app.FIGURE_IDS), 18)
+        for pid in app.ALLOWED_IDS:
+            self.assertEqual(app.FIGURES[pid]["caption_ms_exact"], app.PROPOSALS[pid]["caption_ms_exact"])
+
+    def test_match_on_another_map(self):
+        _, body = post(user("Will there be public wifi in Section 19?"),
+                       {"outcome": "MATCH", "proposal_id": "C1.1", "language": "en", "reason": "You asked about public wifi in Section 19."})
+        self.assertEqual(body["outcome"], "MATCH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["C1.1"])
+        self.assertEqual(body["proposals"][0]["theme"], "wifi")
+
+    def test_clarify_between_other_maps_names_no_map(self):
+        _, body = post(user("Ada wifi awam ke?"),
+                       {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["C1.3", "C1.1", "C1.1", "Z9.9"], "language": "ms"})
+        self.assertEqual(body["outcome"], "CLARIFY")
+        self.assertEqual(body["proposals"], [])
+        self.assertEqual(len(body["options"]), 3)  # two maps plus "not sure"
+        self.assertNotIn("Rajah", json.dumps(body, ensure_ascii=False))
+
+    def test_clarify_with_one_candidate_becomes_a_match(self):
+        _, body = post(user("playground on Jalan 19/9"), {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["E1.3"], "language": "en"})
+        self.assertEqual(body["outcome"], "MATCH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["E1.3"])
+
+    def test_road_pair_candidates_keep_the_tested_road_question(self):
+        _, body = post(user("What is happening to the roads in Seksyen 51A?"),
+                       {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["B1.5", "B1.3"], "language": "en"})
+        self.assertEqual(body["question"], app.TEXT["en"]["question"])
+
+    def test_several_shows_the_candidates(self):
+        _, body = post(user("I'm not sure. Show me all of them."),
+                       {"outcome": "BOTH", "proposal_id": "NONE", "candidates": ["C1.1", "C1.2", "C1.3"], "language": "en"})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["C1.1", "C1.2", "C1.3"])
+
+    def test_too_specific_with_candidates_shows_the_area_map(self):
+        _, body = post(user("Will my house in Section 51 be rezoned?"),
+                       {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "candidates": ["A1.2"], "language": "en"})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["A1.2"])
+        self.assertIn(app.TEXT["en"]["too_specific"], body["intro"])
+
+
+class PulseTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        test = self
+
+        class Table:
+            def update_item(self, **kwargs):
+                test.calls.append(kwargs)
+
+            def scan(self):
+                return {"Items": [{"figure": "C1.1", "asks": 3, "en": 2, "ms": 1}, {"figure": "OUTSIDE", "asks": 4, "en": 4}]}
+
+        self._old = (app.TABLE_NAME, app._table)
+        app.TABLE_NAME, app._table = "t", Table()
+
+    def tearDown(self):
+        app.TABLE_NAME, app._table = self._old
+
+    def test_matched_maps_are_counted_without_text(self):
+        post(user("wifi in Section 19"), {"outcome": "MATCH", "proposal_id": "C1.1", "language": "en"})
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.calls[0]["Key"], {"figure": "C1.1"})
+        self.assertNotIn("wifi", json.dumps(self.calls[0], default=str))
+
+    def test_test_traffic_is_not_counted(self):
+        app.call_model = lambda _m: {"outcome": "MATCH", "proposal_id": "C1.1", "language": "en"}
+        event = {"httpMethod": "POST", "headers": {"X-SuaraPlan-Test": "1"}, "body": json.dumps({"messages": user("wifi")})}
+        app.handler(event, None)
+        self.assertEqual(self.calls, [])
+
+    def test_pulse_lists_every_map(self):
+        response = app.handler({"httpMethod": "GET"}, None)
+        body = json.loads(response["body"])
+        self.assertEqual(len(body["figures"]), 18)
+        self.assertEqual(next(f for f in body["figures"] if f["id"] == "C1.1")["asks"], 3)
+        self.assertEqual((body["matched"], body["outside"]), (3, 4))
+
+
+class FollowUpTests(unittest.TestCase):
+    """A follow-up about a map already shown is answered in plain words, from that map's entry only."""
+
+    HISTORY = [
+        {"role": "user", "content": "Taman permainan di Jalan 19/9 akan dibaiki ke?"},
+        {"role": "assistant", "content": "Rajah E1.3| Cadangan penambahbaikan lot permainan Jalan 19/9"},
+        {"role": "user", "content": "I don't understand, explain in simple English. What exactly is the playground?"},
+    ]
+
+    def setUp(self):
+        self._explainer = app.call_explainer
+
+    def tearDown(self):
+        app.call_explainer = self._explainer
+
+    def explain(self, answer, points, pid="E1.3", history=None):
+        app.call_explainer = lambda _pid, _messages, _language: {"answer": answer, "points": points}
+        return post(history or self.HISTORY, {"outcome": "EXPLAIN", "proposal_id": pid, "language": "en"})
+
+    def test_grounded_explanation_is_returned_with_its_source(self):
+        status, body = self.explain(
+            "The plan proposes fixing up the playground on Jalan 19/9.",
+            ["It would have a children's play area.", "There would be a gazebo.", "The map doesn't say when."])
+        self.assertEqual(status, 200)
+        self.assertEqual(body["outcome"], "EXPLAIN")
+        self.assertEqual(len(body["explain"]["points"]), 3)
+        self.assertEqual(body["explain"]["source"]["pdf_page"], 114)
+        self.assertEqual(body["proposals"], [])
+        self.assertIn("gazebo", body["text"])
+
+    def test_points_with_numbers_the_map_does_not_have_are_dropped(self):
+        _, body = self.explain(
+            "The plan proposes fixing up the playground on Jalan 19/9.",
+            ["It would cost about 2 million.", "There would be a gazebo.", "Work starts in 2027.", "See page 20."])
+        self.assertEqual(body["explain"]["points"], ["There would be a gazebo."])
+
+    def test_numbers_from_the_map_are_kept(self):
+        _, body = self.explain("There are four new links planned.",
+                               ["LB06 is a 0.60 km ramp onto the Federal Highway towards Klang.", "LB09 is a tunnel."], pid="B1.5",
+                               history=[{"role": "user", "content": "new roads 51A"}, {"role": "assistant", "content": B15_CAPTION},
+                                        {"role": "user", "content": "explain simply"}])
+        self.assertEqual(body["explain"]["points"], ["LB06 is a 0.60 km ramp onto the Federal Highway towards Klang."])
+
+    def test_another_maps_code_is_dropped(self):
+        _, body = self.explain("It is a playground upgrade.", ["It is linked to H1.3.", "There would be a gazebo."])
+        self.assertEqual(body["explain"]["points"], ["There would be a gazebo."])
+
+    def test_no_usable_explanation_falls_back_to_the_map(self):
+        _, body = self.explain("It costs RM2 million.", ["It opens in 2027."])
+        self.assertIsNone(body["explain"])
+        self.assertEqual([c["id"] for c in body["proposals"]], ["E1.3"])
+
+    def test_follow_ups_are_not_counted_as_new_questions(self):
+        calls = []
+
+        class Table:
+            def update_item(self, **kwargs):
+                calls.append(kwargs)
+
+        old = (app.TABLE_NAME, app._table)
+        app.TABLE_NAME, app._table = "t", Table()
+        try:
+            self.explain("The plan proposes fixing up the playground.", ["There would be a gazebo."])
+        finally:
+            app.TABLE_NAME, app._table = old
+        self.assertEqual(calls, [])
+
+    def test_explainer_failure_falls_back_to_the_map(self):
+        def boom(*_a):
+            raise RuntimeError("down")
+        app.call_explainer = boom
+        _, body = post(self.HISTORY, {"outcome": "EXPLAIN", "proposal_id": "E1.3", "language": "en"})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["E1.3"])
+
+    def test_explainer_prompt_holds_only_that_map(self):
+        entry = app._entry_for_prompt("E1.3")
+        self.assertIn("Jalan 19/9", entry)
+        self.assertNotIn("H1.2", entry)
+
+    def test_road_cards_carry_their_listed_items(self):
+        _, body = post(user("new road in 51A"), {"outcome": "MATCH", "proposal_id": "B1.5", "language": "en"})
+        self.assertEqual(len(body["proposals"][0]["items"]), 5)
+
+    def test_cost_is_kept_only_when_the_map_entry_has_it(self):
+        _, body = self.explain("The plan gives an estimate.", ["The estimated cost is RM 68,000,000.", "It would be done in 2040."],
+                               pid="B1.5", history=[{"role": "user", "content": "new roads 51A"}, {"role": "assistant", "content": B15_CAPTION},
+                                                    {"role": "user", "content": "how much will it cost?"}])
+        self.assertEqual(body["explain"]["points"], ["The estimated cost is RM 68,000,000."])

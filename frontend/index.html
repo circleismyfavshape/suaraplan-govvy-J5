@@ -1,100 +1,504 @@
 <!doctype html>
-<html lang="ms">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SuaraPlan</title>
+<title>SuaraPlan by Govvy</title>
+<meta name="description" content="See MBPJ's draft plan for Seksyen 19, 51 and 51A in 3D, ask about it in English or Bahasa Malaysia, and get the council's own map and page.">
+<meta property="og:title" content="SuaraPlan by Govvy">
+<meta property="og:description" content="The plan is 164 pages. Your voice belongs on one of them.">
+<meta name="theme-color" content="#15213A">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315213A'/%3E%3Crect x='6' y='12' width='3' height='8' rx='1' fill='%23F1F3EE'/%3E%3Crect x='11' y='8' width='3' height='16' rx='1' fill='%23F1F3EE'/%3E%3Crect x='16' y='4' width='4' height='24' rx='1' fill='%23FFD43B'/%3E%3Crect x='22' y='10' width='3' height='12' rx='1' fill='%23F1F3EE'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,400;0,600;0,800;0,900;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
 <style>
   :root {
-    --bg: #0f1418; --panel: #182128; --panel2: #1f2b34; --line: #2e3d48;
-    --text: #e8eef2; --muted: #9db0bd; --accent: #c8f560; --accent-text: #10160a;
-    --warn-bg: #3a2f10; --warn-line: #8a6d1c; --warn-text: #ffe39a; --error: #ff9c9c;
+    --paper: #F1F3EE; --sheet: #FFFFFF; --ink: #15213A; --ink-2: #22304D; --sign: #1E4FCF; --hi: #FFD43B;
+    --muted: #5A6478; --rule: #CDD3CC; --on-ink: #F1F3EE; --on-ink-muted: #A9B3C7; --error: #B3261E;
+    --t-zoning: #EE7FB0; --t-roads: #4F7FF0; --t-wifi: #2FB5AC; --t-parks: #5DB548; --t-economy: #F08A2E;
+    --font: "Overpass", "Segoe UI", system-ui, sans-serif;
+    --ease: cubic-bezier(.22, .8, .24, 1);
+    --nav-h: 58px;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 16px; }
-  h1 { margin: 0 0 4px; font-size: 1.6rem; }
-  p { margin: 0 0 8px; }
-  .muted { color: var(--muted); }
-  .small { font-size: .875rem; }
-  .banner { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-text); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
-  .banner strong { display: block; }
-  #thread { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
-  .msg { border-radius: 12px; padding: 10px 12px; max-width: 100%; overflow-wrap: anywhere; }
-  .msg.user { align-self: flex-end; background: var(--panel2); max-width: 85%; white-space: pre-wrap; }
-  .msg.bot { align-self: stretch; background: var(--panel); border: 1px solid var(--line); }
-  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0; background: var(--bg); }
-  .caption { font-weight: 700; margin-bottom: 6px; }
-  .label { font-weight: 600; }
-  .map { display: block; margin: 10px 0 4px; }
-  .map img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
-  .pages { font-weight: 600; margin-top: 8px; }
-  a { color: var(--accent); }
-  .historical { font-style: italic; color: var(--muted); margin-top: 6px; }
-  .options { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
-  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 12px; cursor: pointer; }
-  button:hover:not(:disabled) { border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: default; }
-  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
-  button.quiet { padding: 4px 10px; font-size: .875rem; }
-  .tools { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
-  form { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 12px; }
-  textarea { flex: 1; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 48px; max-height: 160px; resize: vertical; }
-  textarea:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -3px; margin-right: 8px; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .error { color: var(--error); }
-  .draft h2 { font-size: 1.1rem; margin: 0 0 6px; }
-  .draft dl { margin: 10px 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + 12px); }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.55 var(--font); }
+  img { max-width: 100%; }
+  a { color: var(--sign); text-underline-offset: 3px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { cursor: default; opacity: .45; }
+  :focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; }
+  .band :focus-visible, .topbar :focus-visible { outline-color: var(--hi); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
+  h2.section-title { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 900; letter-spacing: -.02em; line-height: 1.05; margin: 0 0 10px; }
+  .section-lede { margin: 0 0 22px; max-width: 46em; color: var(--muted); }
+
+  /* ---------------------------------------------------------------- top bar */
+  .topbar { position: sticky; top: 0; z-index: 20; height: var(--nav-h); background: rgba(21,33,58,.94); backdrop-filter: blur(8px); color: var(--on-ink); border-bottom: 1px solid rgba(255,255,255,.06); }
+  .topbar .wrap { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--on-ink); text-decoration: none; }
+  .brand svg { width: 30px; height: 30px; flex: none; }
+  .brand-name { font-weight: 900; font-size: 1.2rem; letter-spacing: -.01em; }
+  .brand-by { color: var(--on-ink-muted); font-size: .9rem; }
+  .brand-by b { color: var(--on-ink); font-weight: 600; }
+  .nav { display: flex; gap: 4px; }
+  .nav a { color: var(--on-ink-muted); text-decoration: none; font-size: .92rem; font-weight: 600; padding: 7px 12px 5px; border-radius: 999px; transition: color .2s, background .2s; }
+  .nav a:hover { color: var(--on-ink); background: rgba(255,255,255,.08); }
+  .nav a.cta { background: var(--hi); color: var(--ink); }
+  @media (max-width: 760px) { .nav a:not(.cta) { display: none; } }
+
+  /* ------------------------------------------------------------------- hero */
+  .band { background: var(--ink); color: var(--on-ink); }
+  .hero { padding-top: 56px; padding-bottom: 52px; }
+  .hero h1 { margin: 0; font-weight: 900; font-size: clamp(2.3rem, 5.4vw, 4.2rem); line-height: .98; letter-spacing: -.035em; max-width: 13em; }
+  .hero h1 span { display: block; color: var(--hi); }
+  .hero .lede { max-width: 40em; margin: 20px 0 0; font-size: 1.15rem; color: #D6DCE8; }
+  .journey { list-style: none; margin: 38px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: j; }
+  .journey li { counter-increment: j; background: var(--ink-2); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 18px 18px 16px; }
+  .journey li::before { content: counter(j); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--hi); color: var(--ink); font-weight: 900; padding-top: 2px; margin-bottom: 12px; }
+  .journey b { display: block; font-size: 1.08rem; margin-bottom: 4px; }
+  .journey span { color: var(--on-ink-muted); font-size: .95rem; }
+  @media (max-width: 820px) { .journey { grid-template-columns: 1fr; } }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; align-items: center; }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; padding: 11px 18px 9px; font-weight: 700; text-decoration: none; border: 1.5px solid var(--ink); background: var(--sheet); color: var(--ink); line-height: 1.3; transition: background .2s var(--ease), color .2s, border-color .2s, transform .2s var(--ease); }
+  .button:active { transform: translateY(1px); }
+  .button.primary { background: var(--ink); color: var(--paper); }
+  .button.primary:hover { background: var(--sign); border-color: var(--sign); }
+  .button:not(.primary):hover:not(:disabled) { background: var(--hi); }
+  .button.yellow { background: var(--hi); border-color: var(--hi); color: var(--ink); }
+  .button.yellow:hover { background: #FFC800; }
+  .button.ghost { background: transparent; color: var(--on-ink); border-color: rgba(241,243,238,.4); }
+  .button.ghost:hover { background: rgba(255,255,255,.08); color: var(--on-ink); }
+  .closed-note { margin: 26px 0 0; font-size: .9rem; color: var(--on-ink-muted); }
+  .closed-note b { color: var(--on-ink); }
+
+  /* -------------------------------------------------------------- explore */
+  .explore { padding: 64px 0 56px; }
+  .stage { position: relative; height: min(calc(100vh - 250px), 720px); min-height: 460px; border-radius: 18px; overflow: hidden; background: #dfe4ea; border: 1px solid var(--rule); }
+  #map { position: absolute; inset: 0; }
+  .map-fallback { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
+  .map-fallback[hidden] { display: none; }
+  .tour { position: absolute; left: 18px; bottom: 18px; width: min(400px, calc(100% - 36px)); background: rgba(255,255,255,.96); backdrop-filter: blur(6px); border-radius: 14px; box-shadow: 0 18px 40px -18px rgba(21,33,58,.45); padding: 18px 20px 16px; z-index: 2; }
+  .tour-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); }
+  .dots { display: flex; gap: 5px; }
+  .dots button { width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0; background: var(--rule); transition: background .3s, width .3s var(--ease); }
+  .dots button.on { background: var(--ink); width: 22px; border-radius: 4px; }
+  .tour-body { transition: opacity .35s var(--ease), transform .35s var(--ease); }
+  .tour-body.swap { opacity: 0; transform: translateY(6px); }
+  .tour h3 { margin: 10px 0 6px; font-size: 1.25rem; line-height: 1.2; font-weight: 900; letter-spacing: -.01em; }
+  .tour p { margin: 0; font-size: .97rem; }
+  .tour .src { margin-top: 8px; font-size: .85rem; color: var(--muted); }
+  .tour .src b { color: var(--ink); }
+  .tour-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .tour-actions .button { padding: 8px 13px 6px; font-size: .92rem; }
+  .tour-nav { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+  .tour-nav button { background: none; border: 0; padding: 4px 2px; font-weight: 700; color: var(--ink); }
+  .tour-nav button:hover:not(:disabled) { color: var(--sign); }
+  .map-key { position: absolute; right: 14px; bottom: 30px; z-index: 1; background: rgba(255,255,255,.94); border-radius: 12px; padding: 10px 12px; font-size: .82rem; display: grid; gap: 5px; box-shadow: 0 10px 30px -16px rgba(21,33,58,.4); }
+  .map-key span { display: flex; align-items: center; gap: 8px; }
+  .map-key i { flex: none; width: 18px; height: 0; border-top: 3px solid var(--c); }
+  .map-key i.dash { border-top-style: dashed; }
+  .map-key i.fill { height: 10px; border: 0; background: var(--c); opacity: .55; border-radius: 3px; }
+  .map-note { margin: 12px 0 0; font-size: .86rem; color: var(--muted); max-width: 70em; }
+  @media (max-width: 760px) {
+    .stage { height: auto; min-height: 0; display: flex; flex-direction: column; }
+    #map { position: relative; height: 56vh; min-height: 340px; }
+    .tour { position: relative; left: auto; bottom: auto; width: auto; box-shadow: none; border-radius: 0; }
+    .map-key { display: none; }
+  }
+  .pin { display: flex; align-items: center; gap: 6px; background: var(--ink); color: var(--on-ink); font: 700 .8rem/1 var(--font); padding: 6px 9px 4px; border-radius: 999px; white-space: nowrap; box-shadow: 0 6px 16px -6px rgba(21,33,58,.6); cursor: pointer; border: 0; transition: background .2s; }
+  .pin:hover { background: var(--sign); }
+  .pin i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .pin.section { background: rgba(255,255,255,.95); color: var(--ink); font-size: .9rem; font-weight: 900; padding: 7px 11px 5px; }
+  .pin.section:hover { background: var(--hi); }
+  .maplibregl-popup { z-index: 3; }
+  .maplibregl-popup-content { font-family: var(--font); border-radius: 12px; padding: 14px 16px 12px; box-shadow: 0 14px 34px -14px rgba(21,33,58,.5); }
+  .popup h4 { margin: 0 0 8px; font-size: 1rem; font-weight: 900; }
+  .popup ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .popup button { background: none; border: 0; padding: 3px 0; text-align: left; display: flex; gap: 8px; align-items: baseline; font-size: .9rem; }
+  .popup button:hover { color: var(--sign); }
+  .popup button i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; transform: translateY(-1px); }
+  .popup small { color: var(--muted); }
+  .popup .note { margin: 0; font-size: .9rem; }
+
+  /* ------------------------------------------------------------------ ask */
+  .ask { padding: 8px 0 56px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; gap: 36px; } }
+  .chat { min-width: 0; }
+
+  /* The plan as a waveform: one bar per page, as tall as the page is wordy. Map pages are coloured by
+     topic and grow louder the more residents ask about them. It also listens while you speak. */
+  .doc { background: var(--ink); color: var(--on-ink); border-radius: 16px; padding: 14px 18px 14px; margin-bottom: 22px; }
+  .doc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: .86rem; color: var(--on-ink-muted); }
+  .doc-top b { color: var(--on-ink); font-weight: 700; }
+  .wave-box { position: relative; padding-top: 28px; }
+  .wave { --level: 0; position: relative; display: flex; align-items: center; gap: clamp(0px, .18vw, 2px); height: 84px; }
+  .wave::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(241,243,238,.1); }
+  .wave .pg { position: relative; flex: 1 1 0; min-width: 1px; height: var(--h); border-radius: 2px; background: rgba(241,243,238,.24); transform: scaleY(calc(1 + var(--level) * var(--k))); transform-origin: center; transition: height .7s var(--ease), background .3s, box-shadow .3s, transform .12s linear; }
+  .wave .pg.map { background: var(--c); cursor: pointer; border: 0; padding: 0; }
+  .wave .pg.map::after { content: ""; position: absolute; inset: -6px -4px; }
+  .wave .pg.map:hover, .wave .pg.map:focus-visible { box-shadow: 0 0 0 2px var(--on-ink); outline: none; }
+  .wave .pg.hit { background: var(--hi); box-shadow: 0 0 0 2px var(--hi), 0 0 18px 3px rgba(255,212,59,.5); z-index: 2; }
+  .wave.loaded .pg { animation: rise 1.1s var(--ease) both; animation-delay: calc(var(--i) * 4ms); }
+  @keyframes rise { from { transform: scaleY(.04); } }
+  .wave.thinking .pg { animation: ripple 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * 8ms); }
+  @keyframes ripple { 0%, 100% { transform: scaleY(1); } 20% { transform: scaleY(1.5); } }
+  .flag, .tip { position: absolute; top: 0; transform: translateX(-50%); font-size: .8rem; line-height: 1; padding: 6px 8px 4px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
+  .flag { background: var(--hi); color: var(--ink); font-weight: 800; animation: pop .45s var(--ease) both; }
+  .flag::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--hi); }
+  @keyframes pop { from { opacity: 0; transform: translate(-50%, 6px); } }
+  .tip { background: var(--on-ink); color: var(--ink); font-weight: 600; z-index: 3; }
+  .tip[hidden] { display: none; }
+  .wave-caption { margin: 8px 0 0; font-size: .9rem; color: var(--on-ink-muted); min-height: 1.4em; }
+  .wave-caption strong { color: var(--hi); font-weight: 800; }
+
+  #thread { display: flex; flex-direction: column; gap: 18px; }
+  .msg { overflow-wrap: anywhere; max-width: 100%; animation: msg-in .45s var(--ease) both; scroll-margin-top: calc(var(--nav-h) + 16px); }
+  @keyframes msg-in { from { opacity: 0; transform: translateY(8px); } }
+  .msg p { margin: 0 0 10px; }
+  .msg p:last-child { margin-bottom: 0; }
+  .msg.user { align-self: flex-end; max-width: 80%; background: var(--ink); color: var(--paper); padding: 11px 16px 9px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; }
+  .msg.bot { align-self: stretch; border-left: 3px solid var(--sign); padding: 2px 0 2px 16px; }
+  .msg.browse { border-left-color: var(--hi); }
+  .msg.opening { font-size: 1.3rem; font-weight: 800; line-height: 1.25; letter-spacing: -.01em; }
+  .msg .error { color: var(--error); font-weight: 600; }
+  .waiting { color: var(--muted); }
+  .waiting::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  .note { color: var(--muted); font-size: .93rem; }
+  .question { font-weight: 600; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+  .options button, .chip { background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 999px; padding: 7px 15px 5px; text-align: left; transition: background .2s var(--ease), transform .2s var(--ease); }
+  .options button:hover:not(:disabled), .chip:hover:not(:disabled) { background: var(--hi); transform: translateY(-1px); }
+  .link-button { background: none; border: 0; padding: 0; color: var(--muted); font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; }
+  .link-button:hover { color: var(--ink); }
+
+  /* A map card: a sheet from the plan, ruled in its topic colour. Proposed new routes are dashed, as on planning maps.
+     It reads top to bottom in the order a resident needs it: what is proposed, why it's this map, the detail, the map. */
+  .sheet { --c: var(--sign); background: var(--sheet); border: 1px solid var(--rule); border-top: 6px solid var(--c); border-radius: 4px 4px 14px 14px; padding: 18px 22px 18px; margin: 12px 0; }
+  .sheet.dashed { border-top-style: dashed; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .9rem; }
+  .topic { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); }
+  .topic i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+  .topic span { color: var(--muted); font-weight: 400; }
+  .page-tab { background: var(--hi); color: var(--ink); font-weight: 800; padding: 3px 9px 1px; border-radius: 3px; white-space: nowrap; }
+  /* Where the page sits in the 164-page plan. */
+  .locator { position: relative; height: 8px; margin: 12px 0 0; border-radius: 3px; background: #E6EAE3; }
+  .locator span { position: absolute; top: -3px; bottom: -3px; left: calc((var(--p) - 1) / var(--n) * 100%); width: max(5px, calc(100% / var(--n))); background: var(--hi); box-shadow: 0 0 0 1.5px var(--ink); border-radius: 2px; animation: grow .6s var(--ease) both; }
+  @keyframes grow { from { opacity: 0; transform: scaleY(0); } }
+  .sheet h3 { font-size: 1.32rem; line-height: 1.28; letter-spacing: -.01em; margin: 16px 0 8px; font-weight: 900; }
+  .why { margin: 0 0 4px; color: var(--muted); font-size: .98rem; }
+  .why b { color: var(--ink); font-weight: 700; }
+  .items { list-style: none; margin: 16px 0 6px; padding: 0; border-top: 1px solid var(--rule); }
+  .items li { display: grid; grid-template-columns: 3.4em 1fr; gap: 12px; padding: 8px 0 7px; border-bottom: 1px solid var(--rule); font-size: .95rem; line-height: 1.45; }
+  .items li b { font-weight: 900; }
+  .items-title { margin: 18px 0 0; font-size: .9rem; font-weight: 700; color: var(--muted); }
+  .items-more { margin: 0; }
+  .items-more summary { cursor: pointer; color: var(--sign); font-weight: 700; font-size: .92rem; padding: 8px 0 2px; list-style: none; }
+  .items-more summary::-webkit-details-marker { display: none; }
+  .items-more[open] summary { display: none; }
+  .items-more .items { margin-top: 0; border-top: 0; }
+  .fact { margin: 12px 0 0; background: var(--paper); border-radius: 8px; padding: 9px 12px 7px; font-size: .94rem; }
+  .map-button { display: block; width: 100%; padding: 0; margin: 18px 0 8px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; overflow: hidden; position: relative; cursor: zoom-in; }
+  .map-button img { display: block; width: 100%; height: auto; max-height: 340px; object-fit: cover; object-position: top; opacity: 0; transition: opacity .5s var(--ease), transform .6s var(--ease); }
+  .map-button img.ready { opacity: 1; }
+  .map-button:hover img { transform: scale(1.015); }
+  .map-button span { position: absolute; right: 10px; bottom: 10px; background: var(--ink); color: var(--paper); font-size: .85rem; padding: 5px 10px 3px; border-radius: 4px; }
+  .caption-line { margin: 0 0 14px; font-size: .88rem; color: var(--muted); }
+  .caption-line b { color: var(--ink); font-weight: 600; }
+  .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .fine { font-size: .82rem; color: var(--muted); margin: 10px 0 0; }
+  .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--rule); }
+  .next > span { font-size: .88rem; color: var(--muted); margin-right: 2px; }
+  .next button { background: var(--paper); border: 1.5px solid transparent; border-radius: 999px; padding: 6px 13px 4px; font-size: .92rem; font-weight: 600; transition: background .2s var(--ease), border-color .2s; }
+  .next button:hover:not(:disabled) { background: var(--hi); }
+  .hint { font-size: .86rem; color: var(--muted); margin: 10px 0 0; }
+
+  /* A follow-up answered in plain words. The source map stays attached so it can be checked. */
+  .explain { --c: var(--sign); background: var(--sheet); border: 1px solid var(--rule); border-left: 6px solid var(--c); border-radius: 12px; padding: 18px 22px; margin: 4px 0; }
+  .explain .label { margin: 0 0 6px; font-size: .88rem; font-weight: 700; color: var(--muted); }
+  .explain .answer { margin: 0 0 14px; font-size: 1.24rem; font-weight: 800; line-height: 1.35; letter-spacing: -.005em; }
+  .explain ul { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 9px; }
+  .explain li { position: relative; padding-left: 24px; }
+  .explain li::before { content: ""; position: absolute; left: 3px; top: .5em; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+  .explain li { animation: msg-in .45s var(--ease) both; }
+  .explain li:nth-child(2) { animation-delay: .06s; } .explain li:nth-child(3) { animation-delay: .12s; } .explain li:nth-child(4) { animation-delay: .18s; } .explain li:nth-child(5) { animation-delay: .24s; }
+  .source { display: flex; gap: 12px; align-items: center; background: var(--paper); border-radius: 10px; padding: 8px 10px 8px 8px; }
+  .source img { width: 76px; height: 56px; object-fit: cover; object-position: top; border-radius: 6px; flex: none; background: #fff; }
+  .source p { margin: 0; font-size: .9rem; flex: 1; min-width: 0; }
+  .source p b { display: block; font-weight: 700; }
+  .source .button { padding: 7px 12px 5px; font-size: .9rem; flex: none; }
+  .reply-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; font-size: .84rem; color: var(--muted); }
+  .reply-foot .link-button { font-size: .84rem; }
+  @media (max-width: 560px) { .source { flex-wrap: wrap; } .items li { grid-template-columns: 1fr; gap: 0; } }
+
+  .draft { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; }
+  .draft h2 { font-size: 1.2rem; margin: 0 0 6px; }
+  .draft dl { margin: 12px 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: .95rem; }
   .draft dt { color: var(--muted); }
   .draft dd { margin: 0; overflow-wrap: anywhere; }
-  .draft label { display: block; font-weight: 600; margin: 10px 0 4px; }
-  .draft textarea { width: 100%; min-height: 110px; max-height: 320px; }
-  .draft pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 6px 0 10px; font: .875rem/1.45 ui-monospace, Consolas, monospace; }
-  @media (max-width: 480px) { .draft dl { grid-template-columns: 1fr; } .draft dt { margin-top: 6px; } }
-  footer { margin: 8px 0 24px; }
+  .draft label { display: block; font-weight: 700; margin: 12px 0 6px; }
+  .draft textarea { width: 100%; min-height: 110px; max-height: 320px; resize: vertical; font: inherit; color: var(--ink); background: var(--paper); border: 1.5px solid var(--rule); border-radius: 8px; padding: 10px 12px; }
+  .draft pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border-radius: 8px; padding: 12px; margin: 6px 0 12px; font: .88rem/1.5 var(--font); }
+  @media (max-width: 520px) { .draft dl { grid-template-columns: 1fr; } .draft dt { margin-top: 6px; } }
+
+  .examples { margin: 22px 0 0; }
+  .examples h3 { font-size: 1rem; margin: 0 0 10px; font-weight: 600; color: var(--muted); }
+  .examples div { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font-size: .94rem; display: inline-flex; align-items: center; gap: 8px; }
+  .chip i { width: 9px; height: 9px; border-radius: 2px; background: var(--c); flex: none; }
+  .chip small { color: var(--muted); }
+
+  .composer { position: relative; padding: 16px 0 18px; margin-top: 18px; background: linear-gradient(to top, var(--paper) 82%, rgba(241,243,238,0)); }
+  .chatting .composer { position: sticky; bottom: 0; z-index: 5; }
+  .composer-box { display: flex; align-items: flex-end; gap: 8px; background: var(--sheet); border: 2px solid var(--ink); border-radius: 14px; padding: 8px; transition: box-shadow .2s; }
+  .composer-box:focus-within { box-shadow: 0 0 0 4px rgba(30,79,207,.18); }
+  .composer textarea { flex: 1; min-width: 0; border: 0; background: transparent; resize: none; font: inherit; color: var(--ink); padding: 8px 6px; min-height: 44px; max-height: 180px; outline: none; }
+  .mic { position: relative; flex: none; height: 44px; border-radius: 999px; border: 0; background: var(--hi); color: var(--ink); display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; font-weight: 800; transition: background .2s; }
+  .mic svg { width: 20px; height: 20px; }
+  .mic:hover:not(:disabled) { background: #FFC800; }
+  .mic.listening { background: var(--ink); color: var(--hi); }
+  .mic.listening::after { content: ""; position: absolute; inset: -5px; border-radius: 999px; border: 2px solid var(--hi); animation: pulse 1.3s ease-out infinite; }
+  @keyframes pulse { from { transform: scale(.96); opacity: 1; } to { transform: scale(1.16); opacity: 0; } }
+  .send { flex: none; height: 44px; border-radius: 10px; border: 0; background: var(--ink); color: var(--paper); font-weight: 700; padding: 0 18px; transition: background .2s; }
+  .send:hover:not(:disabled) { background: var(--sign); }
+  .composer-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: .88rem; color: var(--muted); }
+  .voice-lang { display: inline-flex; align-items: center; gap: 6px; }
+  .voice-lang button { border: 1px solid var(--rule); background: var(--sheet); border-radius: 6px; padding: 2px 8px 0; font-size: .85rem; }
+  .voice-lang button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  #voice-status { min-height: 1.4em; }
+
+  /* -------------------------------------------------------------- council */
+  aside { display: grid; gap: 28px; }
+  @media (min-width: 961px) { aside { position: sticky; top: calc(var(--nav-h) + 20px); } }
+  aside h2 { font-size: 1.15rem; margin: 0 0 6px; font-weight: 900; letter-spacing: -.01em; }
+  aside p { margin: 0; font-size: .95rem; }
+  .council { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 18px 16px; }
+  .council .sub { color: var(--muted); font-size: .9rem; margin-bottom: 14px; }
+  .pulse-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+  .pulse-list button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; text-align: left; background: none; border: 0; padding: 0; }
+  .pulse-list .what { font-size: .92rem; font-weight: 600; }
+  .pulse-list .what small { color: var(--muted); font-weight: 400; }
+  .pulse-list .n { font-weight: 900; font-size: 1.05rem; text-align: right; }
+  .pulse-list .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--paper); overflow: hidden; }
+  .pulse-list .bar i { display: block; height: 100%; width: var(--w); background: var(--c); border-radius: 3px; transition: width .8s var(--ease); }
+  .pulse-list button:hover .what { text-decoration: underline; }
+  .pulse-totals { font-size: .9rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 12px; }
+  .pulse-totals b { color: var(--ink); }
+  .empty { color: var(--muted); font-size: .92rem; margin-bottom: 12px; }
+  .checked p + p { margin-top: 8px; }
+  .stack { font-size: .88rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; }
+  .stack b { color: var(--ink); font-weight: 600; }
+
+  footer { border-top: 1px solid var(--rule); padding: 20px 0 36px; font-size: .86rem; color: var(--muted); }
+  footer p { margin: 0 0 6px; max-width: 72em; }
+
+  dialog { border: 0; padding: 0; width: min(1100px, 96vw); max-height: 94vh; border-radius: 12px; background: var(--sheet); color: var(--ink); }
+  dialog[open] { animation: msg-in .35s var(--ease); }
+  dialog::backdrop { background: rgba(21,33,58,.8); }
+  .viewer-bar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--sheet); border-bottom: 1px solid var(--rule); z-index: 1; }
+  .viewer-bar p { margin: 0; font-weight: 700; font-size: .95rem; }
+  .viewer-bar div { display: flex; gap: 8px; flex: none; }
+  .viewer-body img { display: block; width: 100%; height: auto; }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 0 16px; }
+    .hero { padding-top: 40px; padding-bottom: 40px; }
+    .wave { height: 64px; }
+    .msg.user { max-width: 92%; }
+    .sheet { padding: 16px 14px; }
+    .mic span { display: none; }
+    .mic { padding: 0 12px; }
+    .send { padding: 0 14px; }
+    .brand-by { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .wave .pg { transform: none; }
+    .map-button img { opacity: 1; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>SuaraPlan</h1>
-    <p>Cari cadangan pelan MBPJ di sebalik kebimbangan anda, kemudian semak sendiri peta asal majlis.</p>
-    <p class="muted">Find the MBPJ plan proposal behind your concern, then check the council's original map yourself.</p>
-    <div class="banner" role="note">
-      <strong>Contoh sejarah / Historical example</strong>
-      Konsultasi awam ini berlangsung 26 Sep – 27 Okt 2025 dan telah ditutup. This public consultation ran from 26 Sep to 27 Oct 2025 and is closed.
+<nav class="topbar" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="SuaraPlan by Govvy, top of page">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#22304D"/><rect x="6" y="12" width="3" height="8" rx="1" fill="#F1F3EE"/><rect x="11" y="8" width="3" height="16" rx="1" fill="#F1F3EE"/><rect x="16" y="4" width="4" height="24" rx="1" fill="#FFD43B"/><rect x="22" y="10" width="3" height="12" rx="1" fill="#F1F3EE"/></svg>
+      <span class="brand-name">SuaraPlan</span>
+      <span class="brand-by">by <b>Govvy</b></span>
+    </a>
+    <div class="nav">
+      <a href="#explore">See the plan</a>
+      <a href="#ask">Ask</a>
+      <a href="#council">Council view</a>
+      <a class="cta" href="#ask">Ask a question</a>
     </div>
-    <p class="small muted"><strong>Skop demo / Demo scope:</strong> 2 cadangan jalan di Seksyen 51A, Petaling Jaya, daripada Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 &amp; 51A (MBPJ, versi 29 Sep 2025).</p>
-  </header>
+  </div>
+</nav>
 
-  <section id="thread" aria-live="polite" aria-label="Perbualan / Conversation"></section>
+<header class="band" id="top">
+  <div class="wrap hero">
+    <h1>The plan is 164 pages. <span>Your voice belongs on one of them.</span></h1>
+    <p class="lede">MBPJ is replanning Seksyen 19, 51 and 51A in Petaling Jaya: new zoning, road upgrades, public wifi, parks, and development around the stations. SuaraPlan shows you what's proposed, answers your question with the council's own map and page, and lets the council see where residents are speaking up.</p>
+    <ol class="journey">
+      <li><b>See the plan</b><span>Fly over the three sections in 3D and see what the council proposes, place by place.</span></li>
+      <li><b>Ask in your words</b><span>Type or speak in English, BM or a mix. SuaraPlan finds the exact map and page in the plan.</span></li>
+      <li><b>Be counted</b><span>Your question is counted against that map, so the council sees which proposals residents care about.</span></li>
+    </ol>
+    <div class="hero-actions">
+      <a class="button yellow" href="#explore">See the plan in 3D</a>
+      <a class="button ghost" href="#ask">Ask a question</a>
+    </div>
+    <p class="closed-note"><b>Historical example.</b> MBPJ's public consultation on this draft ran from 26 Sep to 27 Oct 2025 and is closed. <span lang="ms">Contoh sejarah: konsultasi ini telah ditutup.</span></p>
+  </div>
+</header>
 
-  <form id="form">
-    <textarea id="input" rows="2" maxlength="4000" aria-label="Kebimbangan anda / Your concern" placeholder="Tulis kebimbangan anda di sini / Type your concern here"></textarea>
-    <button class="primary" id="send" type="submit">Hantar / Send</button>
-    <button id="reset" type="button">Mula semula / Start over</button>
-  </form>
+<section class="explore" id="explore" aria-labelledby="explore-title">
+  <div class="wrap">
+    <h2 class="section-title" id="explore-title">See the plan</h2>
+    <p class="section-lede">Take the tour, or tap a section's name to list every map the plan has for it. Drag to look around; hold Ctrl (or use two fingers) to zoom.</p>
+    <div class="stage">
+      <div id="map" aria-label="3D map of Seksyen 19, 51 and 51A, Petaling Jaya"></div>
+      <div class="map-fallback" id="map-fallback" hidden><p>The 3D map couldn't load in this browser. The tour still works, and every map is in the Ask section.</p></div>
+      <div class="map-key" aria-hidden="true">
+        <span><i style="--c: var(--ink)" class="dash"></i>Plan sections</span>
+        <span><i style="--c: var(--t-roads)"></i>Roads listed for upgrade</span>
+        <span><i class="fill" style="--c: var(--t-economy)"></i>Station areas (400 m, 800 m)</span>
+        <span><i class="fill" style="--c: #E2553C"></i>Health hub</span>
+        <span><i style="--c: var(--t-parks)"></i>Playground street</span>
+      </div>
+      <section class="tour" id="tour" aria-live="polite" aria-label="Plan tour">
+        <div class="tour-top"><span id="tour-count"></span><div class="dots" id="tour-dots"></div></div>
+        <div class="tour-body" id="tour-body"></div>
+        <div class="tour-nav">
+          <button type="button" id="tour-prev">Back</button>
+          <button type="button" id="tour-next">Next</button>
+        </div>
+      </section>
+    </div>
+    <p class="map-note">Only places the plan names are drawn: the section boundaries, the roads listed for upgrade, the two stations and Beacon Hospital. Station areas are drawn as 400 m and 800 m circles; the council's map is the reference. Proposed new routes aren't built yet, so they're only on the council's map. Locations © OpenStreetMap contributors. Basemap: OpenFreeMap.</p>
+  </div>
+</section>
 
-  <footer class="small muted">
-    Demo pertandingan, bukan perkhidmatan rasmi MBPJ. Peta dan rujukan datang daripada rekod yang telah disemak, bukan dijana oleh AI.<br>
-    Hackathon demo, not an official MBPJ service. Maps and references come from checked records, not from AI output.
-  </footer>
-</main>
+<section class="ask" id="ask" aria-labelledby="ask-title">
+  <div class="wrap">
+    <h2 class="section-title" id="ask-title">Ask in your words</h2>
+    <p class="section-lede">SuaraPlan matches your concern to one of the plan's 18 proposal maps and shows you the council's own map and page. The AI only picks the map. It never writes a reference.</p>
+    <div class="layout">
+      <main class="chat">
+        <div class="doc">
+          <div class="doc-top"><span><b>The whole plan, page by page.</b> Coloured bars are maps: tap one to open it.</span><span>164 pages</span></div>
+          <div class="wave-box" id="wave-box">
+            <div class="wave" id="wave" role="group" aria-label="The draft plan, one bar per page. Coloured bars are the 18 proposal maps; select one to open it."></div>
+            <div class="tip" id="tip" hidden></div>
+          </div>
+          <p class="wave-caption" id="wave-caption" aria-live="polite">Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 &amp; 51A, MBPJ, September 2025. A 38 MB PDF in Bahasa Malaysia.</p>
+        </div>
+
+        <section id="thread" aria-live="polite" aria-label="Conversation"></section>
+
+        <section class="examples" id="examples" aria-labelledby="examples-title">
+          <h3 id="examples-title">Try one of these</h3>
+          <div>
+            <button class="chip" type="button" data-theme="roads" data-send="Is the council planning to widen Jalan 51A/225 and change the traffic lights there?"><i></i>Widening Jalan 51A/225</button>
+            <button class="chip" type="button" data-theme="roads" data-send="Saya dengar jalan dekat Seksyen 51A akan berubah." lang="ms"><i></i>Jalan dekat 51A akan berubah? <small lang="en">BM</small></button>
+            <button class="chip" type="button" data-theme="roads" data-send="Ada plan nak buat new road dari Seksyen 51A terus masuk Federal Highway ke?"><i></i>New road to the Federal Highway <small>Manglish</small></button>
+            <button class="chip" type="button" data-theme="wifi" data-send="Will there be free public wifi in Section 19?"><i></i>Public wifi in Section 19</button>
+            <button class="chip" type="button" data-theme="parks" data-send="Taman permainan di Jalan 19/9 akan dibaiki ke?" lang="ms"><i></i>Taman permainan Jalan 19/9 <small lang="en">BM</small></button>
+            <button class="chip" type="button" data-theme="economy" data-send="What is planned around the LRT Asia Jaya station?"><i></i>Around LRT Asia Jaya</button>
+            <button class="chip" type="button" data-send="Is the Smart Tunnel still in the plan?"><i></i>The Smart Tunnel</button>
+          </div>
+        </section>
+
+        <form class="composer" id="form">
+          <div class="composer-box">
+            <label class="visually-hidden" for="input">Your concern</label>
+            <textarea id="input" rows="1" maxlength="4000" placeholder="Type your concern in English or BM"></textarea>
+            <button class="mic" id="mic" type="button" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              <span id="mic-label">Speak</span>
+            </button>
+            <button class="send" id="send" type="submit">Send</button>
+          </div>
+          <div class="composer-foot">
+            <span class="voice-lang" id="voice-lang" hidden>Voice language
+              <button type="button" data-lang="en-MY" aria-pressed="true">English</button>
+              <button type="button" data-lang="ms-MY" aria-pressed="false">BM</button>
+            </span>
+            <span id="voice-status" role="status"></span>
+            <button class="link-button" id="reset" type="button">Start over with a new topic</button>
+          </div>
+        </form>
+      </main>
+
+      <aside>
+        <section class="council" id="council" aria-labelledby="council-title">
+          <h2 id="council-title">Council view</h2>
+          <p class="sub">Where residents are speaking up. Every question is counted against the map it belongs to. No names and no message text are kept.</p>
+          <ol class="pulse-list" id="pulse-list"></ol>
+          <p class="empty" id="pulse-empty" hidden>No questions yet. Ask one and watch its page get louder.</p>
+          <p class="pulse-totals" id="pulse-totals">Loading the counts…</p>
+        </section>
+        <section class="checked" aria-labelledby="checked-title">
+          <h2 id="checked-title">Checked, not generated</h2>
+          <p>Every caption, page number and map comes from the council's PDF, read by a script and checked. The AI only decides which map fits.</p>
+          <p>An older 2024 draft of this plan, with different pages and a "Smart Tunnel", is still cached online. SuaraPlan only uses the September 2025 draft.</p>
+        </section>
+        <p class="stack">Runs on <b>Amazon Bedrock</b>, <b>AWS Lambda</b>, <b>Amazon API Gateway</b>, <b>Amazon DynamoDB</b>, <b>Amazon S3</b> and <b>Amazon CloudFront</b> in the Asia Pacific (Malaysia) Region.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>A Govvy demo for AWS CendekiAwan 2026. Not an official MBPJ service. Maps, captions and page numbers come from checked records of the council's draft plan, not from AI output.</p>
+    <p lang="ms">Demo pertandingan, bukan perkhidmatan rasmi MBPJ. Peta dan rujukan datang daripada rekod yang telah disemak, bukan dijana oleh AI.</p>
+  </div>
+</footer>
+
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <div class="viewer-bar">
+    <p id="viewer-title"></p>
+    <div>
+      <a class="button" id="viewer-full" target="_blank" rel="noopener">Full size</a>
+      <button class="button primary" id="viewer-close" type="button">Close</button>
+    </div>
+  </div>
+  <div class="viewer-body"><img id="viewer-img" alt=""></div>
+</dialog>
 
 <script src="config.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
 <script>
 (function () {
   "use strict";
   var OPENING = "What concerns you about the roads in Seksyen 51A? You can write in BM or English.";
+  var OPENING_MORE = "Or ask about anything else in the plan for Seksyen 19, 51 and 51A: zoning, wifi, parks, jobs, transit or health.";
   var SOURCE_PREFIX = "https://www.mbpj.gov.my/";
+  var FIRST_PLACEHOLDER = "Type your concern in English or BM";
+  var FOLLOW_UP_PLACEHOLDER = "Ask a follow-up or a new question";
+  var BASEMAP = "https://tiles.openfreemap.org/styles/positron";
   var config = window.APP_CONFIG || {};
-  var thread = document.getElementById("thread");
-  var form = document.getElementById("form");
-  var input = document.getElementById("input");
-  var sendButton = document.getElementById("send");
-  var history = [];
+  var apiBase = (config.apiUrl || "").replace(/\/+$/, "");
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var thread = $("thread"), form = $("form"), input = $("input"), sendButton = $("send");
+  var examples = $("examples"), wave = $("wave"), waveBox = $("wave-box"), tip = $("tip"), waveCaption = $("wave-caption");
+  var defaultCaption = waveCaption.innerHTML;
+  var plan = null, byPage = {}, byId = {}, bars = [], pulse = {};
+  var conversation = [];
   var busy = false;
+
+  var THEME_COLOR = { zoning: "var(--t-zoning)", roads: "var(--t-roads)", wifi: "var(--t-wifi)", parks: "var(--t-parks)", economy: "var(--t-economy)" };
+  var THEME_HEX = { zoning: "#EE7FB0", roads: "#4F7FF0", wifi: "#2FB5AC", parks: "#5DB548", economy: "#F08A2E" };
+  var HEALTH = "#E2553C";
+  var DASHED = { "B1.4": true, "B1.5": true };
 
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -103,151 +507,683 @@
     return node;
   }
 
-  function labelled(label, text) {
-    var p = el("p");
-    p.appendChild(el("span", "label", label + ": "));
-    p.appendChild(document.createTextNode(text));
-    return p;
+  document.querySelectorAll(".chip[data-theme]").forEach(function (chip) { chip.style.setProperty("--c", THEME_COLOR[chip.getAttribute("data-theme")]); });
+  document.querySelectorAll(".chip:not([data-theme]) i").forEach(function (i) { i.remove(); });
+
+  function goToAsk(then) {
+    $("ask").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    if (then) setTimeout(then, reduceMotion ? 0 : 600);
   }
 
+  // ============================================================ 3D plan map
+  // Only places the plan itself names are drawn (see scripts/build_geo.py). The words in each stop come
+  // from the checked records: proposals.json tables and the text printed on the council's maps.
+  var STOPS = [
+    { title: "Three sections, one plan",
+      body: "MBPJ's draft special area plan covers Seksyen 19, 51 and 51A: 18 proposal maps across 164 pages. Tap a section's name on the map to list every map the plan has for it.",
+      figures: [], focus: "sections", zoomBoost: 0.6, pitch: 52, bearing: -18 },
+    { title: "Upgrades to existing roads in Seksyen 51A",
+      body: "Figure B1.3 lists improvements to the roads drawn in blue (PJ13 to PJ18) and to seven junctions (PS06 to PS12). Jalan 51A/224 (PJ15) would go from one-way to two-way, and from 1 lane to 4.",
+      figures: ["B1.3"], focus: ["PJ13", "PJ14", "PJ15", "PJ16", "PJ18"], pitch: 62, bearing: -38,
+      ask: "What is changing on the existing roads in Seksyen 51A?" },
+    { title: "New routes that don't exist yet",
+      body: "Figure B1.5 proposes 1.68 km of new ramps and links (LB03 to LB06), including a ramp from Jalan 51A/223 to Jalan 51A/225 (both highlighted) and a ramp from Seksyen 51A onto the Federal Highway towards Klang. They aren't built, so they're only on the council's map.",
+      figures: ["B1.5"], focus: ["PJ13", "PJ16"], pitch: 58, bearing: 24,
+      ask: "Ada cadangan jalan baru dari Seksyen 51A ke Lebuhraya Persekutuan?" },
+    { title: "Building around the stations",
+      body: "Figure H1.2 marks transit-oriented development areas around LRT Asia Jaya and KTM Kampung Dato Harun: TOD within 400 m of each station, and TAD from 400 to 800 m out.",
+      figures: ["H1.2"], focus: ["asia-jaya", "dato-harun"], pad: 450, zoomBoost: 0.7, pitch: 50, bearing: -8,
+      ask: "What is planned around the LRT Asia Jaya station?" },
+    { title: "A health hub at Beacon Hospital",
+      body: "Figure H1.3 names Beacon Hospital as a health hub (Pusat Tumpuan Kesihatan) and marks a care-economy route (Laluan Jajaran Ekonomi Penjagaan).",
+      figures: ["H1.3"], focus: ["beacon"], pad: 260, pitch: 64, bearing: 32,
+      ask: "What does the plan say about health services near Beacon Hospital?" },
+    { title: "A playground on Jalan 19/9",
+      body: "Figure E1.3 improves the playground on Jalan 19/9 in Seksyen 19. Its legend lists open space, a children's play area, exercise and reflexology areas for older residents, and a gazebo.",
+      figures: ["E1.3"], focus: ["E1.3"], pad: 220, pitch: 60, bearing: -30,
+      ask: "Taman permainan di Jalan 19/9 akan dibaiki ke?" },
+    { title: "Your turn",
+      body: "Something here worries you, or something you care about is missing? Ask in your own words, in English or BM. You'll get the exact map and page, and your question will be counted.",
+      figures: [], focus: "sections", zoomBoost: 0.6, pitch: 45, bearing: -18, final: true }
+  ];
+  var map = null, geo = null, stop = 0, orbit = null, mapReady = false;
+
+  function featuresFor(focus) {
+    if (!geo) return [];
+    if (focus === "sections") return geo.features.filter(function (f) { return f.properties.kind === "section"; });
+    return geo.features.filter(function (f) {
+      var p = f.properties;
+      return (p.kind === "road" && focus.indexOf(p.code) >= 0) || (p.kind === "place" && focus.indexOf(p.key) >= 0);
+    });
+  }
+
+  function boundsOf(features, padMetres) {
+    var b = [Infinity, Infinity, -Infinity, -Infinity];
+    function add(c) { b[0] = Math.min(b[0], c[0]); b[1] = Math.min(b[1], c[1]); b[2] = Math.max(b[2], c[0]); b[3] = Math.max(b[3], c[1]); }
+    function walk(c) { if (typeof c[0] === "number") add(c); else c.forEach(walk); }
+    features.forEach(function (f) { walk(f.geometry.coordinates); });
+    if (padMetres) { var dLat = padMetres / 110574, dLon = padMetres / (111320 * Math.cos(b[1] * Math.PI / 180)); b = [b[0] - dLon, b[1] - dLat, b[2] + dLon, b[3] + dLat]; }
+    return [[b[0], b[1]], [b[2], b[3]]];
+  }
+
+  function stopOrbit() { if (orbit) { cancelAnimationFrame(orbit); orbit = null; } }
+  function startOrbit() {
+    if (reduceMotion || !map) return;
+    stopOrbit();
+    var last = performance.now();
+    (function spin(now) {
+      map.setBearing(map.getBearing() + (now - last) * 0.003);
+      last = now;
+      orbit = requestAnimationFrame(spin);
+    })(last);
+  }
+
+  function highlight(s) {
+    if (!mapReady) return;
+    var codes = Array.isArray(s.focus) ? s.focus : [];
+    var roadsOn = s.figures.indexOf("B1.3") >= 0 || s.figures.indexOf("B1.5") >= 0;
+    var inFocus = ["in", ["get", "code"], ["literal", codes]];
+    map.setPaintProperty("sp-roads", "line-opacity", roadsOn ? ["case", inFocus, 1, 0.3] : 0.75);
+    map.setPaintProperty("sp-roads", "line-width", roadsOn ? ["case", inFocus, 8, 4] : 4.5);
+    map.setPaintProperty("sp-rings", "fill-opacity", s.figures.indexOf("H1.2") >= 0 ? 0.22 : 0.07);
+    map.setPaintProperty("sp-footprint", "fill-extrusion-opacity", s.figures.indexOf("H1.3") >= 0 ? 0.95 : 0.55);
+    map.setPaintProperty("sp-park-road", "line-width", s.figures.indexOf("E1.3") >= 0 ? 10 : 6);
+    map.setPaintProperty("sp-section-fill", "fill-opacity", s.focus === "sections" ? 0.08 : 0.03);
+  }
+
+  function fly(s) {
+    if (!mapReady) return;
+    stopOrbit();
+    // Frame the stop in the part of the map the tour card doesn't cover. The padding moves the camera's
+    // centre there, so the zoom boost for the tilted view and the orbit both stay centred on the subject.
+    var wide = map.getContainer().clientWidth > 760;
+    var padding = wide ? { top: 50, bottom: 80, left: 440, right: 60 } : { top: 30, bottom: 30, left: 24, right: 24 };
+    var bounds = boundsOf(featuresFor(s.focus), s.pad || 0);
+    if (!isFinite(bounds[0][0])) return;
+    // Zoom that fits the (rotated) bounds in the free area, worked out directly so it doesn't depend on
+    // the padding left on the map by the previous stop. 512 px is MapLibre's world size at zoom 0.
+    var mx = function (lon) { return (lon + 180) / 360; };
+    var my = function (lat) { var r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
+    var dx = mx(bounds[1][0]) - mx(bounds[0][0]), dy = my(bounds[0][1]) - my(bounds[1][1]);
+    var a = s.bearing * Math.PI / 180, w = Math.abs(dx * Math.cos(a)) + Math.abs(dy * Math.sin(a)), h = Math.abs(dx * Math.sin(a)) + Math.abs(dy * Math.cos(a));
+    var box = map.getContainer();
+    var fit = Math.log2(Math.min((box.clientWidth - padding.left - padding.right) / (w * 512), (box.clientHeight - padding.top - padding.bottom) / (h * 512)));
+    var index = STOPS.indexOf(s);
+    map.flyTo({ center: [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2], padding: padding,
+      zoom: Math.min(fit + (s.zoomBoost || 0.5), 17), bearing: s.bearing, pitch: s.pitch, duration: 2800, curve: 1.3 });
+    if (s.focus === "sections") map.once("moveend", function () { if (stop === index) startOrbit(); });
+  }
+
+  function renderStop(index, animate) {
+    stop = index;
+    var s = STOPS[index];
+    var body = $("tour-body");
+    var paint = function () {
+      body.textContent = "";
+      body.appendChild(el("h3", null, s.title));
+      body.appendChild(el("p", null, s.body));
+      if (s.figures.length && plan) {
+        var f = byId[s.figures[0]];
+        var src = el("p", "src");
+        src.appendChild(document.createTextNode("From "));
+        src.appendChild(el("b", null, "Figure " + f.id + ", page " + f.pdf_page));
+        src.appendChild(document.createTextNode(" of the council's plan."));
+        body.appendChild(src);
+      }
+      var actions = el("div", "tour-actions");
+      if (s.figures.length && plan) {
+        var see = el("button", "button primary", "See the council's map");
+        see.type = "button";
+        see.addEventListener("click", function () { goToAsk(function () { browse(byId[s.figures[0]]); }); });
+        actions.appendChild(see);
+      }
+      if (s.ask) {
+        var ask = el("button", "button", "Ask about this");
+        ask.type = "button";
+        ask.addEventListener("click", function () { goToAsk(function () { send(s.ask); }); });
+        actions.appendChild(ask);
+      }
+      if (s.final) {
+        var go = el("button", "button yellow", "Ask a question");
+        go.type = "button";
+        go.addEventListener("click", function () { goToAsk(function () { input.focus({ preventScroll: true }); }); });
+        actions.appendChild(go);
+      }
+      if (actions.children.length) body.appendChild(actions);
+      body.classList.remove("swap");
+    };
+    if (animate && !reduceMotion) { body.classList.add("swap"); setTimeout(paint, 220); } else paint();
+    $("tour-count").textContent = "Stop " + (index + 1) + " of " + STOPS.length;
+    $("tour-dots").querySelectorAll("button").forEach(function (d, i) { d.classList.toggle("on", i === index); d.setAttribute("aria-current", i === index ? "step" : "false"); });
+    $("tour-prev").disabled = index === 0;
+    $("tour-next").textContent = index === STOPS.length - 1 ? "Start again" : "Next";
+    highlight(s);
+    fly(s);
+  }
+
+  STOPS.forEach(function (s, i) {
+    var d = el("button");
+    d.type = "button";
+    d.setAttribute("aria-label", "Stop " + (i + 1) + ": " + s.title);
+    d.addEventListener("click", function () { renderStop(i, true); });
+    $("tour-dots").appendChild(d);
+  });
+  $("tour-prev").addEventListener("click", function () { if (stop > 0) renderStop(stop - 1, true); });
+  $("tour-next").addEventListener("click", function () { renderStop((stop + 1) % STOPS.length, true); });
+
+  function sectionPopup(name, lngLat) {
+    var own = plan.figures.filter(function (f) { return f.area === name; });
+    var shared = plan.figures.filter(function (f) { return f.area.indexOf("Kawasan RKK") === 0; });
+    var box = el("div", "popup");
+    box.appendChild(el("h4", null, name + ": " + own.length + (own.length === 1 ? " map" : " maps") + (shared.length ? ", plus " + shared.length + " for the whole area" : "")));
+    var ul = el("ul"), popup = null;
+    own.concat(shared).forEach(function (f) {
+      var li = el("li"), b = el("button"), sw = el("i");
+      b.type = "button";
+      sw.style.setProperty("--c", THEME_COLOR[f.theme]);
+      b.appendChild(sw);
+      var t = el("span", null, f.id + " " + plan.themes[f.theme].en + (f.area === name ? "" : " (whole area)") + " ");
+      t.appendChild(el("small", null, "p. " + f.pdf_page));
+      b.appendChild(t);
+      b.addEventListener("click", function () { popup.remove(); goToAsk(function () { browse(f); }); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    popup = new maplibregl.Popup({ offset: 14, maxWidth: "340px" }).setLngLat(lngLat).setDOMContent(box).addTo(map);
+  }
+
+  function addPin(lngLat, className, text, onClick, colour, anchor) {
+    var pin = el("button", "pin " + className);
+    pin.type = "button";
+    if (colour) { var dot = el("i"); dot.style.setProperty("--c", colour); pin.appendChild(dot); }
+    pin.appendChild(document.createTextNode(text));
+    pin.addEventListener("click", function (e) { e.stopPropagation(); stopOrbit(); onClick(); });
+    new maplibregl.Marker({ element: pin, anchor: anchor || "bottom" }).setLngLat(lngLat).addTo(map);
+  }
+
+  function addPlanLayers() {
+    var style = map.getStyle();
+    var firstLabel = (style.layers || []).filter(function (l) { return l.type === "symbol"; })[0];
+    var before = firstLabel ? firstLabel.id : undefined;
+    map.addSource("sp", { type: "geojson", data: geo });
+    if (style.sources && style.sources.openmaptiles) {
+      if (map.getLayer("building")) map.setLayoutProperty("building", "visibility", "none");
+      map.addLayer({ id: "sp-buildings", type: "fill-extrusion", source: "openmaptiles", "source-layer": "building", minzoom: 13,
+        paint: {
+          "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, "#eef0ec", 60, "#d9dee6", 200, "#c3ccda"],
+          "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.4, ["coalesce", ["get", "render_height"], 8]],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.88
+        } }, before);
+    }
+    var road = ["all", ["==", ["get", "kind"], "road"], ["==", ["get", "figure"], "B1.3"]];
+    map.addLayer({ id: "sp-section-fill", type: "fill", source: "sp", filter: ["==", ["get", "kind"], "section"], paint: { "fill-color": "#15213A", "fill-opacity": 0.05, "fill-opacity-transition": { duration: 800 } } }, before);
+    map.addLayer({ id: "sp-section-line", type: "line", source: "sp", filter: ["==", ["get", "kind"], "section"], paint: { "line-color": "#15213A", "line-width": 2.2, "line-dasharray": [2, 1.5], "line-opacity": 0.75 } }, before);
+    map.addLayer({ id: "sp-rings", type: "fill", source: "sp", filter: ["==", ["get", "kind"], "ring"], paint: { "fill-color": THEME_HEX.economy, "fill-opacity": 0.1, "fill-opacity-transition": { duration: 900 } } }, before);
+    map.addLayer({ id: "sp-rings-line", type: "line", source: "sp", filter: ["==", ["get", "kind"], "ring"], paint: { "line-color": THEME_HEX.economy, "line-width": 1.6, "line-dasharray": [3, 2] } }, before);
+    map.addLayer({ id: "sp-roads-case", type: "line", source: "sp", filter: road, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 11, "line-opacity": 0.85 } }, before);
+    map.addLayer({ id: "sp-roads", type: "line", source: "sp", filter: road, layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": THEME_HEX.roads, "line-width": 5, "line-opacity": 0.9, "line-width-transition": { duration: 700 }, "line-opacity-transition": { duration: 700 } } }, before);
+    map.addLayer({ id: "sp-park-road", type: "line", source: "sp", filter: ["==", ["get", "figure"], "E1.3"], layout: { "line-cap": "round" }, paint: { "line-color": THEME_HEX.parks, "line-width": 6, "line-width-transition": { duration: 700 } } }, before);
+    map.addLayer({ id: "sp-footprint", type: "fill-extrusion", source: "sp", filter: ["==", ["get", "kind"], "footprint"],
+      paint: { "fill-extrusion-color": HEALTH, "fill-extrusion-height": 48, "fill-extrusion-opacity": 0.55 } });
+
+    geo.features.forEach(function (f) {
+      var p = f.properties;
+      if (p.kind === "section") {
+        var b = boundsOf([f]);
+        var centre = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
+        addPin(centre, "section", p.name, function () { sectionPopup(p.name, centre); });
+      } else if (p.kind === "place") {
+        var target = STOPS.findIndex(function (s) { return Array.isArray(s.focus) && s.focus.indexOf(p.key) >= 0; });
+        addPin(f.geometry.coordinates, "", p.name, function () { renderStop(target, true); }, p.figure === "H1.3" ? HEALTH : THEME_HEX.economy);
+      } else if (p.kind === "road" && p.figure === "E1.3") {
+        var line = f.geometry.coordinates, park = STOPS.findIndex(function (s) { return s.figures.indexOf("E1.3") >= 0; });
+        addPin(line[Math.floor(line.length / 2)], "", p.name + " playground", function () { renderStop(park, true); }, THEME_HEX.parks, "top");
+      }
+    });
+    function roadPopup(e, figure, page) {
+      var p = e.features[0].properties, d = el("div", "popup");
+      d.appendChild(el("h4", null, (p.code.indexOf("PJ") === 0 ? p.code + " " : "") + p.name));
+      d.appendChild(el("p", "note", p.what + ". Figure " + figure + ", page " + page + "."));
+      new maplibregl.Popup({ offset: 8, maxWidth: "280px" }).setLngLat(e.lngLat).setDOMContent(d).addTo(map);
+    }
+    map.on("click", "sp-roads", function (e) { roadPopup(e, "B1.3", byId["B1.3"].pdf_page); });
+    map.on("click", "sp-park-road", function (e) { roadPopup(e, "E1.3", byId["E1.3"].pdf_page); });
+    ["sp-roads", "sp-park-road"].forEach(function (id) {
+      map.on("mouseenter", id, function () { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", id, function () { map.getCanvas().style.cursor = ""; });
+    });
+    ["mousedown", "touchstart", "wheel"].forEach(function (ev) { map.on(ev, stopOrbit); });
+    mapReady = true;
+    renderStop(stop, false);
+  }
+
+  function initMap() {
+    if (!window.maplibregl || !geo) { $("map-fallback").hidden = false; return; }
+    try {
+      map = new maplibregl.Map({
+        container: "map", style: BASEMAP, center: [101.633, 3.102], zoom: 13.2, pitch: 50, bearing: -18,
+        cooperativeGestures: true, attributionControl: { compact: true }, maxPitch: 75
+      });
+    } catch (e) { $("map-fallback").hidden = false; return; }
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-left");
+    map.on("load", addPlanLayers);
+    map.on("error", function (e) { if (!mapReady && e && e.error && /style|Failed to fetch/i.test(String(e.error.message))) $("map-fallback").hidden = false; });
+  }
+
+  // =============================================================== waveform
+  function figureLabel(f) { return plan.themes[f.theme].en + ", " + f.area; }
+
+  function buildWave() {
+    var words = plan.page_words, maxWords = Math.max.apply(null, words);
+    wave.textContent = "";
+    bars = [];
+    for (var i = 0; i < plan.page_count; i++) {
+      var page = i + 1, f = byPage[page], bar;
+      if (f) {
+        bar = el("button", "pg map");
+        bar.type = "button";
+        bar.style.setProperty("--c", THEME_COLOR[f.theme]);
+        bar.setAttribute("aria-label", "Page " + page + ": " + figureLabel(f));
+        bar.dataset.page = page;
+      } else {
+        bar = el("i", "pg");
+        bar.setAttribute("aria-hidden", "true");
+        bar.style.setProperty("--h", (8 + 46 * Math.sqrt(words[i] / maxWords)).toFixed(1) + "%");
+      }
+      bar.style.setProperty("--i", i);
+      var centre = 1 - Math.abs(i - plan.page_count / 2) / (plan.page_count / 2);
+      bar.style.setProperty("--k", (0.35 + 1.4 * centre * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7)))).toFixed(2));
+      wave.appendChild(bar);
+      bars.push(bar);
+    }
+    sizeMapBars();
+    // Draw the waveform in once, when it first scrolls into view.
+    if ("IntersectionObserver" in window && !reduceMotion) {
+      var io = new IntersectionObserver(function (entries) { if (entries[0].isIntersecting) { wave.classList.add("loaded"); io.disconnect(); } }, { threshold: 0.4 });
+      io.observe(wave);
+    }
+    wave.addEventListener("animationend", function (e) { if (e.animationName === "rise" && e.target === bars[bars.length - 1]) wave.classList.remove("loaded"); });
+  }
+
+  function sizeMapBars() {
+    var max = 0;
+    plan.figures.forEach(function (f) { max = Math.max(max, (pulse[f.id] || 0)); });
+    plan.figures.forEach(function (f) {
+      var share = max ? Math.sqrt((pulse[f.id] || 0) / max) : 0;
+      bars[f.pdf_page - 1].style.setProperty("--h", (58 + 42 * share).toFixed(1) + "%");
+    });
+  }
+
+  function placeOver(node, pages) {
+    var mid = (Math.min.apply(null, pages) + Math.max.apply(null, pages)) / 2;
+    node.style.left = ((mid - 0.5) / plan.page_count * 100) + "%";
+  }
+
+  function showTip(bar) {
+    var f = byPage[bar.dataset.page], n = pulse[f.id] || 0;
+    tip.textContent = "Page " + f.pdf_page + ": " + figureLabel(f) + (n ? " (" + n + " asked)" : "");
+    placeOver(tip, [f.pdf_page]);
+    tip.hidden = false;
+  }
+  wave.addEventListener("mouseover", function (e) { var b = e.target.closest(".pg.map"); if (b) showTip(b); });
+  wave.addEventListener("focusin", function (e) { var b = e.target.closest(".pg.map"); if (b) showTip(b); });
+  wave.addEventListener("mouseleave", function () { tip.hidden = true; });
+  wave.addEventListener("focusout", function () { tip.hidden = true; });
+  wave.addEventListener("click", function (e) { var b = e.target.closest(".pg.map"); if (b && !busy) browse(byPage[b.dataset.page]); });
+
+  function clearMarks() {
+    bars.forEach(function (b) { b.classList.remove("hit"); });
+    waveBox.querySelectorAll(".flag").forEach(function (f) { f.remove(); });
+    waveCaption.innerHTML = defaultCaption;
+  }
+
+  function markPages(cards) {
+    clearMarks();
+    if (!plan || !cards.length) return;
+    var pages = cards.map(function (c) { return c.pdf_page; }).filter(function (p) { return bars[p - 1]; });
+    if (!pages.length) return;
+    pages.forEach(function (p) { bars[p - 1].classList.add("hit"); });
+    var sorted = pages.slice().sort(function (a, b) { return a - b; }), groups = [[sorted[0]]];
+    for (var i = 1; i < sorted.length; i++) {
+      if (sorted[i] - groups[groups.length - 1].slice(-1)[0] <= 12) groups[groups.length - 1].push(sorted[i]);
+      else groups.push([sorted[i]]);
+    }
+    groups.forEach(function (g) { var flag = el("span", "flag", "p. " + g.join(" + ")); placeOver(flag, g); waveBox.appendChild(flag); });
+    var lead = pages.length === 1 ? "Page " + pages[0] : "Pages " + pages.join(", ").replace(/, (\d+)$/, " and $1");
+    var names = cards.map(function (c) { return byPage[c.pdf_page] ? figureLabel(byPage[c.pdf_page]) : c.id; }).join("; ");
+    waveCaption.textContent = "";
+    waveCaption.appendChild(el("strong", null, lead + " of " + plan.page_count + "."));
+    waveCaption.appendChild(document.createTextNode(" " + names + ". The other " + (plan.page_count - pages.length) + " pages can wait."));
+  }
+
+  // ================================================================ council
+  function renderPulse(data) {
+    var list = $("pulse-list");
+    list.textContent = "";
+    pulse = {};
+    (data.figures || []).forEach(function (f) { pulse[f.id] = f.asks; });
+    if (plan) sizeMapBars();
+    var ranked = (data.figures || []).filter(function (f) { return f.asks > 0; }).sort(function (a, b) { return b.asks - a.asks || a.pdf_page - b.pdf_page; }).slice(0, 6);
+    var top = ranked.length ? ranked[0].asks : 1;
+    ranked.forEach(function (f) {
+      var li = el("li"), button = el("button");
+      button.type = "button";
+      var what = el("span", "what", (plan ? plan.themes[f.theme].en : f.theme) + ", " + f.area + " ");
+      what.appendChild(el("small", null, "p. " + f.pdf_page));
+      button.appendChild(what);
+      button.appendChild(el("span", "n", String(f.asks)));
+      var bar = el("span", "bar"), fill = el("i");
+      fill.style.setProperty("--w", "0%");
+      fill.style.setProperty("--c", THEME_COLOR[f.theme]);
+      bar.appendChild(fill);
+      button.appendChild(bar);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { fill.style.setProperty("--w", Math.max(4, f.asks / top * 100) + "%"); }); });
+      button.setAttribute("aria-label", f.asks + (f.asks === 1 ? " question" : " questions") + " about " + what.textContent + ". Open this map.");
+      button.addEventListener("click", function () { if (plan && !busy) browse(byPage[f.pdf_page]); });
+      li.appendChild(button);
+      list.appendChild(li);
+    });
+    $("pulse-empty").hidden = ranked.length > 0;
+    var en = 0, ms = 0;
+    (data.figures || []).forEach(function (f) { en += f.en; ms += f.ms; });
+    var totals = $("pulse-totals");
+    totals.textContent = "";
+    totals.appendChild(el("b", null, String(data.matched || 0)));
+    totals.appendChild(document.createTextNode((data.matched === 1 ? " question" : " questions") + " matched to a map so far (" + ms + " in BM, " + en + " in English). "));
+    totals.appendChild(el("b", null, String(data.outside || 0)));
+    totals.appendChild(document.createTextNode((data.outside === 1 ? " was" : " were") + " about something this plan doesn't cover."));
+  }
+
+  function loadPulse() {
+    if (!apiBase) { $("pulse-totals").textContent = "Counts appear once the app is connected to its API."; return; }
+    fetch(apiBase + "/pulse", { headers: { "x-api-key": config.apiKey || "" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(renderPulse)
+      .catch(function () { $("pulse-totals").textContent = "The counts couldn't be loaded right now."; });
+  }
+
+  // ================================================================= thread
   function addMessage(node) {
     thread.appendChild(node);
-    node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    node.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
     return node;
   }
-
-  function disableOptions() {
-    thread.querySelectorAll(".options button").forEach(function (b) { b.disabled = true; });
-  }
-
+  function disableOptions() { thread.querySelectorAll(".options button").forEach(function (b) { b.disabled = true; }); }
   function setBusy(value) {
     busy = value;
     sendButton.disabled = value;
+    examples.querySelectorAll("button").forEach(function (b) { b.disabled = value; });
+    wave.classList.toggle("thinking", value);
   }
 
-  function copyButton(text) {
-    var button = el("button", "quiet", "Salin / Copy");
+  function copyButton(text, language) {
+    var w = WORDS[language];
+    var button = el("button", "link-button", w.copy);
     button.type = "button";
     button.addEventListener("click", function () {
       navigator.clipboard.writeText(text).then(function () {
-        button.textContent = "Disalin / Copied";
-        setTimeout(function () { button.textContent = "Salin / Copy"; }, 1500);
-      }, function () {
-        button.textContent = "Tidak dapat menyalin / Could not copy";
-      });
+        button.textContent = w.copied;
+        setTimeout(function () { button.textContent = w.copy; }, 1500);
+      }, function () { button.textContent = w.nocopy; });
     });
     return button;
   }
 
-  function renderCard(card, language) {
-    var box = el("div", "card");
-    box.appendChild(el("div", "caption", card.caption));
-    box.appendChild(labelled(card.summary_label, card.summary));
-    if (card.reason) box.appendChild(labelled(card.reason_label, card.reason));
-    if (card.difference) box.appendChild(labelled(card.difference_label, card.difference));
+  function field(label, text) {
+    var p = el("p", "field");
+    p.appendChild(el("b", null, label + ": "));
+    p.appendChild(document.createTextNode(text));
+    return p;
+  }
 
-    var mapLink = el("a", "map");
-    mapLink.href = card.image;
-    mapLink.target = "_blank";
-    mapLink.rel = "noopener";
-    var img = el("img");
-    img.src = card.image_preview;
+  var viewer = $("viewer");
+  $("viewer-close").addEventListener("click", function () { viewer.close(); });
+  viewer.addEventListener("click", function (event) { if (event.target === viewer) viewer.close(); });
+  function openViewer(card) {
+    if (typeof viewer.showModal !== "function") { window.open(card.image, "_blank", "noopener"); return; }
+    $("viewer-title").textContent = card.caption;
+    var img = $("viewer-img");
+    img.src = card.image;
     img.alt = card.image_alt;
-    img.loading = "lazy";
-    mapLink.appendChild(img);
-    box.appendChild(mapLink);
+    $("viewer-full").href = card.image;
+    viewer.showModal();
+  }
 
-    box.appendChild(el("p", "pages", card.page_line));
-    // Only link to the council's own site, whatever the API returned.
-    if (typeof card.page_link === "string" && card.page_link.indexOf(SOURCE_PREFIX) === 0) {
-      var p = el("p");
-      var link = el("a", null, card.link_label);
-      link.href = card.page_link;
-      link.target = "_blank";
-      link.rel = "noopener";
-      p.appendChild(link);
-      box.appendChild(p);
-      box.appendChild(el("p", "small muted", card.link_hint));
-      var confirm = el("button", null, DRAFT_TEXT[language].confirm);
-      confirm.type = "button";
-      confirm.addEventListener("click", function () { openDraft(card, language); });
-      box.appendChild(confirm);
-    }
+  var WORDS = {
+    en: { why: "Why this map", items: "Listed on the map", more: "Show all {n}", caption: "Council's caption", next: "Ask next:",
+          explain: "Explain in simple English", when: "Does it say when, or how much?", open: "Open map", from: "From the council's map",
+          page: "page", zoom: "Enlarge map", copy: "Copy reply", copied: "Copied", nocopy: "Couldn't copy" },
+    ms: { why: "Kenapa peta ini", items: "Disenaraikan pada peta", more: "Tunjukkan semua {n}", caption: "Kapsyen majlis", next: "Tanya seterusnya:",
+          explain: "Terangkan dalam bahasa mudah", when: "Bila, dan berapa kosnya?", open: "Buka peta", from: "Daripada peta majlis",
+          page: "halaman", zoom: "Besarkan peta", copy: "Salin jawapan", copied: "Disalin", nocopy: "Tidak dapat menyalin" }
+  };
+  // Follow-ups name the map by its id so they make sense on their own; the bubble shows the short label.
+  function followUps(card, language) {
+    var w = WORDS[language], box = el("div", "next");
+    box.appendChild(el("span", null, w.next));
+    var asks = language === "ms"
+      ? [[w.explain, "Terangkan peta " + card.id + " (halaman " + card.pdf_page + ") dalam bahasa mudah. Apa sebenarnya yang dicadangkan?"],
+         [w.when, "Untuk peta " + card.id + ": adakah pelan menyatakan bila ia akan berlaku, atau berapa kosnya?"]]
+      : [[w.explain, "Explain map " + card.id + " (page " + card.pdf_page + ") in simple English. What exactly are they proposing?"],
+         [w.when, "For map " + card.id + ": does the plan say when it would happen, or how much it would cost?"]];
+    asks.forEach(function (a) {
+      var b = el("button", null, a[0]);
+      b.type = "button";
+      b.addEventListener("click", function () { send(a[1], a[0]); });
+      box.appendChild(b);
+    });
     return box;
   }
 
-  // ---- Feedback draft. Built in the browser from the confirmed catalogue record and the
-  // resident's own words. No AI writes or rewrites any part of it.
+  function topicHead(card, language) {
+    var total = card.page_count || (plan && plan.page_count) || 164;
+    var head = el("div", "sheet-head");
+    var topic = el("span", "topic");
+    topic.appendChild(el("i"));
+    topic.appendChild(document.createTextNode(card.theme_label || ""));
+    topic.appendChild(el("span", null, card.area));
+    head.appendChild(topic);
+    head.appendChild(el("span", "page-tab", language === "ms" ? "Halaman " + card.pdf_page + " / " + total : "Page " + card.pdf_page + " of " + total));
+    return head;
+  }
+
+  function itemRow(text) {
+    var li = el("li"), m = /^((?:PJ|PS|LB)\d+)\s+(.*)$/.exec(text);
+    li.appendChild(el("b", null, m ? m[1] : ""));
+    li.appendChild(el("span", null, m ? m[2] : text));
+    return li;
+  }
+
+  function renderCard(card, language, opts) {
+    opts = opts || {};
+    var w = WORDS[language];
+    var box = el("article", "sheet" + (DASHED[card.id] ? " dashed" : ""));
+    if (card.theme) box.style.setProperty("--c", THEME_COLOR[card.theme]);
+    box.appendChild(topicHead(card, language));
+    var locator = el("div", "locator");
+    locator.style.setProperty("--p", card.pdf_page);
+    locator.style.setProperty("--n", card.page_count || (plan && plan.page_count) || 164);
+    locator.setAttribute("aria-hidden", "true");
+    locator.appendChild(el("span"));
+    box.appendChild(locator);
+
+    // 1. What is proposed, in plain words.
+    box.appendChild(el("h3", null, card.summary));
+    // 2. Why it's this map, and how it differs from its neighbour.
+    [[w.why, card.reason], [card.difference_label, card.difference]].forEach(function (pair) {
+      if (!pair[1]) return;
+      var p = el("p", "why");
+      p.appendChild(el("b", null, pair[0] + ": "));
+      p.appendChild(document.createTextNode(pair[1]));
+      box.appendChild(p);
+    });
+    // 3. The itemised list printed with the road maps; a cost or phasing line stays separate.
+    if (card.items && card.items.length) {
+      var listed = card.items.filter(function (t) { return /^(PJ|PS|LB)\d+/.test(t); });
+      var facts = card.items.filter(function (t) { return !/^(PJ|PS|LB)\d+/.test(t); });
+      box.appendChild(el("p", "items-title", (card.items_label || w.items) + " (" + listed.length + ")"));
+      var first = el("ul", "items");
+      listed.slice(0, 4).forEach(function (t) { first.appendChild(itemRow(t)); });
+      box.appendChild(first);
+      if (listed.length > 4) {
+        var more = el("details", "items-more"), rest = el("ul", "items");
+        more.appendChild(el("summary", null, w.more.replace("{n}", listed.length)));
+        listed.slice(4).forEach(function (t) { rest.appendChild(itemRow(t)); });
+        more.appendChild(rest);
+        box.appendChild(more);
+      }
+      facts.forEach(function (t) { box.appendChild(el("p", "fact", t)); });
+    }
+    // 4. The council's own map and caption.
+    var mapButton = el("button", "map-button");
+    mapButton.type = "button";
+    mapButton.setAttribute("aria-label", w.zoom + ": " + card.caption);
+    var img = el("img");
+    img.alt = card.image_alt;
+    img.addEventListener("load", function () { img.classList.add("ready"); });
+    img.src = card.image_preview;
+    if (img.complete) img.classList.add("ready");
+    mapButton.appendChild(img);
+    mapButton.appendChild(el("span", null, w.zoom));
+    mapButton.addEventListener("click", function () { openViewer(card); });
+    box.appendChild(mapButton);
+    var cap = el("p", "caption-line");
+    cap.appendChild(el("b", null, w.caption + ": "));
+    var capText = el("span", null, card.caption);
+    capText.lang = "ms";
+    cap.appendChild(capText);
+    box.appendChild(cap);
+
+    // 5. What to do with it.
+    if (typeof card.page_link === "string" && card.page_link.indexOf(SOURCE_PREFIX) === 0) {
+      var actions = el("div", "sheet-actions");
+      var link = el("a", "button primary", card.link_label);
+      link.href = card.page_link;
+      link.target = "_blank";
+      link.rel = "noopener";
+      actions.appendChild(link);
+      var confirm = el("button", "button", DRAFT_TEXT[language].confirm);
+      confirm.type = "button";
+      confirm.addEventListener("click", function () { openDraft(card, language); });
+      actions.appendChild(confirm);
+      box.appendChild(actions);
+      box.appendChild(el("p", "fine", card.page_line + ". " + card.link_hint));
+    }
+    if (opts.followUps) box.appendChild(followUps(card, language));
+    return box;
+  }
+
+  function renderExplain(ex, language) {
+    var w = WORDS[language], src = ex.source;
+    var box = el("section", "explain");
+    if (src.theme) box.style.setProperty("--c", THEME_COLOR[src.theme]);
+    box.appendChild(el("p", "label", ex.label));
+    box.appendChild(el("p", "answer", ex.answer));
+    var ul = el("ul");
+    ex.points.forEach(function (point) { ul.appendChild(el("li", null, point)); });
+    box.appendChild(ul);
+    var source = el("div", "source");
+    var thumb = el("img");
+    thumb.alt = "";
+    thumb.src = src.image_preview;
+    source.appendChild(thumb);
+    var p = el("p");
+    p.appendChild(el("b", null, w.from + ", " + w.page + " " + src.pdf_page));
+    var capText = el("span", null, src.caption);
+    capText.lang = "ms";
+    p.appendChild(capText);
+    source.appendChild(p);
+    var open = el("button", "button", w.open);
+    open.type = "button";
+    open.addEventListener("click", function () { openViewer(src); });
+    source.appendChild(open);
+    box.appendChild(source);
+    box.appendChild(el("p", "fine", ex.note));
+    box.appendChild(followUps(src, language));
+    return box;
+  }
+
+  function cardFromPlan(f) {
+    return {
+      id: f.id, area: f.area, theme: f.theme, theme_label: plan.themes[f.theme].en,
+      document_title: plan.document_title, caption: f.caption_ms_exact,
+      summary_label: "Summary", summary: f.summary_en,
+      printed_page_label: f.printed_page_label, pdf_page: f.pdf_page, page_count: plan.page_count,
+      page_line: "Printed page " + f.printed_page_label + ", PDF viewer page " + f.pdf_page,
+      page_link: f.page_link, link_label: "Open the official PDF at page " + f.pdf_page,
+      link_hint: "If the PDF opens on its first page, go to page " + f.pdf_page,
+      image: f.image_file, image_preview: f.image_preview, image_alt: "Original council map: " + f.caption_ms_exact
+    };
+  }
+
+  function browse(f) {
+    var card = cardFromPlan(f);
+    var box = el("div", "msg bot browse");
+    box.appendChild(el("p", "note", "You opened page " + f.pdf_page + " of the plan."));
+    box.appendChild(renderCard(card, "en", { followUps: true }));
+    examples.hidden = true;
+    document.body.classList.add("chatting");
+    // Keep the opened map in the conversation, so "explain this" afterwards knows which map "this" is.
+    conversation.push({ role: "user", content: "Show me map " + f.id + " (page " + f.pdf_page + ")." },
+                      { role: "assistant", content: f.caption_ms_exact + "\n" + f.summary_en });
+    input.placeholder = FOLLOW_UP_PLACEHOLDER;
+    thread.appendChild(box);
+    markPages([card]);
+    box.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+
+  // ---- Feedback draft. Built in the browser from the confirmed record and the resident's own words.
   var DRAFT_TEXT = {
-    ms: {
-      confirm: "Ya, ini cadangannya. Sediakan draf maklum balas",
-      heading: "Draf maklum balas",
-      closed: "Konsultasi ini ditutup pada 27 Okt 2025, jadi draf ini tidak boleh dihantar. Anda boleh menyalinnya untuk simpanan sendiri.",
-      label: "Pemerhatian atau soalan anda, dalam kata-kata anda sendiri",
-      prefilled: "Ini ialah apa yang anda tulis tadi. Ubah supaya ia menyatakan apa yang anda mahu tanya atau beritahu majlis.",
-      empty: "Tulis pemerhatian atau soalan anda dahulu.",
-      preview: "Teks yang akan disalin",
-      copy: "Salin draf",
-      copied: "Draf disalin",
-      failed: "Tidak dapat menyalin. Pilih teks di atas dan salin secara manual.",
-      title: "DRAF MAKLUM BALAS (contoh sejarah: konsultasi ditutup 27 Okt 2025)",
-      fields: { document: "Dokumen", area: "Kawasan", map: "Peta", page: "Mukasurat", source: "Sumber", statement: "Penyataan bertulis" },
-      page: function (card) { return card.printed_page_label + " (halaman PDF " + card.pdf_page + ")"; }
-    },
     en: {
-      confirm: "Yes, this is the one. Prepare a feedback draft",
-      heading: "Feedback draft",
-      closed: "This consultation closed on 27 Oct 2025, so this draft cannot be submitted. You can copy it for your own records.",
+      confirm: "This is the one: prepare a feedback draft", heading: "Feedback draft",
+      closed: "This consultation closed on 27 Oct 2025, so this draft can't be submitted. Copy it for your own records.",
       label: "Your observation or question, in your own words",
       prefilled: "This is what you wrote earlier. Edit it to say what you want to ask or tell the council.",
-      empty: "Write your observation or question first.",
-      preview: "Text that will be copied",
-      copy: "Copy draft",
-      copied: "Draft copied",
-      failed: "Could not copy. Select the text above and copy it by hand.",
+      empty: "Write your observation or question first.", preview: "Text that will be copied",
+      copy: "Copy draft", copied: "Draft copied", failed: "Couldn't copy. Select the text above and copy it by hand.",
       title: "FEEDBACK DRAFT (historical example: consultation closed 27 Oct 2025)",
       fields: { document: "Dokumen (Document)", area: "Kawasan (Area)", map: "Peta (Map)", page: "Mukasurat (Page)", source: "Sumber (Source)", statement: "Penyataan bertulis (Written statement)" },
       page: function (card) { return card.printed_page_label + " (PDF viewer page " + card.pdf_page + ")"; }
+    },
+    ms: {
+      confirm: "Ya, ini cadangannya: sediakan draf maklum balas", heading: "Draf maklum balas",
+      closed: "Konsultasi ini ditutup pada 27 Okt 2025, jadi draf ini tidak boleh dihantar. Salin untuk simpanan anda sendiri.",
+      label: "Pemerhatian atau soalan anda, dalam kata-kata anda sendiri",
+      prefilled: "Ini ialah apa yang anda tulis tadi. Ubah supaya ia menyatakan apa yang anda mahu tanya atau beritahu majlis.",
+      empty: "Tulis pemerhatian atau soalan anda dahulu.", preview: "Teks yang akan disalin",
+      copy: "Salin draf", copied: "Draf disalin", failed: "Tidak dapat menyalin. Pilih teks di atas dan salin secara manual.",
+      title: "DRAF MAKLUM BALAS (contoh sejarah: konsultasi ditutup 27 Okt 2025)",
+      fields: { document: "Dokumen", area: "Kawasan", map: "Peta", page: "Mukasurat", source: "Sumber", statement: "Penyataan bertulis" },
+      page: function (card) { return card.printed_page_label + " (halaman PDF " + card.pdf_page + ")"; }
     }
   };
 
   function draftRows(card, t) {
-    return [
-      [t.fields.document, card.document_title],
-      [t.fields.area, card.area],
-      [t.fields.map, card.caption],
-      [t.fields.page, t.page(card)],
-      [t.fields.source, card.page_link]
-    ];
+    return [[t.fields.document, card.document_title], [t.fields.area, card.area], [t.fields.map, card.caption],
+            [t.fields.page, t.page(card)], [t.fields.source, card.page_link]];
   }
-
   function draftText(card, t, statement) {
     var lines = [t.title, ""];
     draftRows(card, t).forEach(function (row) { lines.push(row[0] + ": " + row[1]); });
     lines.push("", t.fields.statement + ":", statement.trim());
     return lines.join("\n");
   }
-
   function openDraft(card, language) {
     var t = DRAFT_TEXT[language];
-    var old = document.getElementById("draft");
+    var old = $("draft");
     if (old) old.remove();
     var firstWords = "";
-    for (var i = 0; i < history.length; i++) {
-      if (history[i].role === "user") { firstWords = history[i].content; break; }
-    }
-
-    var box = el("div", "msg bot draft");
+    for (var i = 0; i < conversation.length; i++) { if (conversation[i].role === "user") { firstWords = conversation[i].content; break; } }
+    var box = el("section", "msg draft");
     box.id = "draft";
     box.appendChild(el("h2", null, t.heading));
-    box.appendChild(el("p", "small muted", t.closed));
+    box.appendChild(el("p", "hint", t.closed));
     var list = el("dl");
-    draftRows(card, t).forEach(function (row) {
-      list.appendChild(el("dt", null, row[0]));
-      list.appendChild(el("dd", null, row[1]));
-    });
+    draftRows(card, t).forEach(function (row) { list.appendChild(el("dt", null, row[0])); list.appendChild(el("dd", null, row[1])); });
     box.appendChild(list);
-
     var label = el("label", null, t.label);
     label.htmlFor = "draft-statement";
     box.appendChild(label);
@@ -256,22 +1192,16 @@
     statement.maxLength = 4000;
     statement.value = firstWords;
     box.appendChild(statement);
-    var hint = el("p", "small muted", firstWords ? t.prefilled : "");
-    box.appendChild(hint);
-
-    box.appendChild(el("p", "label", t.preview));
+    box.appendChild(el("p", "hint", firstWords ? t.prefilled : ""));
+    box.appendChild(el("p", "field", t.preview));
     var preview = el("pre");
-    preview.id = "draft-preview";
     box.appendChild(preview);
-    var copy = el("button", "primary", t.copy);
+    var copy = el("button", "button primary", t.copy);
     copy.type = "button";
-    copy.id = "draft-copy";
     box.appendChild(copy);
-    var status = el("p", "small muted");
-    status.id = "draft-status";
+    var status = el("p", "hint");
     status.setAttribute("role", "status");
     box.appendChild(status);
-
     function refresh() {
       var hasText = statement.value.trim().length > 0;
       preview.textContent = draftText(card, t, statement.value);
@@ -280,23 +1210,23 @@
     }
     statement.addEventListener("input", refresh);
     copy.addEventListener("click", function () {
-      navigator.clipboard.writeText(preview.textContent).then(function () {
-        status.textContent = t.copied;
-      }, function () {
-        status.textContent = t.failed;
-      });
+      navigator.clipboard.writeText(preview.textContent).then(function () { status.textContent = t.copied; }, function () { status.textContent = t.failed; });
     });
     refresh();
     addMessage(box);
-    statement.focus();
+    statement.focus({ preventScroll: true });
   }
 
   function renderReply(data) {
+    var language = data.language === "ms" ? "ms" : "en";
+    var w = WORDS[language];
     var box = el("div", "msg bot");
+    box.lang = language;
     (data.intro || []).forEach(function (line) { box.appendChild(el("p", null, line)); });
-    var language = data.language === "en" ? "en" : "ms";
-    (data.proposals || []).forEach(function (card) { box.appendChild(renderCard(card, language)); });
-    if (data.question) box.appendChild(el("p", null, data.question));
+    if (data.explain) box.appendChild(renderExplain(data.explain, language));
+    var cards = data.proposals || [];
+    cards.forEach(function (card) { box.appendChild(renderCard(card, language, { followUps: cards.length === 1 })); });
+    if (data.question) box.appendChild(el("p", "question", data.question));
     if (data.options && data.options.length) {
       var options = el("div", "options");
       data.options.forEach(function (option) {
@@ -307,18 +1237,19 @@
       });
       box.appendChild(options);
     }
-    (data.outro || []).forEach(function (line) { box.appendChild(el("p", null, line)); });
-    if (data.historical) box.appendChild(el("p", "historical", data.historical));
-    var tools = el("div", "tools");
-    tools.appendChild(copyButton(data.text || ""));
-    box.appendChild(tools);
+    (data.outro || []).forEach(function (line) { box.appendChild(el("p", "note", line)); });
+    var foot = el("div", "reply-foot");
+    if (data.historical) foot.appendChild(el("span", null, data.historical));
+    foot.appendChild(copyButton(data.text || "", language));
+    box.appendChild(foot);
+    markPages(data.explain ? [data.explain.source] : cards);
     return box;
   }
 
   function showError(message, retry) {
     var box = el("div", "msg bot");
     box.appendChild(el("p", "error", message));
-    var button = el("button", null, "Cuba lagi / Try again");
+    var button = el("button", "button", "Try again");
     button.type = "button";
     button.addEventListener("click", function () { box.remove(); retry(); });
     box.appendChild(button);
@@ -326,20 +1257,14 @@
   }
 
   function request() {
-    if (!config.apiUrl) {
-      showError("Aplikasi belum dikonfigurasi (config.js). / The app is not configured yet (config.js).", request);
-      return;
-    }
+    if (!apiBase) { showError("This copy of SuaraPlan has no API address (config.js is missing). Deploy it, or run the local server.", request); return; }
     setBusy(true);
-    var waiting = el("div", "msg bot");
-    waiting.appendChild(el("span", "spinner"));
-    waiting.appendChild(document.createTextNode("Sedang menyemak… / Checking…"));
+    var waiting = el("div", "msg bot waiting", "Finding the right page in the plan");
     addMessage(waiting);
-
-    fetch(config.apiUrl.replace(/\/+$/, "") + "/chat", {
+    fetch(apiBase + "/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": config.apiKey || "" },
-      body: JSON.stringify({ messages: history.slice(-10) })
+      body: JSON.stringify({ messages: conversation.slice(-10) })
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (data) {
         if (!response.ok) throw new Error(data.error || data.message || ("HTTP " + response.status));
@@ -347,52 +1272,167 @@
       });
     }).then(function (data) {
       waiting.remove();
-      history.push({ role: "assistant", content: data.text || "" });
+      conversation.push({ role: "assistant", content: data.text || "" });
       addMessage(renderReply(data));
+      setTimeout(loadPulse, 400);
     }).catch(function (error) {
       waiting.remove();
       var detail = error && error.message && error.message !== "Failed to fetch" ? " (" + error.message + ")" : "";
-      showError("Maaf, permintaan gagal. Cuba lagi sebentar. / Sorry, the request failed. Try again in a moment." + detail, request);
+      showError("The request didn't go through. Check your connection and try again." + detail, request);
     }).then(function () {
       setBusy(false);
-      input.focus();
+      if (!$("draft")) input.focus({ preventScroll: true });
     });
   }
 
-  function send(text) {
+  function send(text, shown) {
     text = (text || "").trim();
     if (!text || busy) return;
+    stopListening();
     disableOptions();
     thread.querySelectorAll(".error").forEach(function (node) { node.parentNode.remove(); });
-    history.push({ role: "user", content: text });
-    addMessage(el("div", "msg user", text));
+    examples.hidden = true;
+    document.body.classList.add("chatting");
+    conversation.push({ role: "user", content: text });
+    addMessage(el("div", "msg user", shown || text));
+    input.placeholder = FOLLOW_UP_PLACEHOLDER;
     request();
   }
 
   function reset() {
-    history = [];
+    stopListening();
+    conversation = [];
     thread.textContent = "";
-    addMessage(el("div", "msg bot", OPENING));
+    thread.appendChild(el("div", "msg bot opening", OPENING));
+    thread.appendChild(el("p", "note", OPENING_MORE));
+    examples.hidden = false;
+    document.body.classList.remove("chatting");
+    clearMarks();
     input.value = "";
-    input.focus();
+    input.placeholder = FIRST_PLACEHOLDER;
+    autosize();
   }
+
+  function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; }
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     var text = input.value;
     if (!text.trim() || busy) return;
     input.value = "";
+    autosize();
     send(text);
   });
-  input.addEventListener("keydown", function (event) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      form.requestSubmit();
-    }
-  });
-  document.getElementById("reset").addEventListener("click", function () { if (!busy) reset(); });
+  input.addEventListener("input", autosize);
+  input.addEventListener("keydown", function (event) { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); form.requestSubmit(); } });
+  examples.addEventListener("click", function (event) { var chip = event.target.closest("button[data-send]"); if (chip) send(chip.getAttribute("data-send")); });
+  $("reset").addEventListener("click", function () { if (!busy) { reset(); input.focus(); } });
 
+  // ========================================================== voice (Suara)
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var mic = $("mic"), micLabel = $("mic-label"), voiceLang = $("voice-lang"), voiceStatus = $("voice-status");
+  var recognizer = null, speechLang = "en-MY";
+  var meter = { stream: null, ctx: null, raf: 0, level: 0 };
+  var LISTENING = "Listening. Watch the plan listen too.";
+
+  function startMeter() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (!recognizer) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      meter.stream = stream;
+      meter.ctx = new Ctx();
+      var analyser = meter.ctx.createAnalyser();
+      analyser.fftSize = 512;
+      meter.ctx.createMediaStreamSource(stream).connect(analyser);
+      var data = new Uint8Array(analyser.fftSize);
+      (function tick() {
+        analyser.getByteTimeDomainData(data);
+        var sum = 0;
+        for (var i = 0; i < data.length; i++) { var v = (data[i] - 128) / 128; sum += v * v; }
+        var target = Math.min(1, Math.sqrt(sum / data.length) * 7);
+        meter.level += (target - meter.level) * 0.25;
+        wave.style.setProperty("--level", meter.level.toFixed(3));
+        meter.raf = requestAnimationFrame(tick);
+      })();
+    }).catch(function () { /* recognition still works without the meter */ });
+  }
+  function stopMeter() {
+    cancelAnimationFrame(meter.raf);
+    if (meter.stream) meter.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (meter.ctx) meter.ctx.close();
+    meter.stream = meter.ctx = null;
+    meter.level = 0;
+    wave.style.setProperty("--level", 0);
+  }
+  function stopListening() { if (recognizer) recognizer.stop(); }
+
+  if (Recognition) {
+    mic.hidden = false;
+    voiceLang.hidden = false;
+    voiceLang.addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-lang]");
+      if (!button) return;
+      speechLang = button.getAttribute("data-lang");
+      voiceLang.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      stopListening();
+    });
+    mic.addEventListener("click", function () {
+      if (recognizer) { stopListening(); return; }
+      var before = input.value.trim();
+      recognizer = new Recognition();
+      recognizer.lang = speechLang;
+      recognizer.interimResults = true;
+      recognizer.continuous = false;
+      recognizer.onresult = function (event) {
+        var heard = "";
+        for (var i = 0; i < event.results.length; i++) heard += event.results[i][0].transcript;
+        input.value = (before ? before + " " : "") + heard;
+        autosize();
+      };
+      recognizer.onerror = function (event) {
+        voiceStatus.textContent = event.error === "not-allowed" || event.error === "service-not-allowed"
+          ? "Microphone access is blocked. Allow it in the address bar, or type instead."
+          : event.error === "no-speech" ? "Didn't catch that. Tap Speak and try again." : "Voice input stopped. Type instead, or try again.";
+      };
+      recognizer.onend = function () {
+        recognizer = null;
+        stopMeter();
+        mic.classList.remove("listening");
+        mic.setAttribute("aria-pressed", "false");
+        micLabel.textContent = "Speak";
+        if (voiceStatus.textContent === LISTENING) voiceStatus.textContent = input.value.trim() ? "Check the text, then press Send." : "";
+        input.focus({ preventScroll: true });
+      };
+      mic.classList.add("listening");
+      mic.setAttribute("aria-pressed", "true");
+      micLabel.textContent = "Stop";
+      voiceStatus.textContent = LISTENING;
+      recognizer.start();
+      startMeter();
+    });
+  }
+
+  // ================================================================== start
   reset();
+  renderStop(0, false);
+  Promise.all([
+    fetch("plan.json").then(function (r) { return r.json(); }),
+    fetch("geo.json").then(function (r) { return r.json(); }).catch(function () { return null; })
+  ]).then(function (res) {
+    plan = res[0];
+    geo = res[1];
+    plan.figures.forEach(function (f) { byPage[f.pdf_page] = f; byId[f.id] = f; });
+    buildWave();
+    renderStop(stop, false);
+    loadPulse();
+    // Build the 3D map only when its section is about to be seen, so the first screen stays fast.
+    var stage = $("map");
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (entries) { if (entries[0].isIntersecting) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
+      io.observe(stage);
+    } else initMap();
+  }).catch(function () { waveCaption.textContent = "The plan data couldn't be loaded."; loadPulse(); });
 })();
 </script>
 </body>

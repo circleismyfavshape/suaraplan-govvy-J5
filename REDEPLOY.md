@@ -1,5 +1,7 @@
 # Redeploy notes
 
+`scripts/deploy.ps1` runs the validate, deploy, config, sync and invalidation steps below in order. Sign in first with `aws sso login --profile sandbox`.
+
 To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`). A new lease means a new Account ID, so update `sso_account_id` in `~/.aws/config` first.
 
 ## Current deployment
