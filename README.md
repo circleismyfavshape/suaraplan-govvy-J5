@@ -14,7 +14,8 @@
   <a href="#a-residents-path">See the flow</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#tech-stack">Tech stack</a> ·
-  <a href="#working-on-the-code">Working on the code</a>
+  <a href="#working-on-the-code">Working on the code</a> ·
+  <a href="#team">Team</a>
 </p>
 
 ---
@@ -256,3 +257,14 @@ SuaraPlan started as an **Amazon PartyRock** app with two widgets, then was rebu
 | Widget 2, Chat Box "Tanya SuaraPlan" | `frontend/index.html` chat, `POST /chat`, `backend/chat/app.py` |
 
 The Lambda's system prompt is adapted from the Widget 2 prompt. It keeps the catalogue facts and the case rules, and replaces the free-text answer format with a structured outcome, because the code now writes the captions and links. The first version covered the two Seksyen 51A road maps; it was then extended to all 18 maps, a 3D tour of the plan, plain-English follow-ups and the council view.
+
+## Team
+
+SuaraPlan is built by team **Govvy** for AWS CendekiAwan 2026.
+
+| Member |
+| --- |
+| [Khaled Morshed](https://github.com/jeffyoh312) |
+| [Ahmed Sayedgotb](https://github.com/circleismyfavshape) |
+| Sari Kefel |
+| [Awais Ghaffar](https://github.com/Vais1) |
