@@ -1230,7 +1230,7 @@
       var m = conversation[i], before = conversation[i - 1];
       if (m.role !== "user") continue;
       if (m.opened) return "";
-      if (m.auto) continue;
+      if (m.auto || m.followUp) continue;
       if (before && before.role === "assistant" && before.asked && !/\?\s*$/.test(m.content)) continue;
       return m.content;
     }
@@ -1343,6 +1343,11 @@
       });
     }).then(function (data) {
       waiting.remove();
+      // A follow-up about a map already shown is not a new concern: mark it, so the draft for that map
+      // (or the fallback card shown when the explanation can't be checked) keeps the resident's question.
+      if (data.outcome === "EXPLAIN") {
+        for (var k = conversation.length - 1; k >= 0; k--) { if (conversation[k].role === "user") { conversation[k].followUp = true; break; } }
+      }
       var concern = concernBehind();
       // asked: the reply ends by asking the resident something, or by offering several maps to pick from.
       conversation.push({ role: "assistant", content: data.text || "", asked: !!data.question || (data.proposals || []).length > 1 });
