@@ -7,6 +7,13 @@
 <meta name="description" content="See MBPJ's draft plan for Seksyen 19, 51 and 51A in 3D, ask about it in English or Bahasa Malaysia, and get the council's own map and page.">
 <meta property="og:title" content="SuaraPlan by Govvy">
 <meta property="og:description" content="The plan is 164 pages. Your voice belongs on one of them.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://d3b0vix8fuzkad.cloudfront.net/">
+<meta property="og:image" content="https://d3b0vix8fuzkad.cloudfront.net/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SuaraPlan: the plan is 164 pages, your voice belongs on one of them.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#15213A">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315213A'/%3E%3Crect x='6' y='12' width='3' height='8' rx='1' fill='%23F1F3EE'/%3E%3Crect x='11' y='8' width='3' height='16' rx='1' fill='%23F1F3EE'/%3E%3Crect x='16' y='4' width='4' height='24' rx='1' fill='%23FFD43B'/%3E%3Crect x='22' y='10' width='3' height='12' rx='1' fill='%23F1F3EE'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -56,12 +63,21 @@
   .hero h1 { margin: 0; font-weight: 900; font-size: clamp(2.3rem, 5.4vw, 4.2rem); line-height: .98; letter-spacing: -.035em; max-width: 13em; }
   .hero h1 span { display: block; color: var(--hi); }
   .hero .lede { max-width: 40em; margin: 20px 0 0; font-size: 1.15rem; color: #D6DCE8; }
-  .journey { list-style: none; margin: 38px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: j; }
-  .journey li { counter-increment: j; background: var(--ink-2); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 18px 18px 16px; }
-  .journey li::before { content: counter(j); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--hi); color: var(--ink); font-weight: 900; padding-top: 2px; margin-bottom: 12px; }
-  .journey b { display: block; font-size: 1.08rem; margin-bottom: 4px; }
-  .journey span { color: var(--on-ink-muted); font-size: .95rem; }
-  @media (max-width: 820px) { .journey { grid-template-columns: 1fr; } }
+  .hero-ask { margin: 34px 0 0; max-width: 44rem; }
+  .hero-ask label { display: block; font-weight: 800; font-size: 1.05rem; margin-bottom: 10px; }
+  .hero-box { display: flex; gap: 8px; padding: 6px; background: var(--sheet); border-radius: 14px; transition: box-shadow .2s var(--ease); }
+  .hero-box:focus-within { box-shadow: 0 0 0 3px var(--hi); }
+  .hero-box input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 1.08rem; padding: 10px 12px 8px; }
+  .hero-box input:focus { outline: none; }
+  .hero-box input::placeholder { color: var(--muted); }
+  .hero-box .button { padding-left: 24px; padding-right: 24px; }
+  .hero-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: .94rem; }
+  .hero-try span { color: var(--on-ink-muted); margin-right: 2px; }
+  .hero-try button { background: transparent; color: var(--on-ink); border: 1px solid rgba(241,243,238,.32); border-radius: 999px; padding: 6px 13px 4px; transition: background .2s var(--ease), border-color .2s; }
+  .hero-try button:hover { background: rgba(255,255,255,.08); border-color: var(--hi); }
+  .text-link { color: var(--on-ink); font-weight: 700; }
+  .text-link:hover { color: var(--hi); }
+  @media (max-width: 560px) { .hero { padding-top: 36px; padding-bottom: 40px; } .hero .lede { font-size: 1.02rem; } .hero-box input { font-size: 1rem; } }
   .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; align-items: center; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; padding: 11px 18px 9px; font-weight: 700; text-decoration: none; border: 1.5px solid var(--ink); background: var(--sheet); color: var(--ink); line-height: 1.3; transition: background .2s var(--ease), color .2s, border-color .2s, transform .2s var(--ease); }
   .button:active { transform: translateY(1px); }
@@ -345,14 +361,22 @@
   <div class="wrap hero">
     <h1>The plan is 164 pages. <span>Your voice belongs on one of them.</span></h1>
     <p class="lede">MBPJ is replanning Seksyen 19, 51 and 51A in Petaling Jaya: new zoning, road upgrades, public wifi, parks, and development around the stations. SuaraPlan shows you what's proposed, answers your question with the council's own map and page, and lets the council see where residents are speaking up.</p>
-    <ol class="journey">
-      <li><b>See the plan</b><span>Fly over the three sections in 3D and see what the council proposes, place by place.</span></li>
-      <li><b>Ask in your words</b><span>Type or speak in English, BM or a mix. SuaraPlan finds the exact map and page in the plan.</span></li>
-      <li><b>Be counted</b><span>Your question is counted against that map, so the council sees which proposals residents care about.</span></li>
-    </ol>
+    <form class="hero-ask" id="hero-form">
+      <label for="hero-input">Ask about the plan, in English or BM</label>
+      <div class="hero-box">
+        <input id="hero-input" type="text" maxlength="4000" autocomplete="off" placeholder="e.g. Taman permainan di Jalan 19/9 akan dibaiki ke?">
+        <button class="button yellow" type="submit">Ask</button>
+      </div>
+      <div class="hero-try" id="hero-try">
+        <span>Or try</span>
+        <button type="button" data-send="Taman permainan di Jalan 19/9 akan dibaiki ke?" lang="ms">Taman permainan Jalan 19/9</button>
+        <button type="button" data-send="What is planned around the LRT Asia Jaya station?">Around LRT Asia Jaya</button>
+        <button type="button" data-send="Is the Smart Tunnel still in the plan?">The Smart Tunnel</button>
+      </div>
+    </form>
     <div class="hero-actions">
-      <a class="button yellow" href="#explore">See the plan in 3D</a>
-      <a class="button ghost" href="#ask">Ask a question</a>
+      <a class="button ghost" href="#explore">See the plan in 3D</a>
+      <a class="text-link" href="#council">See what residents are asking</a>
     </div>
     <p class="closed-note"><b>Historical example.</b> MBPJ's public consultation on this draft ran from 26 Sep to 27 Oct 2025 and is closed. <span lang="ms">Contoh sejarah: konsultasi ini telah ditutup.</span></p>
   </div>
@@ -449,7 +473,7 @@
           <p>Every caption, page number and map comes from the council's PDF, read by a script and checked. The AI only decides which map fits.</p>
           <p>An older 2024 draft of this plan, with different pages and a "Smart Tunnel", is still cached online. SuaraPlan only uses the September 2025 draft.</p>
         </section>
-        <p class="stack">Runs on <b>Amazon Bedrock</b>, <b>AWS Lambda</b>, <b>Amazon API Gateway</b>, <b>Amazon DynamoDB</b>, <b>Amazon S3</b> and <b>Amazon CloudFront</b> in the Asia Pacific (Malaysia) Region.</p>
+        <p class="stack">Runs on <b>Amazon Bedrock</b>, <b>AWS Lambda</b>, <b>Amazon API Gateway</b>, <b>Amazon DynamoDB</b>, <b>Amazon S3</b> and <b>Amazon CloudFront</b>. Hosted in the Asia Pacific (Malaysia) Region; Bedrock runs Nova 2 Lite through a global inference profile.</p>
       </aside>
     </div>
   </div>
@@ -1385,6 +1409,18 @@
     if (form.requestSubmit) form.requestSubmit(); else sendButton.click();
   });
   examples.addEventListener("click", function (event) { var chip = event.target.closest("button[data-send]"); if (chip) send(chip.getAttribute("data-send")); });
+  function askFromHero(text) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+    goToAsk(function () { send(text); });
+  }
+  $("hero-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var heroInput = $("hero-input");
+    askFromHero(heroInput.value);
+    heroInput.value = "";
+  });
+  $("hero-try").addEventListener("click", function (event) { var chip = event.target.closest("button[data-send]"); if (chip) askFromHero(chip.getAttribute("data-send")); });
   $("reset").addEventListener("click", function () { if (!busy) { reset(); input.focus(); } });
 
   // ========================================================== voice (Suara)
