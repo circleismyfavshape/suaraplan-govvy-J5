@@ -147,7 +147,7 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 
 - One HTML file with plain JavaScript and CSS. No framework and no build step.
 - **MapLibre GL JS 5.6** for the 3D map, with **OpenFreeMap** vector tiles (OpenMapTiles schema) and extruded buildings.
-- **Web Speech API** for voice input in English (Malaysia) and Bahasa Malaysia, and the **Web Audio API** to make the plan waveform react to your voice.
+- **Web Speech API** for voice input in English (`en-US`) and Bahasa Malaysia (`ms-MY`). The browser's speech service is the only thing that opens the microphone; the plan waveform follows its sound events. An earlier version also opened the microphone for a level meter, which could leave recognition hearing silence. Voice input needs a browser with a speech service: Chrome, Edge or Safari. Firefox has none, so the Speak button stays hidden there, and Brave and some other Chromium browsers report a network error.
 - Clipboard API, `<dialog>`, IntersectionObserver and `prefers-reduced-motion` support.
 - **Overpass** typeface from Google Fonts.
 
