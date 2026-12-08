@@ -86,10 +86,12 @@ def _item_code(match):
 
 ITEM_CODES = {}
 ROADS = {}
+PLAN_FACTS = {}  # the cost and phasing line the plan's table gives for a map, where the record has one
 for _pid, _p in PROPOSALS.items():
     _items = " ; ".join(_p["catalogue_items_from_document"])
     ITEM_CODES[_pid] = {_item_code(m) for m in _ITEM_CODE_RE.finditer(_items)}
     ROADS[_pid] = _roads_in(_items)
+    PLAN_FACTS[_pid] = [item for item in _p["catalogue_items_from_document"] if not _ITEM_CODE_RE.match(item)]
 
 # The one-line distinction between the two Seksyen 51A road maps. Tested wording from the PartyRock prompt.
 DIFFERENCE = {
@@ -130,15 +132,18 @@ TEXT = {
         "several_intro": "Berikut ialah peta yang mungkin berkaitan supaya anda boleh bandingkan.",
         "several_close": "Buka peta-peta ini dan beritahu saya yang mana satu yang anda maksudkan.",
         "too_specific_related": "Peta di bawah meliputi kawasan itu. Anda boleh semak sendiri peta asal.",
+        "too_specific_related_many": "Peta-peta di bawah meliputi kawasan itu. Anda boleh semak sendiri peta asal.",
         "too_specific": "Maklumat yang saya ada hanya meliputi cadangan peringkat kawasan, jadi saya tidak dapat memastikan apa yang akan berlaku pada lokasi khusus itu.",
-        "too_specific_map": "Peta majlis menunjukkan jalan, simpang dan laluan untuk seluruh kawasan. Peta itu tidak menunjukkan apa yang berlaku pada rumah, lintasan atau lot tertentu.",
-        "too_specific_ask": "Jalan atau simpang mana di Seksyen 51A yang berdekatan dengannya?",
+        "too_specific_map": "SuaraPlan memadankan soalan dengan peta dalam pelan ini, yang dilukis untuk seluruh kawasan. Ia tidak menyemak maksud mana-mana peta bagi rumah, lintasan, pokok atau lot tertentu.",
+        "too_specific_ask": "Ia di seksyen mana (19, 51 atau 51A), dan berdekatan jalan atau tempat apa?",
         "too_specific_listed": "Jalan yang anda sebut disenaraikan dalam cadangan di bawah. Anda boleh semak sendiri peta asal.",
+        "too_specific_listed_many": "Jalan yang anda sebut disenaraikan dalam kedua-dua cadangan di bawah. Anda boleh semak sendiri peta asal.",
         "tunnel": "Draf 2025 yang digunakan dalam demo ini tidak menyebut Smart Tunnel.",
         "map_option": "{theme}, {area}",
         "tunnel_note": "Itu tidak menunjukkan sama ada mana-mana projek telah dibatalkan. Cadangan laluan baru dalam draf ini ada di bawah supaya anda boleh semak sendiri.",
         "items_label": "Disenaraikan pada peta",
         "explain_label": "Dalam bahasa mudah",
+        "plan_table": "Jadual pelan bagi peta ini menyatakan: {fact}",
         "explain_source": "Berdasarkan peta majlis sahaja. Jika sesuatu tiada di peta, pelan ini tidak menyatakannya di sini.",
         "explain_fallback": "Saya tidak dapat menerangkannya dengan lebih mudah daripada ringkasan peta. Ini peta yang sedang kita bincangkan:",
     },
@@ -168,23 +173,28 @@ TEXT = {
         "several_intro": "Here are the maps that could fit, so you can compare them.",
         "several_close": "Open these maps and tell me which one you meant.",
         "too_specific_related": "The map below covers that area. You can check the original map yourself.",
+        "too_specific_related_many": "The maps below cover that area. You can check the original maps yourself.",
         "too_specific": "The information I have covers area-level proposals only, so I cannot establish what will happen to that specific spot.",
-        "too_specific_map": "The council map shows roads, junctions and routes for the whole area. It does not show what happens to an individual house, crossing or lot.",
-        "too_specific_ask": "Which road or junction in Seksyen 51A is it near?",
+        "too_specific_map": "SuaraPlan matches questions to the plan's maps, which are drawn for whole areas. It has not checked what any map means for one particular house, crossing, tree or lot.",
+        "too_specific_ask": "Which section is it in (19, 51 or 51A), and which road or place is it near?",
         "too_specific_listed": "The road you named is listed in the proposal below. You can check the original map yourself.",
+        "too_specific_listed_many": "The road you named is listed in both proposals below. You can check the original maps yourself.",
         "tunnel": "The 2025 draft used in this demo does not mention a Smart Tunnel.",
         "map_option": "{theme}, {area}",
         "tunnel_note": "That does not tell us whether any project was cancelled. The draft's new-routes proposal is below so you can check it yourself.",
         "items_label": "Listed on the map",
         "explain_label": "In plain words",
+        "plan_table": "The plan's table for this map says: {fact}",
         "explain_source": "Based only on the council's map. If something isn't on the map, the plan doesn't say it here.",
         "explain_fallback": "I couldn't put that more simply than the map's own summary. Here's the map we were talking about:",
     },
 }
 
 RETRY_MESSAGE = (
-    "Sorry, I couldn't interpret that reliably. Try again, or pick one answer below. / "
-    "Maaf, saya tidak dapat memahami mesej itu dengan pasti. Cuba sekali lagi, atau pilih satu jawapan di bawah."
+    "Sorry, I couldn't interpret that reliably. Please ask again in different words, or name the section "
+    "(19, 51 or 51A) and the topic. / "
+    "Maaf, saya tidak dapat memahami mesej itu dengan pasti. Sila tanya sekali lagi dengan perkataan lain, "
+    "atau nyatakan seksyen (19, 51 atau 51A) dan topiknya."
 )
 
 # ------------------------------------------------------------- model prompt
@@ -343,13 +353,17 @@ def _entry_for_prompt(pid):
         "Map: " + f["caption_ms_exact"],
         "Area: " + f["area"],
         "Summary: " + f["summary_en"],
-        "Words printed on the map (Malay labels and legend, in no particular order): " + f["map_text"],
+        "Words printed on the map (Malay labels and legend, in no particular order; a measurement in brackets "
+        "belongs only to the label just before it): " + f["map_text"],
     ]
     if pid in PROPOSALS:
         p = PROPOSALS[pid]
         lines.append("Description: " + p["description_en"])
         lines.append("Items listed in the plan's table:")
-        lines.extend("- " + item for item in p["catalogue_items_from_document"])
+        lines.extend("- " + item for item in p["catalogue_items_from_document"] if item not in PLAN_FACTS[pid])
+        if PLAN_FACTS[pid]:
+            lines.append("Cost and phases the plan's table gives for this map (this is what the plan says about how much and when):")
+            lines.extend("- " + fact for fact in PLAN_FACTS[pid])
     return "\n".join(lines)
 
 
@@ -362,8 +376,10 @@ EXPLAIN_PROMPT = """You explain one map from MBPJ's draft special area plan for 
 Answer the resident's latest question about this map, in {language}.
 - answer: one or two short sentences that directly answer the question in plain everyday words. Say what the plan proposes. Do not say why, who benefits, or what it will be like.
 - points: 3 to 5 short bullet points. Each one is a single plain fact from the map entry. Turn Malay map labels into plain {language} words (for example "Kawasan Permainan Kanak-kanak" is a children's play area, "Warga Emas" means older residents, "Kawasan Lapang" is open space, "Sempadan" is a boundary). Skip labels that are only map furniture, such as boundaries, roads or the legend for land use, unless the question is about them.
-- If the question asks something the entry doesn't cover (for example when, how much, or why), make one point say plainly that the map doesn't say.
+- If the question asks something the entry doesn't cover (for example when, how much, or why), make one point say plainly that the map doesn't say. If the entry gives a cost or phases, never say the map doesn't say how much or when: quote them.
 - Numbers, road names, item codes, costs and years may appear only exactly as they appear in the entry.
+- The printed words are a loose list, not sentences. Do not join a place name to a neighbouring label or measurement to make a new fact (for example "Stesen X" followed by "Lane Trem (2 km)" does not mean a 2 km line near Stesen X). When you are not sure what a label describes, name it as the map prints it or leave it out.
+- Write every sentence in {language}, whatever language the entry is in.
 - Never invent a feature, date, cost, reason or effect. Never give an opinion. Speak to the resident as "you" or "anda".
 
 Example, for a playground map whose labels are "Kawasan Lapang Gazebo Kawasan Permainan Kanak-kanak" and the question "what exactly is the playground?":
@@ -396,10 +412,11 @@ EXPLAIN_TOOL = {
 def call_explainer(pid, messages, language):
     """Second, narrow model call: sees only one map's checked entry and the resident's latest question."""
     system = EXPLAIN_PROMPT.replace("{language}", "Bahasa Malaysia" if language == "ms" else "English") % _entry_for_prompt(pid)
+    reminder = "Jawab dalam Bahasa Malaysia." if language == "ms" else "Answer in English."
     response = _bedrock().converse(
         modelId=MODEL_ID,
         system=[{"text": system}],
-        messages=[{"role": "user", "content": [{"text": messages[-1]["content"]}]}],
+        messages=[{"role": "user", "content": [{"text": messages[-1]["content"] + "\n\n" + reminder}]}],
         inferenceConfig={"maxTokens": 800},
         toolConfig=EXPLAIN_TOOL,
     )
@@ -451,7 +468,31 @@ def _source_text(pid):
 
 
 SOURCES = {pid: _source_text(pid) for pid in FIGURE_IDS}
-_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
+# A whole number as written, thousands separators included, so "66,800,000" is one number and not three.
+_NUMBER_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+_MILLION_RE = re.compile(r"\s*(?:million|juta)\b", re.IGNORECASE)
+# Talking about the resident instead of to them. "Penduduk" on its own is fine ("untuk penduduk warga emas").
+_NARRATION_RE = re.compile(r"\bthe resident\b|\bpenduduk\s+(?:itu|ini|tersebut|bertanya|menyebut|meminta|mahu|ingin)\b", re.IGNORECASE)
+
+
+def _canonical(number):
+    """'66,800,000' -> '66800000', '0.60' -> '0.6', '03' -> '3': one spelling per value."""
+    whole, _, fraction = number.replace(",", "").partition(".")
+    fraction = fraction.rstrip("0")
+    return str(int(whole)) + ("." + fraction if fraction else "")
+
+
+def _numbers_in(source):
+    values = {_canonical(n) for n in _NUMBER_RE.findall(source)}
+    millions = set()
+    for value in values:
+        if "." not in value and int(value) >= 1000000:
+            whole, rest = divmod(int(value), 1000000)
+            millions.add(_canonical("%d.%06d" % (whole, rest)))
+    return values, millions
+
+
+SOURCE_NUMBERS = {pid: _numbers_in(SOURCES[pid]) for pid in FIGURE_IDS}
 
 
 def clean_explanation_line(value, pid, max_chars):
@@ -463,7 +504,7 @@ def clean_explanation_line(value, pid, max_chars):
     if not text or len(text) > max_chars:
         return None
     # Links, printed-page labels and page numbers never; costs and years only when the map's entry has them.
-    if any(rx.search(text) for rx in _REFERENCE_RES[:3]) or _THIRD_PERSON_RE.search(text) or _INTERNAL_LABEL_RE.search(text):
+    if any(rx.search(text) for rx in _REFERENCE_RES[:3]) or _NARRATION_RE.search(text) or _INTERNAL_LABEL_RE.search(text):
         return None
     source = SOURCES[pid]
     for match in _FIGURE_RE.finditer(text):
@@ -472,9 +513,21 @@ def clean_explanation_line(value, pid, max_chars):
     for match in _ITEM_CODE_RE.finditer(text):
         if _item_code(match) not in ITEM_CODES.get(pid, set()):
             return None
-    source_numbers = {n.replace(",", ".") for n in _NUMBER_RE.findall(source)} | {str(int(n)) for n in re.findall(r"\d+", source)}
-    for number in _NUMBER_RE.findall(text):
-        if number.replace(",", ".") not in source_numbers:
+    # Every number must be one the entry prints in full. "RM 68 million" may stand for "RM 68,000,000",
+    # but a part of a number ("RM 68,000") or a rounded one may not.
+    values, millions = SOURCE_NUMBERS[pid]
+    for match in _NUMBER_RE.finditer(text):
+        number = _canonical(match.group(0))
+        if _MILLION_RE.match(text, match.end()):
+            ok = number in millions
+        elif re.search(r"\bRM\s?$", text[:match.start()], re.IGNORECASE):
+            # An amount of money must be a whole cost the entry prints, with no other unit after it
+            # ("RM 66m", "RM 66 billion" and "RM 20" are not the plan's RM 66,800,000).
+            unit = re.match(r"\s?(m|mil|mio|k|b|bn|bil|bilion|billion|ribu|thousand|trillion)\b", text[match.end():], re.IGNORECASE)
+            ok = not unit and "." not in number and int(number) >= 1000000 and number in values
+        else:
+            ok = number in values
+        if not ok:
             return None
     for road in _ROAD_NUMBER_RE.findall(text):
         if road.upper() not in source.upper():
@@ -497,14 +550,27 @@ _THIRD_PERSON_RE = re.compile(r"\b(the resident|penduduk)\b", re.IGNORECASE)
 _INTERNAL_LABEL_RE = re.compile(r"\b[A-Z]{3,}(_[A-Z]+)+\b")
 
 
-def detect_language(text, model_language):
-    """English only when the message has no Malay words. Road and place names do not count.
-    With no evidence either way, keep the model's answer, else English (the site's main language)."""
+def _language_evidence(text):
     words = re.findall(r"(?<![\w/])[a-z']+(?![\w/])", text.lower())
     if any(word in _MALAY_WORDS for word in words):
         return "ms"
     if any(word in _ENGLISH_WORDS for word in words):
         return "en"
+    return None
+
+
+def detect_language(text, model_language, earlier_texts=()):
+    """English only when the message has no Malay words. Road and place names do not count.
+    A message with no words at all (such as "2", answering a question) keeps the language the resident
+    used before it. Otherwise, with no evidence either way, keep the model's answer, else English."""
+    found = _language_evidence(text)
+    if found:
+        return found
+    if not re.search(r"[A-Za-z]{2,}", text):
+        for earlier in reversed(list(earlier_texts)):
+            found = _language_evidence(earlier)
+            if found:
+                return found
     return model_language if model_language in LANGUAGES else "en"
 
 
@@ -548,14 +614,23 @@ def _names_shared_road_only(text):
     return bool(_roads_in(text) & shared) and not _KIND_OF_CHANGE_RE.search(text)
 
 
-def validate(raw, latest_user_text):
+_TUNNEL_RE = re.compile(r"tunnel|terowong", re.IGNORECASE)
+
+
+def validate(raw, latest_user_text, earlier_user_texts=()):
     """Check model output against the allowed states and proposal IDs. None means invalid."""
+    if _TUNNEL_RE.search(latest_user_text):
+        # Any message about a tunnel gets the one checked statement, whatever the model returned.
+        model_language = raw.get("language") if isinstance(raw, dict) else None
+        return {"outcome": "TUNNEL_NOT_MENTIONED", "proposal_id": None, "candidates": [],
+                "language": detect_language(latest_user_text, model_language, earlier_user_texts),
+                "reason": None, "concern": None, "explanation": None}
     if not isinstance(raw, dict):
         return None
     outcome = raw.get("outcome")
     if outcome not in OUTCOMES:
         return None
-    language = detect_language(latest_user_text, raw.get("language"))
+    language = detect_language(latest_user_text, raw.get("language"), earlier_user_texts)
     proposal_id = None
     candidates = []
     override_reason = False
@@ -574,9 +649,7 @@ def validate(raw, latest_user_text):
         if proposal_id not in FIGURES:
             return None
         candidates = []
-        if re.search(r"tunnel|terowong", latest_user_text, re.IGNORECASE):
-            outcome, proposal_id = "TUNNEL_NOT_MENTIONED", None
-        elif proposal_id in ALLOWED_IDS and _names_shared_road_only(latest_user_text):
+        if proposal_id in ALLOWED_IDS and _names_shared_road_only(latest_user_text):
             outcome, proposal_id = "CLARIFY", None
         elif _station_question_on_zoning_map(proposal_id, latest_user_text):
             if _ZONING_WORDS_RE.search(latest_user_text):
@@ -610,8 +683,47 @@ def validate(raw, latest_user_text):
     }
 
 
-def clean_explanation(raw, pid, language):
-    """The explainer's answer and points, kept only where every number and code is in the map's entry."""
+_NEGATION_RE = re.compile(
+    r"\b(?:doesn't|does not|didn't|did not|isn't|is not|aren't|are not|won't|cannot|can't|not|no|never|unknown|unclear|"
+    r"tidak|tak|tiada|belum|bukan)\b", re.IGNORECASE)
+_COST_OR_TIMING_RE = re.compile(
+    r"\b(?:when|how much|cost\w*|price\w*|budget\w*|date\w*|timing|timeline|schedule\w*|phase\w*|"
+    r"bila|kos\w*|harga\w*|bajet\w*|tarikh\w*|fasa\w*|jadual\w*|masa)\b", re.IGNORECASE)
+_CLAUSE_SPLIT_RE = re.compile(r"[,;.:]|\b(?:and|but|while|dan|tetapi|tapi|manakala)\b", re.IGNORECASE)
+# A question about cost or timing. "Berapa lorong" (how many lanes) and "when" used as a joining word are not.
+_WHEN_OR_COST_RE = re.compile(
+    r"\b(?:how much|cost\w*|price\w*|budget\w*|timeline|timing|phase\w*|how long|how soon|"
+    r"when\s+(?:will|would|is|are|was|does|do|did|can|could|should|it|they|this|that|the)|"
+    r"bila|siap|kos\w*|harga\w*|bajet\w*|fasa\w*|tarikh\w*|berapa\s+(?:lama|juta|ringgit|banyak))\b", re.IGNORECASE)
+_COST_WORDS_RE = re.compile(r"\bRM\b|\bringgit\b|\bjuta\b|\bmillion\b", re.IGNORECASE)
+
+
+def _denies_cost_or_timing(line):
+    """True when a line says the plan or map gives no cost, date or phasing ("the cost is not given",
+    "doesn't say when", "kos tidak dinyatakan"). Checked clause by clause, so "these roads do not exist
+    yet, and the plan lists them in phases" is not a denial."""
+    for clause in _CLAUSE_SPLIT_RE.split(line.replace("\u2019", "'")):
+        if _NEGATION_RE.search(clause) and _COST_OR_TIMING_RE.search(clause):
+            return True
+    return False
+
+
+_FACT_RE = re.compile(r"^Estimated cost (RM [\d,]+); phases (.+)$")
+
+
+def _fact_in(fact, language):
+    """The record's cost and phase line in the reply's language. Only the words change: the amount and
+    the years are copied exactly as the record has them. A line in any other shape is left as it is."""
+    match = _FACT_RE.match(fact)
+    if language != "ms" or not match:
+        return fact
+    return "anggaran kos %s; fasa %s" % (match.group(1), match.group(2))
+
+
+def clean_explanation(raw, pid, language, question=""):
+    """The explainer's answer and points, kept only where every number and code is in the map's entry.
+    Where the checked record gives a cost and phases for the map, the reply cannot claim the plan
+    doesn't say, and a question about cost or timing always gets the record's own line, unchanged."""
     if not isinstance(raw, dict):
         return None
     answer = clean_explanation_line(raw.get("answer"), pid, MAX_ANSWER_CHARS)
@@ -623,6 +735,21 @@ def clean_explanation(raw, pid, language):
     if language == "ms":
         answer = answer if answer and not _ENGLISH_IN_REASON_RE.search(answer) else None
         points = [p for p in points if not _ENGLISH_IN_REASON_RE.search(p)]
+    facts = PLAN_FACTS.get(pid, [])
+    if facts:
+        points = [p for p in points if not _denies_cost_or_timing(p)]
+        if answer and _denies_cost_or_timing(answer):
+            answer = None
+        if _WHEN_OR_COST_RE.search(question or ""):
+            # The record's line replaces the model's own wording of the cost and phases, so each figure
+            # appears once, exactly as checked.
+            big = {n for fact in facts for n in _numbers_in(fact)[0] if len(n) >= 4}
+            restates = lambda p: bool(_COST_WORDS_RE.search(p)) or any(_canonical(n) in big for n in _NUMBER_RE.findall(p))  # noqa: E731
+            points = [TEXT[language]["plan_table"].format(fact=_fact_in(fact, language)) for fact in facts] + [p for p in points if not restates(p)]
+    if points and not answer:
+        # The points are sound but the lead sentence was dropped (wrong language, or it denied something
+        # the record states): lead with the map's own checked summary instead of losing the explanation.
+        answer = FIGURES[pid]["summary_" + language]
     return {"answer": answer, "points": points[:MAX_POINTS]} if answer and points else None
 
 
@@ -756,10 +883,10 @@ def build_response(result, user_texts):
             named |= _roads_in(text)
         listed = [pid for pid in ALLOWED_IDS if named & ROADS[pid]]
         if listed:
-            body["intro"].append(t["too_specific_listed"])
+            body["intro"].append(t["too_specific_listed_many" if len(listed) > 1 else "too_specific_listed"])
             body["proposals"] = [_card(pid, lang, with_difference=len(listed) > 1) for pid in listed]
         elif result["candidates"]:
-            body["intro"].append(t["too_specific_related"])
+            body["intro"].append(t["too_specific_related_many" if len(result["candidates"]) > 1 else "too_specific_related"])
             body["proposals"] = [_card(pid, lang) for pid in result["candidates"]]
         else:
             body["question"] = t["too_specific_ask"]
@@ -774,17 +901,14 @@ def build_response(result, user_texts):
 
 
 def retry_response():
-    options = [
-        {"label": "%s / %s" % (en[0], ms[0]), "send": en[1]}
-        for ms, en in zip(TEXT["ms"]["options"], TEXT["en"]["options"])
-    ]
+    """The model's output failed validation. Nothing from it is shown; the resident is asked to try again."""
     body = {
         "outcome": "RETRY",
         "language": "en",
         "intro": [RETRY_MESSAGE],
         "proposals": [],
         "question": None,
-        "options": options,
+        "options": [],
         "outro": [],
         "historical": None,
         "explain": None,
@@ -810,13 +934,25 @@ def _dynamo():
     return _table
 
 
+def pulse_keys(body):
+    """Which count a reply adds to. One question adds one count at most, so the totals stay a number
+    of questions: a reply that settled on exactly one map counts for that map, and a question outside
+    the plan counts as OUTSIDE. Replies that show several maps to choose from, follow-ups about a map
+    already shown and the tunnel notice are not counted against any map."""
+    outcome, cards = body.get("outcome"), body.get("proposals", [])
+    if outcome == "OUT_OF_SCOPE":
+        return ["OUTSIDE"]
+    if outcome in ("MATCH", "BOTH", "TOO_SPECIFIC") and len(cards) == 1:
+        return [cards[0]["id"]]
+    return []
+
+
 def record_pulse(body, is_test):
-    """Count which maps a question was matched to. Counts only: no message text is stored."""
-    if not TABLE_NAME or is_test or body.get("outcome") == "EXPLAIN":
-        return  # a follow-up about a map already shown is not a new question
-    keys = [card["id"] for card in body.get("proposals", [])] or ["OUTSIDE" if body.get("outcome") == "OUT_OF_SCOPE" else None]
+    """Count which map a question was matched to. Counts only: no message text is stored."""
+    if not TABLE_NAME or is_test:
+        return
     try:
-        for key in filter(None, keys):
+        for key in pulse_keys(body):
             _dynamo().update_item(
                 Key={"figure": key},
                 UpdateExpression="ADD asks :one, #lang :one SET updated = :now",
@@ -922,14 +1058,21 @@ def handler(event, context):
             return _http(429, {"error": "The AI is busy. Please try again in a moment."})
         return _http(502, {"error": "The AI service could not answer. Please try again."})
 
-    result = validate(raw, user_texts[-1])
+    result = validate(raw, user_texts[-1], user_texts[:-1])
     if result is None:
-        logger.warning("Model output failed validation: %s", json.dumps(raw, ensure_ascii=False)[:500])
+        # Only the structured fields are logged. The model's free text restates the resident's message.
+        # A field holding anything but an expected short code is logged as "other", never as its text.
+        shape = type(raw).__name__
+        if isinstance(raw, dict):
+            code = lambda v: v if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.]{1,24}", v) else "other"  # noqa: E731
+            shape = {k: code(raw.get(k)) for k in ("outcome", "proposal_id", "language")}
+        logger.warning("Model output failed validation: %s", json.dumps(shape))
         return _http(200, retry_response())
     if result["outcome"] == "EXPLAIN":
         try:
             result["explanation"] = clean_explanation(
-                call_explainer(result["proposal_id"], messages, result["language"]), result["proposal_id"], result["language"])
+                call_explainer(result["proposal_id"], messages, result["language"]), result["proposal_id"], result["language"],
+                question=user_texts[-1])
         except Exception:  # noqa: BLE001 - fall back to showing the map itself
             logger.exception("Explainer call failed")
     logger.info("outcome=%s proposal=%s candidates=%s language=%s explained=%s", result["outcome"], result["proposal_id"],

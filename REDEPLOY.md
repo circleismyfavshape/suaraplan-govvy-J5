@@ -14,7 +14,7 @@ To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`).
 | AWS profile | sandbox |
 | Stack name | my-partyrock-app-app |
 | Website | https://d3b0vix8fuzkad.cloudfront.net |
-| API | https://bwcxqmhvvf.execute-api.ap-southeast-5.amazonaws.com/prod (endpoint: `POST /chat`) |
+| API | https://bwcxqmhvvf.execute-api.ap-southeast-5.amazonaws.com/prod (endpoints: `POST /chat`, `GET /pulse`) |
 | Frontend bucket | my-partyrock-app-app-frontendbucket-0szeeof6ud7g |
 | CloudFront distribution | E1HOCKGQI23LD6 |
 | API key ID (not the value) | 9kydx2vvj8 |
@@ -73,7 +73,24 @@ py -3.13 tests/live_acceptance.py .logs/live-results.md
 py -3.13 tests/live_acceptance.py .logs/live-repeat.md 5
 ```
 
-The first command stubs Bedrock. The other two call the deployed API: one pass over the 11 cases, then five passes to measure consistency.
+The first command stubs Bedrock. The other two call the deployed API: one pass over the acceptance cases, then five passes to measure consistency.
+
+Before deploying a backend change, try it with the real model on this computer (needs `pip install boto3`):
+
+```
+$env:AWS_PROFILE = "sandbox"; python scripts/local_server.py . 8765
+$env:SUARAPLAN_API_URL = "http://localhost:8765"; python tests/live_acceptance.py .logs/local-results.md
+Remove-Item Env:SUARAPLAN_API_URL   # so later runs test the deployed API again
+node tests/browser_check.mjs http://localhost:8765/ .logs/browser-local
+```
+
+After deploying, check the page itself in a headless browser:
+
+```
+node tests/browser_check.mjs https://d3b0vix8fuzkad.cloudfront.net/ test-results/browser
+```
+
+Deploy from `main` only, after the change is merged. `scripts/deploy.ps1` uploads whatever is in the folder, so a deploy from an unmerged branch leaves the live site ahead of GitHub.
 
 ## What to redeploy after a change
 

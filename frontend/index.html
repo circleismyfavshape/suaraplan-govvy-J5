@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,400;0,600;0,800;0,900;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
 <style>
   :root {
     --paper: #F1F3EE; --sheet: #FFFFFF; --ink: #15213A; --ink-2: #22304D; --sign: #1E4FCF; --hi: #FFD43B;
@@ -463,7 +463,7 @@
       <aside>
         <section class="council" id="council" aria-labelledby="council-title">
           <h2 id="council-title">Council view</h2>
-          <p class="sub">Where residents are speaking up. Every question is counted against the map it belongs to. No names and no message text are kept.</p>
+          <p class="sub">Where residents are speaking up. A question is counted once, against the map it lands on. No names and no message text are kept.</p>
           <ol class="pulse-list" id="pulse-list"></ol>
           <p class="empty" id="pulse-empty" hidden>No questions yet. Ask one and watch its page get louder.</p>
           <p class="pulse-totals" id="pulse-totals">Loading the counts…</p>
@@ -498,7 +498,8 @@
 </dialog>
 
 <script src="config.js"></script>
-<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<!-- Pinned version with an integrity hash: the browser refuses the file if the CDN ever serves anything else. -->
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js" integrity="sha384-GfxBM9x46BaAFxtCq39Fxir8fNZ4VDnwgfi6Kzi5/F1tAFsm0amuuV8kd+Pxzuf/" crossorigin="anonymous"></script>
 <script>
 (function () {
   "use strict";
@@ -563,7 +564,7 @@
       figures: ["H1.3"], focus: ["beacon"], pad: 260, pitch: 64, bearing: 32,
       ask: "What does the plan say about health services near Beacon Hospital?" },
     { title: "A playground on Jalan 19/9",
-      body: "Figure E1.3 improves the playground on Jalan 19/9 in Seksyen 19. Its legend lists open space, a children's play area, exercise and reflexology areas for older residents, and a gazebo.",
+      body: "Figure E1.3 proposes improving the playground on Jalan 19/9 in Seksyen 19. Its legend lists open space, a children's play area, exercise and reflexology areas for older residents, and a gazebo.",
       figures: ["E1.3"], focus: ["E1.3"], pad: 220, pitch: 60, bearing: -30,
       ask: "Taman permainan di Jalan 19/9 akan dibaiki ke?" },
     { title: "Your turn",
@@ -943,12 +944,33 @@
     wave.classList.toggle("thinking", value);
   }
 
+  // Copy with the Clipboard API, or with a hidden text box where a browser doesn't offer it.
+  function copyText(text) {
+    function withTextBox() {
+      return new Promise(function (resolve, reject) {
+        var area = el("textarea"), done = false, focused = document.activeElement;
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try { done = document.execCommand("copy"); } catch (e) { done = false; }
+        area.remove();
+        if (focused && focused.focus) focused.focus({ preventScroll: true });
+        if (done) resolve(); else reject(new Error("copy failed"));
+      });
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(withTextBox);
+    return withTextBox();
+  }
+
   function copyButton(text, language) {
     var w = WORDS[language];
     var button = el("button", "link-button", w.copy);
     button.type = "button";
     button.addEventListener("click", function () {
-      navigator.clipboard.writeText(text).then(function () {
+      copyText(text).then(function () {
         button.textContent = w.copied;
         setTimeout(function () { button.textContent = w.copy; }, 1500);
       }, function () { button.textContent = w.nocopy; });
@@ -996,7 +1018,7 @@
     asks.forEach(function (a) {
       var b = el("button", null, a[0]);
       b.type = "button";
-      b.addEventListener("click", function () { send(a[1], a[0]); });
+      b.addEventListener("click", function () { send(a[1], a[0], true); });
       box.appendChild(b);
     });
     return box;
@@ -1091,7 +1113,7 @@
       actions.appendChild(link);
       var confirm = el("button", "button", DRAFT_TEXT[language].confirm);
       confirm.type = "button";
-      confirm.addEventListener("click", function () { openDraft(card, language); });
+      confirm.addEventListener("click", function () { openDraft(card, language, opts.concern || ""); });
       actions.appendChild(confirm);
       box.appendChild(actions);
       box.appendChild(el("p", "fine", card.page_line + ". " + card.link_hint));
@@ -1147,11 +1169,13 @@
     var card = cardFromPlan(f);
     var box = el("div", "msg bot browse");
     box.appendChild(el("p", "note", "You opened page " + f.pdf_page + " of the plan."));
-    box.appendChild(renderCard(card, "en", { followUps: true }));
+    // The resident opened this map without writing anything, so its draft starts empty.
+    box.appendChild(renderCard(card, "en", { followUps: true, concern: "" }));
     examples.hidden = true;
     document.body.classList.add("chatting");
     // Keep the opened map in the conversation, so "explain this" afterwards knows which map "this" is.
-    conversation.push({ role: "user", content: "Show me map " + f.id + " (page " + f.pdf_page + ")." },
+    // These two lines are written by the page, not the resident ("auto").
+    conversation.push({ role: "user", content: "Show me map " + f.id + " (page " + f.pdf_page + ").", auto: true, opened: true },
                       { role: "assistant", content: f.caption_ms_exact + "\n" + f.summary_en });
     input.placeholder = FOLLOW_UP_PLACEHOLDER;
     thread.appendChild(box);
@@ -1165,7 +1189,7 @@
       confirm: "This is the one: prepare a feedback draft", heading: "Feedback draft",
       closed: "This consultation closed on 27 Oct 2025, so this draft can't be submitted. Copy it for your own records.",
       label: "Your observation or question, in your own words",
-      prefilled: "This is what you wrote earlier. Edit it to say what you want to ask or tell the council.",
+      prefilled: "This is what you asked earlier. Edit it to say what you want to ask or tell the council.",
       empty: "Write your observation or question first.", preview: "Text that will be copied",
       copy: "Copy draft", copied: "Draft copied", failed: "Couldn't copy. Select the text above and copy it by hand.",
       title: "FEEDBACK DRAFT (historical example: consultation closed 27 Oct 2025)",
@@ -1176,7 +1200,7 @@
       confirm: "Ya, ini cadangannya: sediakan draf maklum balas", heading: "Draf maklum balas",
       closed: "Konsultasi ini ditutup pada 27 Okt 2025, jadi draf ini tidak boleh dihantar. Salin untuk simpanan anda sendiri.",
       label: "Pemerhatian atau soalan anda, dalam kata-kata anda sendiri",
-      prefilled: "Ini ialah apa yang anda tulis tadi. Ubah supaya ia menyatakan apa yang anda mahu tanya atau beritahu majlis.",
+      prefilled: "Ini ialah apa yang anda tanya tadi. Ubah supaya ia menyatakan apa yang anda mahu tanya atau beritahu majlis.",
       empty: "Tulis pemerhatian atau soalan anda dahulu.", preview: "Teks yang akan disalin",
       copy: "Salin draf", copied: "Draf disalin", failed: "Tidak dapat menyalin. Pilih teks di atas dan salin secara manual.",
       title: "DRAF MAKLUM BALAS (contoh sejarah: konsultasi ditutup 27 Okt 2025)",
@@ -1195,12 +1219,29 @@
     lines.push("", t.fields.statement + ":", statement.trim());
     return lines.join("\n");
   }
-  function openDraft(card, language) {
+  // The resident's own question behind the reply being shown: their latest message that they typed or
+  // picked as a question. Messages the page wrote for them (the follow-up and choice buttons) are
+  // skipped, and so is a short answer to something SuaraPlan asked ("I mean a new route", "near Jalan
+  // 51A/224"): the question before it is what they wanted to know. A message that is itself a question
+  // counts as a new concern. Nothing before a map the resident opened by hand is used, so a draft
+  // never starts from words they didn't write or from an earlier, unrelated topic.
+  function concernBehind() {
+    for (var i = conversation.length - 1; i >= 0; i--) {
+      var m = conversation[i], before = conversation[i - 1];
+      if (m.role !== "user") continue;
+      if (m.opened) return "";
+      if (m.auto || m.followUp) continue;
+      if (before && before.role === "assistant" && before.asked && !/\?\s*$/.test(m.content)) continue;
+      return m.content;
+    }
+    return "";
+  }
+
+  function openDraft(card, language, concern) {
     var t = DRAFT_TEXT[language];
     var old = $("draft");
     if (old) old.remove();
-    var firstWords = "";
-    for (var i = 0; i < conversation.length; i++) { if (conversation[i].role === "user") { firstWords = conversation[i].content; break; } }
+    var firstWords = concern || "";
     var box = el("section", "msg draft");
     box.id = "draft";
     box.appendChild(el("h2", null, t.heading));
@@ -1234,14 +1275,14 @@
     }
     statement.addEventListener("input", refresh);
     copy.addEventListener("click", function () {
-      navigator.clipboard.writeText(preview.textContent).then(function () { status.textContent = t.copied; }, function () { status.textContent = t.failed; });
+      copyText(preview.textContent).then(function () { status.textContent = t.copied; }, function () { status.textContent = t.failed; });
     });
     refresh();
     addMessage(box);
     statement.focus({ preventScroll: true });
   }
 
-  function renderReply(data) {
+  function renderReply(data, concern) {
     var language = data.language === "ms" ? "ms" : "en";
     var w = WORDS[language];
     var box = el("div", "msg bot");
@@ -1249,14 +1290,14 @@
     (data.intro || []).forEach(function (line) { box.appendChild(el("p", null, line)); });
     if (data.explain) box.appendChild(renderExplain(data.explain, language));
     var cards = data.proposals || [];
-    cards.forEach(function (card) { box.appendChild(renderCard(card, language, { followUps: cards.length === 1 })); });
+    cards.forEach(function (card) { box.appendChild(renderCard(card, language, { followUps: cards.length === 1, concern: concern })); });
     if (data.question) box.appendChild(el("p", "question", data.question));
     if (data.options && data.options.length) {
       var options = el("div", "options");
       data.options.forEach(function (option) {
         var button = el("button", null, option.label);
         button.type = "button";
-        button.addEventListener("click", function () { send(option.send); });
+        button.addEventListener("click", function () { send(option.send, null, true); });
         options.appendChild(button);
       });
       box.appendChild(options);
@@ -1288,28 +1329,46 @@
     fetch(apiBase + "/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": config.apiKey || "" },
-      body: JSON.stringify({ messages: conversation.slice(-10) })
+      // Only the role and the text go to the API; the page's own notes on each message stay here.
+      body: JSON.stringify({ messages: conversation.slice(-10).map(function (m) { return { role: m.role, content: m.content }; }) })
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (data) {
-        if (!response.ok) throw new Error(data.error || data.message || ("HTTP " + response.status));
+        if (!response.ok) {
+          var failure = new Error("HTTP " + response.status);
+          failure.status = response.status;
+          failure.friendly = typeof data.error === "string" ? data.error : "";  // the Lambda's own short message
+          throw failure;
+        }
         return data;
       });
     }).then(function (data) {
       waiting.remove();
-      conversation.push({ role: "assistant", content: data.text || "" });
-      addMessage(renderReply(data));
+      // A follow-up about a map already shown is not a new concern: mark it, so the draft for that map
+      // (or the fallback card shown when the explanation can't be checked) keeps the resident's question.
+      if (data.outcome === "EXPLAIN") {
+        for (var k = conversation.length - 1; k >= 0; k--) { if (conversation[k].role === "user") { conversation[k].followUp = true; break; } }
+      }
+      var concern = concernBehind();
+      // asked: the reply ends by asking the resident something, or by offering several maps to pick from.
+      conversation.push({ role: "assistant", content: data.text || "", asked: !!data.question || (data.proposals || []).length > 1 });
+      addMessage(renderReply(data, concern));
       setTimeout(loadPulse, 400);
     }).catch(function (error) {
       waiting.remove();
-      var detail = error && error.message && error.message !== "Failed to fetch" ? " (" + error.message + ")" : "";
-      showError("The request didn't go through. Check your connection and try again." + detail, request);
+      var message = "The request didn't go through. Check your connection and try again.";
+      if (error && error.friendly) message = error.friendly;
+      else if (error && error.status === 429) message = "SuaraPlan is busy, or this demo has reached its limit for today. Try again in a moment.";
+      else if (error && error.status === 403) message = "The site's API key was refused. Reload the page and try again.";
+      else if (error && error.status) message = "The service had a problem (HTTP " + error.status + "). Try again in a moment.";
+      showError(message, request);
     }).then(function () {
       setBusy(false);
       if (!$("draft")) input.focus({ preventScroll: true });
     });
   }
 
-  function send(text, shown) {
+  // auto: the text was written by a button (a follow-up or an answer to a question), not by the resident.
+  function send(text, shown, auto) {
     text = (text || "").trim();
     if (!text || busy) return;
     stopListening();
@@ -1317,7 +1376,7 @@
     thread.querySelectorAll(".error").forEach(function (node) { node.parentNode.remove(); });
     examples.hidden = true;
     document.body.classList.add("chatting");
-    conversation.push({ role: "user", content: text });
+    conversation.push({ role: "user", content: text, auto: !!auto });
     addMessage(el("div", "msg user", shown || text));
     input.placeholder = FOLLOW_UP_PLACEHOLDER;
     request();
@@ -1348,7 +1407,12 @@
     send(text);
   });
   input.addEventListener("input", autosize);
-  input.addEventListener("keydown", function (event) { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); form.requestSubmit(); } });
+  // Enter sends. Enter that confirms text being composed (Chinese, Tamil or other input methods) does not.
+  input.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (form.requestSubmit) form.requestSubmit(); else sendButton.click();
+  });
   examples.addEventListener("click", function (event) { var chip = event.target.closest("button[data-send]"); if (chip) send(chip.getAttribute("data-send")); });
   function askFromHero(text) {
     text = (text || "").trim();
