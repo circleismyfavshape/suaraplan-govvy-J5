@@ -647,7 +647,7 @@ class FollowUpTests(unittest.TestCase):
         self.assertEqual(body["explain"]["answer"], "Cadangan menaik taraf jalan dan simpang SEDIA ADA di Seksyen 51A.")
         # One line for cost and phases, from the checked record; the model's restatements are not repeated.
         self.assertEqual(body["explain"]["points"],
-                         ["Jadual pelan bagi peta ini menyatakan: Estimated cost RM 66,800,000; phases 2026-2027, 2028-2030, 2031-2035"])
+                         ["Jadual pelan bagi peta ini menyatakan: anggaran kos RM 66,800,000; fasa 2026-2027, 2028-2030, 2031-2035"])
 
     def test_a_denial_as_the_answer_is_replaced_by_the_maps_summary(self):
         _, body = self.explain("The map doesn't say how much it will cost.", ["LB06 is a ramp towards Klang."],
@@ -719,6 +719,16 @@ class FollowUpTests(unittest.TestCase):
                                pid="B1.5", history=self.COST_HISTORY)
         self.assertEqual(body["explain"]["points"], [self.B15_FACT, "LB06 is a ramp towards Klang."])
 
+
+    def test_malay_cost_answer_gives_the_record_line_in_malay_with_the_same_figures(self):
+        app.call_explainer = lambda _pid, _messages, _language: {
+            "answer": "Pelan ini mencadangkan laluan baru di Seksyen 51A.", "points": ["LB06 ialah tanjakan ke arah Klang."]}
+        history = [{"role": "user", "content": "jalan baru 51A"}, {"role": "assistant", "content": app.FIGURES["B1.5"]["caption_ms_exact"]},
+                   {"role": "user", "content": "Bila ia akan dibuat, dan berapa kosnya?"}]
+        _, body = post(history, {"outcome": "EXPLAIN", "proposal_id": "B1.5", "language": "ms"})
+        self.assertEqual(body["explain"]["points"][0],
+                         "Jadual pelan bagi peta ini menyatakan: anggaran kos RM 68,000,000; fasa 2026-2027, 2028-2030, 2031-2035")
+        self.assertEqual(app._fact_in("Something else entirely", "ms"), "Something else entirely")
 
 if __name__ == "__main__":
     unittest.main()

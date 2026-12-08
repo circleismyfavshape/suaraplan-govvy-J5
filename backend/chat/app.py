@@ -708,6 +708,18 @@ def _denies_cost_or_timing(line):
     return False
 
 
+_FACT_RE = re.compile(r"^Estimated cost (RM [\d,]+); phases (.+)$")
+
+
+def _fact_in(fact, language):
+    """The record's cost and phase line in the reply's language. Only the words change: the amount and
+    the years are copied exactly as the record has them. A line in any other shape is left as it is."""
+    match = _FACT_RE.match(fact)
+    if language != "ms" or not match:
+        return fact
+    return "anggaran kos %s; fasa %s" % (match.group(1), match.group(2))
+
+
 def clean_explanation(raw, pid, language, question=""):
     """The explainer's answer and points, kept only where every number and code is in the map's entry.
     Where the checked record gives a cost and phases for the map, the reply cannot claim the plan
@@ -733,7 +745,7 @@ def clean_explanation(raw, pid, language, question=""):
             # appears once, exactly as checked.
             big = {n for fact in facts for n in _numbers_in(fact)[0] if len(n) >= 4}
             restates = lambda p: bool(_COST_WORDS_RE.search(p)) or any(_canonical(n) in big for n in _NUMBER_RE.findall(p))  # noqa: E731
-            points = [TEXT[language]["plan_table"].format(fact=fact) for fact in facts] + [p for p in points if not restates(p)]
+            points = [TEXT[language]["plan_table"].format(fact=_fact_in(fact, language)) for fact in facts] + [p for p in points if not restates(p)]
     if points and not answer:
         # The points are sound but the lead sentence was dropped (wrong language, or it denied something
         # the record states): lead with the map's own checked summary instead of losing the explanation.
