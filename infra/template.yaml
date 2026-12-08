@@ -84,6 +84,17 @@ Resources:
         AllowOrigin: !Sub "'https://${Distribution.DomainName}'"
         AllowMethods: "'GET,POST,OPTIONS'"
         AllowHeaders: "'Content-Type,x-api-key'"
+      # Errors API Gateway answers itself (throttled, daily limit reached, key refused) carry the same
+      # CORS header as the Lambda's replies, so the page can read the status and say what happened.
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'https://${Distribution.DomainName}'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'https://${Distribution.DomainName}'"
       Auth:
         # The key only limits use and spend. It is visible in the web page and is not authentication.
         ApiKeyRequired: true

@@ -177,7 +177,9 @@ class ScopeTests(unittest.TestCase):
         )
         self.assertEqual(body["proposals"], [])
         self.assertIn("cannot establish", body["intro"][0])
-        self.assertEqual(body["question"], "Which road or junction in Seksyen 51A is it near?")
+        # The plan covers three sections, so the question must not assume Seksyen 51A or a road.
+        self.assertEqual(body["question"], "Which section is it in (19, 51 or 51A), and which road or place is it near?")
+        self.assertNotIn("roads, junctions and routes", " ".join(body["intro"]))
 
     def test_too_specific_with_listed_road_shows_that_proposal_only(self):
         _, body = post(
@@ -193,6 +195,32 @@ class ScopeTests(unittest.TestCase):
             {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "language": "en"},
         )
         self.assertEqual([c["id"] for c in body["proposals"]], ["B1.3", "B1.5"])
+        self.assertIn("both proposals below", body["intro"][-1])
+
+    def test_any_tunnel_question_gets_the_fixed_statement_whatever_the_model_chose(self):
+        expected = {"en": "The 2025 draft used in this demo does not mention a Smart Tunnel.",
+                    "ms": "Draf 2025 yang digunakan dalam demo ini tidak menyebut Smart Tunnel."}
+        cases = [
+            ("Is there a tunnel in this map?", {"outcome": "EXPLAIN", "proposal_id": "B1.5", "language": "en"}, "en"),
+            ("What happened to the smart tunnel?", {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "en"}, "en"),
+            ("Will the tunnel pass under my house?", {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "candidates": ["B1.5"], "language": "en"}, "en"),
+            ("Ada terowong baru di Seksyen 51A ke?", {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "ms"}, "ms"),
+        ]
+        explainer = app.call_explainer
+        app.call_explainer = lambda *_a: self.fail("a tunnel question must not reach the explainer")
+        try:
+            for text, raw, language in cases:
+                _, body = post(user(text), raw)
+                self.assertEqual(body["outcome"], "TUNNEL_NOT_MENTIONED", text)
+                self.assertEqual(body["intro"][0], expected[language], text)
+                self.assertEqual([c["id"] for c in body["proposals"]], ["B1.5"], text)
+        finally:
+            app.call_explainer = explainer
+        # Even output that fails validation does not turn a tunnel question into a retry.
+        for raw in (None, {"outcome": "APPROVED"}, {"outcome": "MATCH", "proposal_id": "Z9.9", "language": "en"}):
+            _, body = post(user("Is the Smart Tunnel still in the plan?"), raw)
+            self.assertEqual(body["outcome"], "TUNNEL_NOT_MENTIONED", raw)
+            self.assertEqual(body["language"], "en")
 
     def test_tunnel_uses_fixed_statement(self):
         expected = "The 2025 draft used in this demo does not mention a Smart Tunnel."
@@ -222,7 +250,23 @@ class InvalidOutputTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(body["outcome"], "RETRY", raw)
             self.assertEqual(body["proposals"], [])
-            self.assertEqual(len(body["options"]), 3)
+            # No road-only choices: the question could have been about any of the 18 maps.
+            self.assertEqual(body["options"], [])
+            self.assertIn("ask again", body["intro"][0])
+
+    def test_failed_validation_does_not_log_the_models_free_text(self):
+        raw = {"outcome": "APPROVED", "proposal_id": "B1.3", "language": "en",
+               "reason": "The resident lives at 12 Jalan Secret", "concern_summary": "my sick mother"}
+        with self.assertLogs(level="WARNING") as captured:
+            post(user("jalan baru"), raw)
+        logged = " ".join(captured.output)
+        self.assertIn("APPROVED", logged)
+        self.assertNotIn("Secret", logged)
+        self.assertNotIn("sick mother", logged)
+        # A field misused to carry text is logged as "other", not as its text.
+        with self.assertLogs(level="WARNING") as captured:
+            post(user("jalan baru"), {"outcome": "my mother is ill", "proposal_id": "B1.3", "language": "en"})
+        self.assertNotIn("mother", " ".join(captured.output))
 
     def test_unknown_language_defaults_to_english(self):
         _, body = post(user("51A?"), {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "fr"})
@@ -245,6 +289,19 @@ class LanguageTests(unittest.TestCase):
         ]
         for text, model_language, expected in cases:
             self.assertEqual(app.detect_language(text, model_language), expected, text)
+
+    def test_a_bare_answer_keeps_the_language_the_resident_was_using(self):
+        malay = ["Saya dengar jalan dekat Seksyen 51A akan berubah."]
+        self.assertEqual(app.detect_language("2", "en", malay), "ms")
+        self.assertEqual(app.detect_language("3.", "en", ["What is happening to the roads?"] + malay), "ms")
+        self.assertEqual(app.detect_language("2", "ms", ["What is happening to the roads?"]), "en")
+        # A message with words of its own is left to the model when the word lists can't tell.
+        self.assertEqual(app.detect_language("Yes please", "en", malay), "en")
+        messages = [{"role": "user", "content": malay[0]}, {"role": "assistant", "content": app.TEXT["ms"]["question"]},
+                    {"role": "user", "content": "2"}]
+        _, body = post(messages, {"outcome": "MATCH", "proposal_id": "B1.5", "language": "en"})
+        self.assertEqual(body["language"], "ms")
+        self.assertEqual(body["proposals"][0]["summary"], "Cadangan laluan BAHARU di Seksyen 51A.")
 
     def test_reason_not_written_to_the_resident_is_dropped(self):
         bad = [
@@ -300,10 +357,6 @@ class RequestTests(unittest.TestCase):
         response = app.handler({"httpMethod": "POST", "body": json.dumps({"messages": user("jalan baru")})}, None)
         self.assertEqual(response["statusCode"], 502)
         self.assertNotIn("secret internal detail", response["body"])
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class FullPlanTests(unittest.TestCase):
@@ -443,6 +496,21 @@ class PulseTests(unittest.TestCase):
         app.handler(event, None)
         self.assertEqual(self.calls, [])
 
+    def test_one_question_adds_one_count_at_most(self):
+        # Several maps shown to choose from: the resident has not settled on one, so none is counted.
+        post(user("I'm not sure. Show me all of them."),
+             {"outcome": "BOTH", "proposal_id": "NONE", "candidates": ["C1.1", "C1.2", "C1.3"], "language": "en"})
+        post(user("Tak pasti."), {"outcome": "BOTH", "proposal_id": "NONE", "language": "ms"})
+        # A tunnel question is not a question about the new-routes map shown beside the notice.
+        post(user("Is the Smart Tunnel still in the plan?"), {"outcome": "TUNNEL_NOT_MENTIONED", "proposal_id": "NONE", "language": "en"})
+        post(user("Will the bus stop on Jalan 51a/223 move?"), {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "language": "en"})
+        self.assertEqual(self.calls, [])
+        # A reply that settles on one map counts once, for that map.
+        post(user("Will the crossing on Jalan 51A/224 be removed?"), {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "language": "en"})
+        post(user("Bila lori sampah datang?"), {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "ms"})
+        self.assertEqual([c["Key"]["figure"] for c in self.calls], ["B1.3", "OUTSIDE"])
+        self.assertEqual(self.calls[1]["ExpressionAttributeNames"], {"#lang": "ms"})
+
     def test_pulse_lists_every_map(self):
         response = app.handler({"httpMethod": "GET"}, None)
         body = json.loads(response["body"])
@@ -538,4 +606,119 @@ class FollowUpTests(unittest.TestCase):
         _, body = self.explain("The plan gives an estimate.", ["The estimated cost is RM 68,000,000.", "It would be done in 2040."],
                                pid="B1.5", history=[{"role": "user", "content": "new roads 51A"}, {"role": "assistant", "content": B15_CAPTION},
                                                     {"role": "user", "content": "how much will it cost?"}])
-        self.assertEqual(body["explain"]["points"], ["The estimated cost is RM 68,000,000."])
+        # The invented year is dropped, and the cost is given once, in the checked record's own words.
+        self.assertEqual(body["explain"]["points"], [self.B15_FACT])
+
+    def test_a_cost_must_be_the_whole_number_the_plan_prints(self):
+        keep = lambda pid, line: app.clean_explanation_line(line, pid, app.MAX_POINT_CHARS)  # noqa: E731
+        # "RM 68 million" is the plan's RM 68,000,000 in other words.
+        self.assertEqual(keep("B1.5", "The estimated cost is RM 68 million."), "The estimated cost is RM 68 million.")
+        self.assertEqual(keep("B1.3", "Anggaran kos ialah RM 66.8 juta."), "Anggaran kos ialah RM 66.8 juta.")
+        # Part of that number, or a rounded one, is a different cost.
+        self.assertIsNone(keep("B1.5", "The estimated cost is RM 68,000."))
+        self.assertIsNone(keep("B1.3", "The estimated cost is about RM 66 million."))
+        self.assertIsNone(keep("B1.3", "The estimated cost is RM 800."))
+        self.assertIsNone(keep("B1.5", "The estimated cost is RM 6.8 million."))
+        # Lengths, lane counts, phases and road numbers the entry prints are still fine.
+        for line in ("PJ15 Jalan 51A/224 goes from 1 lane to 4 lanes.", "PJ13 is 0.85 km long.", "The phases are 2026-2027, 2028-2030 and 2031-2035."):
+            self.assertEqual(keep("B1.3", line), line)
+        self.assertIsNone(keep("B1.3", "PJ13 is 0.95 km long."))
+
+    COST_HISTORY = [{"role": "user", "content": "new roads 51A"}, {"role": "assistant", "content": B15_CAPTION},
+                    {"role": "user", "content": "How much will it cost, and when?"}]
+    B15_FACT = "The plan's table for this map says: Estimated cost RM 68,000,000; phases 2026-2027, 2028-2030, 2031-2035"
+
+    def test_a_reply_cannot_say_the_map_gives_no_cost_or_timing_when_the_plans_table_does(self):
+        _, body = self.explain(
+            "The plan proposes new roads in Section 51A.",
+            ["The map says the estimated cost is RM 68,000,000", "The map doesn't say when the work will happen",
+             "There is no cost given for each ramp.", "LB06 is a ramp towards Klang."],
+            pid="B1.5", history=self.COST_HISTORY)
+        self.assertEqual(body["explain"]["points"], [self.B15_FACT, "LB06 is a ramp towards Klang."])
+
+    def test_an_answer_in_the_wrong_language_does_not_lose_the_explanation(self):
+        history = [{"role": "user", "content": "Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A."},
+                   {"role": "assistant", "content": B13_CAPTION}, {"role": "user", "content": "Bila ia akan dibuat, dan berapa kosnya?"}]
+        app.call_explainer = lambda *_a: {"answer": "The plan proposes upgrading roads and junctions in Section 51A.",
+                                          "points": ["The map says the estimated cost is RM 66,800,000",
+                                                     "Pelan menunjukkan fasa 2026-2027, 2028-2030, 2031-2035."]}
+        _, body = post(history, {"outcome": "EXPLAIN", "proposal_id": "B1.3", "language": "ms"})
+        self.assertEqual(body["language"], "ms")
+        self.assertEqual(body["explain"]["answer"], "Cadangan menaik taraf jalan dan simpang SEDIA ADA di Seksyen 51A.")
+        # One line for cost and phases, from the checked record; the model's restatements are not repeated.
+        self.assertEqual(body["explain"]["points"],
+                         ["Jadual pelan bagi peta ini menyatakan: Estimated cost RM 66,800,000; phases 2026-2027, 2028-2030, 2031-2035"])
+
+    def test_a_denial_as_the_answer_is_replaced_by_the_maps_summary(self):
+        _, body = self.explain("The map doesn't say how much it will cost.", ["LB06 is a ramp towards Klang."],
+                               pid="B1.5", history=self.COST_HISTORY)
+        self.assertEqual(body["explain"]["answer"], "Proposed NEW routes in Section 51A.")
+        self.assertEqual(body["explain"]["points"][0], self.B15_FACT)
+
+    def test_the_plans_cost_line_is_not_pushed_into_other_follow_ups(self):
+        history = self.COST_HISTORY[:2] + [{"role": "user", "content": "Explain this in simple English."}]
+        _, body = self.explain("The plan proposes four new links.", ["LB06 is a ramp towards Klang.", "LB04 is a link road."],
+                               pid="B1.5", history=history)
+        self.assertEqual(body["explain"]["points"], ["LB06 is a ramp towards Klang.", "LB04 is a link road."])
+
+    def test_maps_without_a_cost_in_the_record_may_say_so(self):
+        history = self.HISTORY[:2] + [{"role": "user", "content": "When will it be done, and how much will it cost?"}]
+        _, body = self.explain("The plan proposes fixing up the playground.", ["There would be a gazebo.", "The map doesn't say when the work would happen."],
+                               history=history)
+        self.assertEqual(body["explain"]["points"], ["There would be a gazebo.", "The map doesn't say when the work would happen."])
+
+    def test_malay_explanations_may_say_penduduk(self):
+        line = "Kawasan senaman untuk penduduk warga emas."
+        self.assertEqual(app.clean_explanation_line(line, "E1.3", app.MAX_POINT_CHARS), line)
+        self.assertIsNone(app.clean_explanation_line("The resident asked about a gazebo.", "E1.3", app.MAX_POINT_CHARS))
+        self.assertIsNone(app.clean_explanation_line("Penduduk bertanya tentang gazebo.", "E1.3", app.MAX_POINT_CHARS))
+
+    def test_denials_of_cost_or_timing_are_recognised_in_either_word_order(self):
+        denials = [
+            "The map doesn't say when the work will happen",
+            "The map doesn\u2019t say when the work will happen",  # curly apostrophe
+            "The cost is not given on the map.",
+            "The map cannot tell you how much it will cost.",
+            "No date is given for the work.",
+            "Kos tidak dinyatakan pada peta.",
+            "Peta tidak menyatakan kosnya.",
+            "Peta ini tidak menyatakan bila atau berapa kos pembangunan.",
+        ]
+        for line in denials:
+            self.assertTrue(app._denies_cost_or_timing(line), line)
+        statements = [
+            "These roads do not exist yet, and the plan lists them in phases 2026-2027, 2028-2030, 2031-2035.",
+            "The estimated cost is RM 68,000,000.",
+            "Pelan menunjukkan fasa 2026-2027, 2028-2030, 2031-2035.",
+            "LB06 is a ramp towards Klang.",
+            "The map doesn't say who will benefit.",
+        ]
+        for line in statements:
+            self.assertFalse(app._denies_cost_or_timing(line), line)
+
+    def test_cost_and_timing_questions_are_recognised(self):
+        asks = ["How much will it cost?", "When will it be built?", "Apakah anggaran kosnya?", "Harganya?", "Bila siap?",
+                "For map B1.5: does the plan say when it would happen, or how much it would cost?",
+                "Untuk peta B1.3: adakah pelan menyatakan bila ia akan berlaku, atau berapa kosnya?"]
+        for text in asks:
+            self.assertTrue(app._WHEN_OR_COST_RE.search(text), text)
+        others = ["Berapa lorong Jalan 51A/224 nanti?", "Explain this in simple English.", "What happens to traffic when LB06 opens?",
+                  "Terangkan dalam bahasa mudah."]
+        for text in others:
+            self.assertFalse(app._WHEN_OR_COST_RE.search(text), text)
+
+    def test_money_must_be_a_whole_cost_from_the_entry(self):
+        keep = lambda line: app.clean_explanation_line(line, "B1.3", app.MAX_POINT_CHARS)  # noqa: E731
+        for line in ("It costs RM 66m.", "It costs RM 66 mil.", "It costs RM 66 billion.", "It costs RM 20.", "It costs RM66,800."):
+            self.assertIsNone(keep(line), line)
+        for line in ("It costs RM 66,800,000.", "It costs RM66.8 million.", "The reserve is 20 m wide."):
+            self.assertEqual(keep(line), line)
+
+    def test_cost_restated_in_words_is_replaced_by_the_record_line(self):
+        _, body = self.explain("The plan gives an estimate.", ["It would cost 68 million ringgit.", "LB06 is a ramp towards Klang."],
+                               pid="B1.5", history=self.COST_HISTORY)
+        self.assertEqual(body["explain"]["points"], [self.B15_FACT, "LB06 is a ramp towards Klang."])
+
+
+if __name__ == "__main__":
+    unittest.main()

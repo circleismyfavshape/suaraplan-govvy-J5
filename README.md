@@ -40,7 +40,7 @@ Councils in Malaysia publish local plans for public comment, but the documents a
 
 - **The plan is hard to read.** This one is a 38 MB, 164-page PDF in Bahasa Malaysia, with its 18 proposal maps spread from page 47 to page 142. It was open for comment for about a month.
 - **Useful feedback needs a reference.** A comment the council can act on names the plan, the map and the page. Most residents don't know where to find them.
-- **A general chatbot is not safe here.** The first link we were given pointed to an older 2024 draft, with different pages and a "Smart Tunnel" that the 2025 draft does not mention. That older file is still online, so a model that has seen it, or is handed it, can quote a superseded plan with confidence. SuaraPlan only uses checked records from the September 2025 draft.
+- **A general chatbot is not safe here.** The first link we were given pointed to an older 2024 draft, with different pages and a "Smart Tunnel" that the 2025 draft does not mention. The council has taken that link down, but the older file is still archived online, so a model that has seen it, or is handed it, can quote a superseded plan with confidence. SuaraPlan only uses checked records from the September 2025 draft.
 - **A chatbot helps one person.** SuaraPlan also gives the council a count of questions per map, in both languages, without storing what anyone wrote.
 
 ## A resident's path
@@ -80,8 +80,8 @@ B1.3 and B1.5 have the most detail: their road items, costs and phases come from
 | Road items, costs and phases (B1.3, B1.5) | Hand-verified against the PDF; `backend/chat/proposals.json` is a byte-for-byte copy of the original evidence file. |
 | 3D map shapes | OpenStreetMap data through Nominatim (`scripts/build_geo.py`). Only places the plan names are drawn. Station areas are 400 m and 800 m circles, as in map H1.2. B1.5's new routes are not drawn because they don't exist yet; the tour links to the council's map instead. |
 | Which map fits | Chosen by Amazon Nova 2 Lite, then validated in code against the allowed outcomes and the 18 map IDs. |
-| Plain-English explanations | Written by the model from that one map's checked entry. A line is kept only if every number, road number, item code, cost and year in it appears in that entry. |
-| Council view counts | Real counts from questions on the live site. Test traffic carries `x-suaraplan-test: 1` and is not counted. No names or message text are stored. |
+| Plain-English explanations | Written by the model from that one map's checked entry. A line is kept only if every number, road number, item code, cost and year in it appears in that entry. For B1.3 and B1.5, whose records give a cost and phases, a question about cost or timing is answered with that record's own line, and lines saying the plan gives no cost or date are removed. These are pattern checks: they catch the phrasings we have seen, not every possible one. |
+| Council view counts | Real counts from questions on the live site. One question adds one count at most: it is counted when the reply settles on a single map, or as "outside the plan". Replies that show several maps to choose from, follow-ups and tunnel questions are not counted against a map. Test traffic carries `x-suaraplan-test: 1` and is not counted. No names or message text are stored. |
 | The consultation | Closed on 27 October 2025. The 2025 draft does not mention a Smart Tunnel; that silence does not show a project was cancelled, and SuaraPlan says only what the draft says. |
 
 **SuaraPlan does not judge whether a proposal will happen, or how it affects a specific house or street.** It shows what the council's map says and where to find it.
@@ -102,10 +102,10 @@ flowchart LR
 
 1. The browser sends the last 10 messages of the conversation to `POST /chat`.
 2. The Lambda asks Amazon Bedrock to classify the concern with a tool, so the model can only return an outcome, a map ID, candidate maps, a language and a short reason.
-3. The Lambda validates all of it. Anything outside the allowed outcomes or the 18 map IDs is rejected, and free text that contains a link, page number, cost, year or another map's code is dropped. Code also corrects known traps: tunnel questions, road names shared by B1.3 and B1.5, and station questions placed on a zoning map.
+3. The Lambda validates all of it. Anything outside the allowed outcomes or the 18 map IDs is rejected, and free text that contains a link, page number, cost, year or another map's code is dropped. Code also corrects known traps: any message that mentions a tunnel gets the one checked statement whatever the model chose, road names shared by B1.3 and B1.5 get the clarifying question, and station questions placed on a zoning map move to the station map.
 4. The Lambda builds the reply from the checked catalogue: caption, printed page, PDF page, link and map image. The model never supplies a reference.
-5. For a follow-up about a map already shown, a second, narrow Bedrock call sees only that map's checked entry and the latest question, and returns a short answer with 3 to 5 points. Each point is checked as described above. If nothing usable is left, the map card is shown instead.
-6. Matched questions add one to that map's count in DynamoDB, by language. Follow-ups are not counted again. If validation fails, the reply offers a retry with clarification choices.
+5. For a follow-up about a map already shown, a second, narrow Bedrock call sees only that map's checked entry and the latest question, and returns a short answer with 3 to 5 points. Each point is checked as described above. An amount after "RM" must be the whole figure the plan prints: "RM 68 million" is accepted for RM 68,000,000, while "RM 68,000", "RM 66 million" (rounded) or "RM 66m" is dropped. If nothing usable is left, the map card is shown instead.
+6. A question that settles on one map adds one to that map's count in DynamoDB, by language. Follow-ups are not counted again. If validation fails, nothing from the model is shown and the resident is asked to try again in different words.
 
 | Outcome | When | What the resident sees |
 | --- | --- | --- |
@@ -219,9 +219,17 @@ Open http://localhost:8766. `mock` replaces only the Bedrock call with keyword r
 python -m unittest discover -s tests
 ```
 
-The 53 local tests stub Bedrock. They check validation, the catalogue, reply building and follow-ups, not how the model classifies.
+The local tests stub Bedrock. They check validation, the catalogue, reply building, follow-ups and counting, not how the model classifies.
 
-`tests/live_acceptance.py` sends 18 real questions to the deployed API: the 11 cases from the original PartyRock test plan plus 7 for the other maps. Results are in `test-results/`. In the latest run, 18 of 18 passed, and in the consistency run every case passed 3 of 3 times. An earlier run missed one: a question about the LRT Asia Jaya station went to the Seksyen 51A zoning map, because the zoning maps print the station names as labels. Validation now moves station questions to the station map (H1.2), and asks which map the resident means when they ask about zoning near a station.
+Three more checks use the real thing:
+
+| Check | What it does | Command |
+| --- | --- | --- |
+| `tests/live_acceptance.py` | Sends real questions to the deployed API: 24 in all: the 11 cases from the original PartyRock test plan, 7 for the other maps, and 6 for tunnel questions, bare answers, single-spot questions and follow-ups. Set `SUARAPLAN_API_URL=http://localhost:8765` to run it against `scripts/local_server.py` with the real model before deploying. | `python tests/live_acceptance.py test-results/live-api-results.md` |
+| `tests/browser_check.mjs` | Drives the site in headless Edge or Chrome: the 3D map and tour, the original acceptance cases A to G, other maps, follow-ups, the feedback draft and its copy to the clipboard, the map viewer and a phone-sized screen. Needs Node 22 and no packages. Its requests are marked as test traffic, so it never adds to the council counts. | `node tests/browser_check.mjs https://d3b0vix8fuzkad.cloudfront.net/ test-results/browser` |
+| `tests/verify_catalogue.py` | Reads the official PDF and confirms every caption, page and printed label in `figures.json`, that the plan has exactly these 18 maps, and that `plan.json` matches. Changes nothing. Needs `pip install pymupdf`. | `python tests/verify_catalogue.py "AWS cendi/source_dl/plan_official_current.pdf"` |
+
+Results are in `test-results/`. The results saved there are from the deployed site on 8 December, when the acceptance run had 18 cases: 18 of 18 passed, and in the consistency run every case passed 3 of 3 times. An earlier run missed one: a question about the LRT Asia Jaya station went to the Seksyen 51A zoning map, because the zoning maps print the station names as labels. Validation now moves station questions to the station map (H1.2), and asks which map the resident means when they ask about zoning near a station.
 
 ### Deploy
 
@@ -231,6 +239,8 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
 ```
 
 Add `-FrontendOnly` when only `frontend/` changed. `REDEPLOY.md` lists the current stack outputs, every command the script runs, and how to redeploy in a new sandbox account.
+
+Deploy from `main`, after the change is merged. The script uploads whatever is in the folder, so deploying from an unmerged branch leaves the live site ahead of GitHub, and the next deploy from `main` silently undoes it.
 
 ### Rebuilding the data
 
@@ -242,7 +252,10 @@ Add `-FrontendOnly` when only `frontend/` changed. `REDEPLOY.md` lists the curre
 - **One plan.** SuaraPlan covers the 18 proposal maps of this one MBPJ draft. Other plans need their own catalogue, built the same way from their PDF.
 - **Closed consultation.** The feedback draft can only be copied. There is no submission to the council.
 - **The council view is public.** It shows counts only, and it has no sign-in.
-- **Not yet checked:** voice input with a real microphone, every PDF link landing on the right page in every browser, and copying the draft to the clipboard.
+- **Not yet checked:** voice input with a real microphone, and every PDF link landing on the right page in every browser. Copying the draft to the clipboard is checked in headless Edge by `tests/browser_check.mjs`.
+- **Road items are in English only.** The itemised list on the B1.3 and B1.5 cards comes from the hand-verified record, which is written in English, so it is not translated in a BM reply.
+- **The daily limit is shared.** Every visitor uses the same API key and the same 1,000 requests a day. A question uses two (the answer, then the refreshed counts), so the site answers about 450 questions a day.
+- **Explanations of the other 16 maps are thinner.** Only B1.3 and B1.5 have a hand-verified record. For the rest, the model explains from the caption and the words printed on the map, which carry no order. The number checks stop invented figures, but the wording can still be loose.
 - **The model can still pick the wrong map.** Validation stops it from inventing a reference, and corrects known traps such as station names printed on the zoning maps, but it can't catch every valid map that doesn't fit.
 
 Moving to production would need the council's own feeds, a review of the catalogue by planners, sign-in for the council view, and a way to submit feedback through the council's official channel.

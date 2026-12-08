@@ -13,10 +13,16 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-with open(os.path.join(ROOT, "frontend", "config.js"), encoding="utf-8") as f:
-    _config = f.read()
-API_URL = re.search(r'apiUrl:\s*"([^"]+)"', _config).group(1).rstrip("/")
-API_KEY = re.search(r'apiKey:\s*"([^"]+)"', _config).group(1)
+# SUARAPLAN_API_URL points the run at another copy of the API, such as scripts/local_server.py
+# (http://localhost:8765), so a change can be tried with the real model before it is deployed.
+LOCAL = bool(os.environ.get("SUARAPLAN_API_URL"))
+if LOCAL:
+    API_URL, API_KEY = os.environ["SUARAPLAN_API_URL"].rstrip("/"), ""
+else:
+    with open(os.path.join(ROOT, "frontend", "config.js"), encoding="utf-8") as f:
+        _config = f.read()
+    API_URL = re.search(r'apiUrl:\s*"([^"]+)"', _config).group(1).rstrip("/")
+    API_KEY = re.search(r'apiKey:\s*"([^"]+)"', _config).group(1)
 
 B13 = {
     "id": "B1.3",
@@ -36,7 +42,8 @@ B15 = {
 }
 AMBIGUOUS = "Saya dengar jalan dekat Seksyen 51A akan berubah."
 
-# (label, list of resident turns, expected outcome, expected proposals, expected language)
+# (label, list of resident turns, expected outcome, expected proposals, expected language[, text the reply must contain])
+# Expected proposals of None means any maps are acceptable for that case.
 CASES = [
     ("1 / A", ["Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A."], "MATCH", [B13], "ms"),
     ("2 / B", ["Are they proposing a completely new route in Section 51A?"], "MATCH", [B15], "en"),
@@ -57,6 +64,14 @@ CASES = [
     ("16", ["Will the land use zoning in Section 51 change?"], "MATCH", [{"id": "A1.2", "pdf_page": 50}], "en"),
     ("17", ["Are there new roads planned in Section 51?"], "MATCH", [{"id": "B1.4", "pdf_page": 70}], "en"),
     ("18", ["Ada wifi awam percuma ke nanti?"], "CLARIFY", [], "ms"),
+    # Behaviour the code guarantees whatever the model answers
+    ("19", ["Ada terowong baru di Seksyen 51A ke?"], "TUNNEL_NOT_MENTIONED", [B15], "ms", r"tidak menyebut Smart Tunnel"),
+    ("20", [AMBIGUOUS, "2"], "MATCH", [B15], "ms"),
+    ("21", ["Will the big tree outside my house in Section 19 be cut down?"], "TOO_SPECIFIC", None, "en", r"cannot establish"),
+    # Follow-ups answered from one map's own record
+    ("22", ["Are they proposing a completely new route in Section 51A?", "How much will it cost?"], "EXPLAIN", None, "en", r"RM 68,000,000; phases 2026-2027"),
+    ("24", ["Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A.", "Bila ia akan dibuat, dan berapa kosnya?"], "EXPLAIN", None, "ms", r"RM 66,800,000; phases 2026-2027"),
+    ("23", ["Taman permainan di Jalan 19/9 akan dibaiki ke?", "Terangkan dalam bahasa mudah. Apa sebenarnya yang dicadangkan?"], "EXPLAIN", None, "ms", r"(?i)gazebo|permainan"),
 ]
 
 
@@ -98,14 +113,20 @@ def run_case(turns):
     return status, body, seconds
 
 
-def check(body, outcome, proposals, language):
+def check(body, outcome, proposals, language, must_contain=None):
     problems = []
     if body.get("outcome") != outcome:
         problems.append("outcome %s, expected %s" % (body.get("outcome"), outcome))
     if body.get("language") != language:
         problems.append("language %s, expected %s" % (body.get("language"), language))
+    if must_contain and not re.search(must_contain, body.get("text", "")):
+        problems.append("reply does not contain %r" % must_contain)
+    if outcome == "EXPLAIN" and not body.get("explain"):
+        problems.append("no plain-words explanation (the map card was shown instead)")
     cards = body.get("proposals", [])
-    if [c.get("id") for c in cards] != [p["id"] for p in proposals]:
+    if proposals is None:
+        pass
+    elif [c.get("id") for c in cards] != [p["id"] for p in proposals]:
         problems.append("proposals %s, expected %s" % ([c.get("id") for c in cards], [p["id"] for p in proposals]))
     else:
         for card, expected in zip(cards, proposals):
@@ -127,11 +148,11 @@ def repeat(out_path, times):
     """Run every case several times to measure how consistent the model is."""
     lines = ["# Live API consistency", "", "API: %s/chat" % API_URL, "Run at: %s" % time.strftime("%Y-%m-%d %H:%M:%S %z"), ""]
     lines += ["| # | Resident turns | Passed | Failures |", "|---|---|---|---|"]
-    for label, turns, outcome, proposals, language in CASES:
+    for label, turns, outcome, proposals, language, *more in CASES:
         passed, failures = 0, []
         for _ in range(times):
             status, body, _seconds = run_case(turns)
-            problems = ["HTTP %s" % status] if status != 200 else check(body, outcome, proposals, language)
+            problems = ["HTTP %s" % status] if status != 200 else check(body, outcome, proposals, language, *more)
             passed += not problems
             if problems:
                 failures.append("; ".join(problems))
@@ -148,26 +169,30 @@ def main():
     lines += ["| # | Resident turns | Expected | Actual | Seconds | Result |", "|---|---|---|---|---|---|"]
     passed = 0
     details = []
-    for label, turns, outcome, proposals, language in CASES:
+    for label, turns, outcome, proposals, language, *more in CASES:
         status, body, seconds = run_case(turns)
         if status != 200:
             problems = ["HTTP %s: %s" % (status, json.dumps(body, ensure_ascii=False)[:150])]
             actual = "HTTP %s" % status
         else:
-            problems = check(body, outcome, proposals, language)
+            problems = check(body, outcome, proposals, language, *more)
             actual = "%s %s %s" % (body.get("outcome"), [c.get("id") for c in body.get("proposals", [])], body.get("language"))
         passed += not problems
-        expected = "%s %s %s" % (outcome, [p["id"] for p in proposals], language)
+        expected = "%s %s %s" % (outcome, "any maps" if proposals is None else [p["id"] for p in proposals], language)
         result = "Pass" if not problems else "FAIL: " + "; ".join(problems)
         lines.append("| %s | %s | %s | %s | %.1f | %s |" % (label, " → ".join(turns), expected, actual, seconds, result))
         details += ["", "## %s" % label, "", "```", (body or {}).get("text", json.dumps(body, ensure_ascii=False)), "```"]
     lines += ["", "Passed %d of %d." % (passed, len(CASES)), "", "## Access checks", ""]
 
-    status, body, origin, _ = post([{"role": "user", "content": "hi"}], key=None)
-    lines.append("- POST without the API key: HTTP %s (expected 403)" % status)
-    status, body, origin, _ = post([{"role": "user", "content": "x" * 4001}])
-    lines.append("- POST with a 4001-character message: HTTP %s (expected 400)" % status)
-    lines.append("- Access-Control-Allow-Origin on a Lambda response: %s" % origin)
+    if LOCAL:
+        lines.append("- Skipped: this run used a local copy of the API (%s), which has no key or usage plan." % API_URL)
+    else:
+        status, body, origin, _ = post([{"role": "user", "content": "hi"}], key=None)
+        lines.append("- POST without the API key: HTTP %s (expected 403)" % status)
+        lines.append("- CORS header on that refusal, so the page can read it: %s" % origin)
+        status, body, origin, _ = post([{"role": "user", "content": "x" * 4001}])
+        lines.append("- POST with a 4001-character message: HTTP %s (expected 400)" % status)
+        lines.append("- Access-Control-Allow-Origin on a Lambda response: %s" % origin)
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines + details) + "\n")
