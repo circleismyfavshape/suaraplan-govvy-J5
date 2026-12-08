@@ -360,6 +360,59 @@ class FullPlanTests(unittest.TestCase):
         self.assertIn(app.TEXT["en"]["too_specific"], body["intro"])
 
 
+class StationTests(unittest.TestCase):
+    """The zoning maps print the station names as labels; station questions belong on H1.2."""
+
+    def test_station_question_on_a_zoning_map_moves_to_the_station_map(self):
+        _, body = post(user("What will happen to the land near Asia Jaya LRT?"),
+                       {"outcome": "MATCH", "proposal_id": "A1.3", "language": "en",
+                        "reason": "You asked about land near Asia Jaya LRT, which is in the zoning plan for Section 51A."})
+        self.assertEqual(body["outcome"], "MATCH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["H1.2"])
+        self.assertNotIn("reason", body["proposals"][0])  # the zoning map's reason is dropped
+
+    def test_malay_station_question_moves_too(self):
+        _, body = post(user("Apa akan dibina dekat stesen KTM Dato' Harun?"),
+                       {"outcome": "MATCH", "proposal_id": "A1.2", "language": "ms", "reason": "Anda bertanya tentang Seksyen 51."})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["H1.2"])
+
+    def test_zoning_near_a_station_asks_which_map(self):
+        _, body = post(user("Will the zoning near LRT Asia Jaya change?"),
+                       {"outcome": "MATCH", "proposal_id": "A1.3", "language": "en", "reason": "You asked about zoning."})
+        self.assertEqual(body["outcome"], "CLARIFY")
+        self.assertEqual(body["proposals"], [])
+        self.assertEqual([o["label"] for o in body["options"]][:2],
+                         [app._map_option("A1.3", "en"), app._map_option("H1.2", "en")])
+
+    def test_zoning_question_without_a_station_is_unchanged(self):
+        _, body = post(user("Will the zoning in Section 51A change?"),
+                       {"outcome": "MATCH", "proposal_id": "A1.3", "language": "en", "reason": "You asked about zoning in Section 51A."})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["A1.3"])
+        self.assertIn("reason", body["proposals"][0])
+
+    def test_a_tad_is_not_a_station(self):
+        _, body = post(user("I'm a tad worried about what can be built in Section 51A."),
+                       {"outcome": "MATCH", "proposal_id": "A1.3", "language": "en", "reason": "You asked what can be built in Section 51A."})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["A1.3"])
+
+    def test_station_question_offered_both_maps_goes_to_the_station_map(self):
+        _, body = post(user("Any development near the station in Section 51A?"),
+                       {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["A1.3", "H1.2"], "language": "en"})
+        self.assertEqual(body["outcome"], "MATCH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["H1.2"])
+
+    def test_zoning_near_a_station_offered_both_maps_still_asks(self):
+        _, body = post(user("Will the zoning near the station in Section 51A change?"),
+                       {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["A1.3", "H1.2"], "language": "en"})
+        self.assertEqual(body["outcome"], "CLARIFY")
+
+    def test_station_map_match_is_untouched(self):
+        _, body = post(user("What is planned around the LRT Asia Jaya station?"),
+                       {"outcome": "MATCH", "proposal_id": "H1.2", "language": "en", "reason": "You asked about the area around LRT Asia Jaya."})
+        self.assertEqual([c["id"] for c in body["proposals"]], ["H1.2"])
+        self.assertIn("reason", body["proposals"][0])
+
+
 class PulseTests(unittest.TestCase):
     def setUp(self):
         self.calls = []

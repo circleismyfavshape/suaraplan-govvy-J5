@@ -237,7 +237,7 @@ ANSWER TO THE ROAD QUESTION: if the previous assistant message asked about an ex
 
 EVERY OTHER MAP
 MATCH with that map's id when one map clearly fits: the topic (zoning or what may be built, roads, public wifi, parks and playgrounds, jobs and industry, development near train stations, health and care) and the section (19, 51, 51A) both point to it. Roads in Seksyen 19 are B1.1; existing roads and junctions in Seksyen 51 are B1.2; new routes in Seksyen 51 are B1.4.
-Anything planned around a train station (LRT Asia Jaya, KTM Kg Dato Harun, "near the station", "transit") is H1.2, the transit-oriented development map, not a zoning map. Factories, industry or semiconductors are H1.1. Hospitals, clinics, health or care services are H1.3. Free or public wifi is C1.1, C1.2 or C1.3 by section.
+Anything planned around a train station (LRT Asia Jaya, KTM Kg Dato Harun, "near the station", "transit") is H1.2, the transit-oriented development map, not a zoning map. The zoning maps A1.2 and A1.3 print the station names only as labels, so a station name alone never makes a question about zoning. Use CLARIFY with A1.2 or A1.3 and H1.2 only when the resident asks about zoning or land use near a station. Factories, industry or semiconductors are H1.1. Hospitals, clinics, health or care services are H1.3. Free or public wifi is C1.1, C1.2 or C1.3 by section.
 CLARIFY with 2 or 3 candidates: the topic is clear but the section is not, or the concern could sit on 2 or 3 maps (for example "wifi awam" without a section -> C1.1, C1.2, C1.3; "what will be built near me" in Seksyen 51 -> A1.2 and H1.2). The application asks which map they mean.
 BOTH with the same candidates: the resident answers that question with "not sure" or asks to see them all.
 If the previous assistant message listed maps to choose from and the resident picks one, MATCH that map.
@@ -526,6 +526,22 @@ _KIND_OF_CHANGE_RE = re.compile(
 )
 
 
+# The zoning maps print the station names as labels, which can pull a station question onto them.
+ZONING_IDS = ("A1.1", "A1.2", "A1.3")
+STATION_MAP = "H1.2"
+_STATION_RE = re.compile(
+    r"\b(?:LRT|KTM|MRT|stesen|station|stations|transit)\b|asia\s*jaya|dato'?\s*harun",
+    re.IGNORECASE,
+)
+_STATION_CAPS_RE = re.compile(r"\b(?:TOD|TAD)\b")  # capitals only: "a tad" is not a station area
+_ZONING_WORDS_RE = re.compile(r"\b(?:zon|zoning|zoned|zone|zones)\b|guna\s*tanah|land[\s-]*use", re.IGNORECASE)
+
+
+def _station_question_on_zoning_map(proposal_id, text):
+    """True when the model put a question about a station area on a zoning map."""
+    return proposal_id in ZONING_IDS and bool(_STATION_RE.search(text) or _STATION_CAPS_RE.search(text))
+
+
 def _names_shared_road_only(text):
     """True when the message names a road listed in BOTH proposals and no word says which kind of change."""
     shared = ROADS["B1.3"] & ROADS["B1.5"]
@@ -542,6 +558,7 @@ def validate(raw, latest_user_text):
     language = detect_language(latest_user_text, raw.get("language"))
     proposal_id = None
     candidates = []
+    override_reason = False
     if isinstance(raw.get("candidates"), list):
         for cid in raw["candidates"]:
             if cid in FIGURES and cid not in candidates:
@@ -561,6 +578,19 @@ def validate(raw, latest_user_text):
             outcome, proposal_id = "TUNNEL_NOT_MENTIONED", None
         elif proposal_id in ALLOWED_IDS and _names_shared_road_only(latest_user_text):
             outcome, proposal_id = "CLARIFY", None
+        elif _station_question_on_zoning_map(proposal_id, latest_user_text):
+            if _ZONING_WORDS_RE.search(latest_user_text):
+                # Zoning near a station really could be either map: ask which.
+                outcome, candidates, proposal_id = "CLARIFY", sorted({proposal_id, STATION_MAP}, key=FIGURE_IDS.index), None
+            else:
+                # The model's reason was written for the zoning map, so it is dropped with it.
+                proposal_id, override_reason = STATION_MAP, True
+    if (outcome == "CLARIFY" and STATION_MAP in candidates
+            and all(c == STATION_MAP or c in ZONING_IDS for c in candidates)
+            and _station_question_on_zoning_map(ZONING_IDS[0], latest_user_text)
+            and not _ZONING_WORDS_RE.search(latest_user_text)):
+        # A station question with no zoning words needs no choice: it is the station map.
+        outcome, proposal_id, candidates, override_reason = "MATCH", STATION_MAP, [], True
     if outcome in ("CLARIFY", "BOTH") and set(candidates) == set(ALLOWED_IDS):
         candidates = []  # the two Seksyen 51A road maps keep their own tested question
     if outcome == "CLARIFY" and len(candidates) == 1:
@@ -574,7 +604,7 @@ def validate(raw, latest_user_text):
         "proposal_id": proposal_id,
         "candidates": candidates,
         "language": language,
-        "reason": clean_reason(raw.get("reason"), proposal_id, language) if outcome == "MATCH" else None,
+        "reason": clean_reason(raw.get("reason"), proposal_id, language) if outcome == "MATCH" and not override_reason else None,
         "concern": clean_free_text(raw.get("concern_summary"), MAX_SUMMARY_CHARS),
         "explanation": None,
     }
