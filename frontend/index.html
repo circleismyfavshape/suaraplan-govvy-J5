@@ -427,7 +427,7 @@
           </div>
           <div class="composer-foot">
             <span class="voice-lang" id="voice-lang" hidden>Voice language
-              <button type="button" data-lang="en-MY" aria-pressed="true">English</button>
+              <button type="button" data-lang="en-US" aria-pressed="true">English</button>
               <button type="button" data-lang="ms-MY" aria-pressed="false">BM</button>
             </span>
             <span id="voice-status" role="status"></span>
@@ -1329,41 +1329,39 @@
   $("reset").addEventListener("click", function () { if (!busy) { reset(); input.focus(); } });
 
   // ========================================================== voice (Suara)
+  // The browser's speech service is the only thing that opens the microphone. A second audio
+  // stream for the waveform can take the microphone from it on some systems, so recognition
+  // hears silence; the plan waveform follows the speech events instead.
   var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   var mic = $("mic"), micLabel = $("mic-label"), voiceLang = $("voice-lang"), voiceStatus = $("voice-status");
-  var recognizer = null, speechLang = "en-MY";
-  var meter = { stream: null, ctx: null, raf: 0, level: 0 };
-  var LISTENING = "Listening. Watch the plan listen too.";
+  var recognizer = null, speechLang = "en-US";
+  var meter = { raf: 0, level: 0, target: 0, timer: 0 };
+  var LISTENING = "Listening. Speak now.";
+  var VOICE_ERRORS = {
+    "not-allowed": "Microphone access is blocked. Allow it in the address bar, or type instead.",
+    "service-not-allowed": "This browser won't allow voice input here. Type instead, or try Chrome, Edge or Safari.",
+    "no-speech": "Didn't hear anything. Check your microphone is on, tap Speak and try again.",
+    "audio-capture": "No microphone was found. Connect one, or type instead.",
+    "network": "This browser can't reach its speech service. Try Chrome, Edge or Safari, or type instead.",
+    "language-not-supported": "This browser can't recognise that language. Try the other one, or type instead."
+  };
 
+  function meterTick() {
+    meter.level += (meter.target - meter.level) * 0.2;
+    wave.style.setProperty("--level", meter.level.toFixed(3));
+    meter.raf = (meter.level > 0.004 || meter.target > 0) ? requestAnimationFrame(meterTick) : 0;
+    if (!meter.raf) wave.style.setProperty("--level", 0);
+  }
   function startMeter() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      if (!recognizer) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      meter.stream = stream;
-      meter.ctx = new Ctx();
-      var analyser = meter.ctx.createAnalyser();
-      analyser.fftSize = 512;
-      meter.ctx.createMediaStreamSource(stream).connect(analyser);
-      var data = new Uint8Array(analyser.fftSize);
-      (function tick() {
-        analyser.getByteTimeDomainData(data);
-        var sum = 0;
-        for (var i = 0; i < data.length; i++) { var v = (data[i] - 128) / 128; sum += v * v; }
-        var target = Math.min(1, Math.sqrt(sum / data.length) * 7);
-        meter.level += (target - meter.level) * 0.25;
-        wave.style.setProperty("--level", meter.level.toFixed(3));
-        meter.raf = requestAnimationFrame(tick);
-      })();
-    }).catch(function () { /* recognition still works without the meter */ });
+    clearInterval(meter.timer);
+    meter.timer = setInterval(function () { meter.target = 0.3 + Math.random() * 0.55; }, 140);
+    if (!meter.raf) meter.raf = requestAnimationFrame(meterTick);
   }
   function stopMeter() {
-    cancelAnimationFrame(meter.raf);
-    if (meter.stream) meter.stream.getTracks().forEach(function (t) { t.stop(); });
-    if (meter.ctx) meter.ctx.close();
-    meter.stream = meter.ctx = null;
-    meter.level = 0;
-    wave.style.setProperty("--level", 0);
+    clearInterval(meter.timer);
+    meter.timer = 0;
+    meter.target = 0;
+    if (!meter.raf) meter.raf = requestAnimationFrame(meterTick);
   }
   function stopListening() { if (recognizer) recognizer.stop(); }
 
@@ -1390,10 +1388,11 @@
         input.value = (before ? before + " " : "") + heard;
         autosize();
       };
+      recognizer.onsoundstart = startMeter;
+      recognizer.onsoundend = stopMeter;
       recognizer.onerror = function (event) {
-        voiceStatus.textContent = event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "Microphone access is blocked. Allow it in the address bar, or type instead."
-          : event.error === "no-speech" ? "Didn't catch that. Tap Speak and try again." : "Voice input stopped. Type instead, or try again.";
+        if (event.error === "aborted") { voiceStatus.textContent = ""; return; }
+        voiceStatus.textContent = VOICE_ERRORS[event.error] || "Voice input stopped. Type instead, or try again.";
       };
       recognizer.onend = function () {
         recognizer = null;
@@ -1408,8 +1407,12 @@
       mic.setAttribute("aria-pressed", "true");
       micLabel.textContent = "Stop";
       voiceStatus.textContent = LISTENING;
-      recognizer.start();
-      startMeter();
+      try {
+        recognizer.start();
+      } catch (e) {
+        recognizer.onend();
+        voiceStatus.textContent = "Voice input couldn't start. Try again, or type instead.";
+      }
     });
   }
 
