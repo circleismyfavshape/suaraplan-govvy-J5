@@ -70,7 +70,7 @@ CASES = [
     ("21", ["Will the big tree outside my house in Section 19 be cut down?"], "TOO_SPECIFIC", None, "en", r"cannot establish"),
     # Follow-ups answered from one map's own record
     ("22", ["Are they proposing a completely new route in Section 51A?", "How much will it cost?"], "EXPLAIN", None, "en", r"RM 68,000,000; phases 2026-2027"),
-    ("24", ["Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A.", "Bila ia akan dibuat, dan berapa kosnya?"], "EXPLAIN", None, "ms", r"RM 66,800,000; phases 2026-2027"),
+    ("24", ["Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A.", "Bila ia akan dibuat, dan berapa kosnya?"], "EXPLAIN", None, "ms", r"RM 66,800,000; fasa 2026-2027"),
     ("23", ["Taman permainan di Jalan 19/9 akan dibaiki ke?", "Terangkan dalam bahasa mudah. Apa sebenarnya yang dicadangkan?"], "EXPLAIN", None, "ms", r"(?i)gazebo|permainan"),
 ]
 
