@@ -24,7 +24,7 @@ Petaling Jaya's council, MBPJ, is replanning three neighbourhoods: Seksyen 19, 5
 
 SuaraPlan answers those questions in one flow. A 3D tour shows what the plan proposes, place by place. A resident then asks in English, Bahasa Malaysia or a mix. SuaraPlan finds which of the plan's 18 proposal maps the question belongs to and shows that map with its caption, page and a link to the exact page of the official PDF. Follow-up questions such as "explain this in simple English" keep the context. Every matched question is counted against its map, so the council can see where residents are speaking up.
 
-Built by team Govvy for **AWS CendekiAwan 2026**, fully serverless on AWS in the Asia Pacific (Malaysia) Region.
+Built by team Govvy for **AWS CendekiAwan 2026**, fully serverless on AWS, hosted in the Asia Pacific (Malaysia) Region. Amazon Bedrock runs Nova 2 Lite through a global cross-Region inference profile.
 
 > **Historical example, not an official MBPJ service.** The demo uses MBPJ's September 2025 draft, *Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A*. Its public consultation ran from 26 September to 27 October 2025 and is closed. SuaraPlan labels it as a historical example. Nothing is submitted to the council; the feedback draft can only be copied.
 
@@ -121,7 +121,7 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 
 ## Tech stack
 
-### AWS (all in Asia Pacific (Malaysia), `ap-southeast-5`)
+### AWS (hosted in Asia Pacific (Malaysia), `ap-southeast-5`; Bedrock inference through a global profile)
 
 | Service | What it does here |
 | --- | --- |
