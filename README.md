@@ -35,6 +35,55 @@ The page follows the resident's path: see the plan, ask about it, be counted.
 - The more residents ask about a map, the taller its bar. The council view lists the most-asked maps with counts in BM and English.
 - Replies follow the resident's language. Mixed messages get BM; anything with no clear language gets English.
 
+## Tech stack
+
+Everything SuaraPlan uses, and what each piece does.
+
+### AWS (all in Asia Pacific (Malaysia), `ap-southeast-5`)
+
+| Service | What it does here |
+|---|---|
+| Amazon Bedrock | Runs Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`, a global cross-Region inference profile) through the Converse API with tool use. Two calls: a classifier that picks the map, and, for follow-ups, a narrow explainer that sees only that one map's checked entry. |
+| AWS Lambda | One Python 3.13 function (`backend/chat/app.py`): calls Bedrock, validates the output, builds every reply from the checked catalogue, and serves the council counts. |
+| Amazon API Gateway | REST API with `POST /chat` and `GET /pulse`. Needs an API key. A usage plan limits it to 2 requests a second (burst 5) and 1,000 a day. CORS only allows the CloudFront site. |
+| Amazon DynamoDB | On-demand table of counts per map, split by English and BM. It never stores names or message text. |
+| Amazon S3 | Private bucket holding the website, plan data and map images. |
+| Amazon CloudFront | Serves the site over HTTPS from the private bucket through Origin Access Control. |
+| AWS SAM and AWS CloudFormation | `infra/template.yaml` defines and deploys the whole stack. |
+| AWS IAM | Least-privilege role: the Lambda may only call Bedrock and update or scan its own table. |
+| Amazon CloudWatch Logs | Lambda logs, kept for 14 days. The logs record outcomes, not resident messages. |
+| AWS IAM Identity Center | Single sign-on for deployment. No long-lived access keys. |
+| AWS CLI v2 and AWS SAM CLI | Used by `scripts/deploy.ps1`. |
+
+### AI
+
+- **Amazon Nova 2 Lite on Amazon Bedrock** for understanding residents in English, Bahasa Malaysia and Manglish.
+- **Tool use (structured output)**, so the model returns an outcome and a map ID, never free-form references.
+- **Code-side validation.** Allowed outcomes and map IDs are checked, links, page numbers and other maps' codes are removed, and any number, cost or year an explanation repeats must appear in that map's entry.
+- **Amazon PartyRock** was used for the first prototype. Its prompt was adapted for the Lambda.
+
+### Website
+
+- One HTML file with plain JavaScript and CSS. No framework and no build step.
+- **MapLibre GL JS 5.6** for the 3D map, with **OpenFreeMap** vector tiles (OpenMapTiles schema) and extruded buildings.
+- **Web Speech API** for voice input in English (Malaysia) and Bahasa Malaysia, and the **Web Audio API** (AnalyserNode) to make the plan waveform react to your voice.
+- Clipboard API, `<dialog>`, IntersectionObserver, `prefers-reduced-motion` support.
+- **Overpass** typeface from Google Fonts.
+
+### Data
+
+- **MBPJ's draft plan**, *Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A*, September 2025 (164-page PDF). The source of every caption, page and map.
+- **PyMuPDF**, in `scripts/build_catalogue.py`, reads captions, printed page labels and words per page, checks them against the PDF's SHA-1, and renders the map images.
+- **OpenStreetMap** data through the **Nominatim** API (ODbL), in `scripts/build_geo.py`, for section boundaries, roads, stations and Beacon Hospital.
+- `backend/chat/proposals.json`: the hand-verified Seksyen 51A road records.
+
+### Development and testing
+
+- Python 3 with boto3, and `unittest` (45 local tests in `tests/test_app.py`).
+- `tests/live_acceptance.py` for acceptance runs on the deployed API (test traffic is marked and not counted).
+- `scripts/local_server.py`: a local server that runs the real Lambda code, with an optional mock model for UI work.
+- PowerShell deploy script, Git and GitHub, and Kiro (project rules in `.kiro/steering/project.md`).
+
 ## How it works
 
 1. The browser sends the last 10 messages to `POST /chat`.
