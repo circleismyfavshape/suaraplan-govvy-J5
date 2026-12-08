@@ -102,7 +102,7 @@ flowchart LR
 
 1. The browser sends the last 10 messages of the conversation to `POST /chat`.
 2. The Lambda asks Amazon Bedrock to classify the concern with a tool, so the model can only return an outcome, a map ID, candidate maps, a language and a short reason.
-3. The Lambda validates all of it. Anything outside the allowed outcomes or the 18 map IDs is rejected, and free text that contains a link, page number, cost, year or another map's code is dropped.
+3. The Lambda validates all of it. Anything outside the allowed outcomes or the 18 map IDs is rejected, and free text that contains a link, page number, cost, year or another map's code is dropped. Code also corrects known traps: tunnel questions, road names shared by B1.3 and B1.5, and station questions placed on a zoning map.
 4. The Lambda builds the reply from the checked catalogue: caption, printed page, PDF page, link and map image. The model never supplies a reference.
 5. For a follow-up about a map already shown, a second, narrow Bedrock call sees only that map's checked entry and the latest question, and returns a short answer with 3 to 5 points. Each point is checked as described above. If nothing usable is left, the map card is shown instead.
 6. Matched questions add one to that map's count in DynamoDB, by language. Follow-ups are not counted again. If validation fails, the reply offers a retry with clarification choices.
@@ -219,9 +219,9 @@ Open http://localhost:8766. `mock` replaces only the Bedrock call with keyword r
 python -m unittest discover -s tests
 ```
 
-The 45 local tests stub Bedrock. They check validation, the catalogue, reply building and follow-ups, not how the model classifies.
+The 53 local tests stub Bedrock. They check validation, the catalogue, reply building and follow-ups, not how the model classifies.
 
-`tests/live_acceptance.py` sends 18 real questions to the deployed API: the 11 cases from the original PartyRock test plan plus 7 for the other maps. Results are in `test-results/`. In the latest single run, 17 of 18 passed: "What is planned around the LRT Asia Jaya station?" returned the Seksyen 51A zoning map (A1.3) instead of the station map (H1.2). In the consistency run, each case passed 3 of 3 times.
+`tests/live_acceptance.py` sends 18 real questions to the deployed API: the 11 cases from the original PartyRock test plan plus 7 for the other maps. Results are in `test-results/`. In the latest run, 18 of 18 passed, and in the consistency run every case passed 3 of 3 times. An earlier run missed one: a question about the LRT Asia Jaya station went to the Seksyen 51A zoning map, because the zoning maps print the station names as labels. Validation now moves station questions to the station map (H1.2), and asks which map the resident means when they ask about zoning near a station.
 
 ### Deploy
 
@@ -243,7 +243,7 @@ Add `-FrontendOnly` when only `frontend/` changed. `REDEPLOY.md` lists the curre
 - **Closed consultation.** The feedback draft can only be copied. There is no submission to the council.
 - **The council view is public.** It shows counts only, and it has no sign-in.
 - **Not yet checked:** voice input with a real microphone, every PDF link landing on the right page in every browser, and copying the draft to the clipboard.
-- **The model can still pick the wrong map.** Validation stops it from inventing a reference, but not from choosing a valid map that doesn't fit, as in the one live test miss above.
+- **The model can still pick the wrong map.** Validation stops it from inventing a reference, and corrects known traps such as station names printed on the zoning maps, but it can't catch every valid map that doesn't fit.
 
 Moving to production would need the council's own feeds, a review of the catalogue by planners, sign-in for the council view, and a way to submit feedback through the council's official channel.
 
