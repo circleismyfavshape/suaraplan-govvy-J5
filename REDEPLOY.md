@@ -4,7 +4,8 @@
 Install dependencies with `bun install --frozen-lockfile`.
 For local deployments, verify the sandbox account using the [AWS CLI instructions](AGENTS.md#aws-cli).
 
-To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`). A new lease means a new Account ID, so update `sso_account_id` in `~/.aws/config` first.
+For a new sandbox, verify the new account, then use its application stack outputs to update the GitHub role and shared Doppler `dev` settings.
+The [original Kiro prompt](kiro-prompts/2-deploy.md) records the initial setup.
 
 ## Current deployment
 
@@ -12,7 +13,7 @@ To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`).
 |---|---|
 | Account ID | 811136281774 |
 | Region | ap-southeast-5 (Malaysia) |
-| Sign-in region (IAM Identity Center) | ap-southeast-1 |
+| Browser sign-in region | ap-southeast-1 |
 | AWS profile | sandbox |
 | Stack name | my-partyrock-app-app |
 | Website | https://d3b0vix8fuzkad.cloudfront.net |
@@ -41,14 +42,9 @@ Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) is the temp
 
 `sam deploy` keeps the previous value of a parameter it is not given, so always pass `ModelId` explicitly.
 
-## Commands that were run
+## Local deployments
 
-Sign in:
-
-```
-aws sso login --profile sandbox
-aws sts get-caller-identity --profile sandbox --region ap-southeast-5
-```
+Use the [AWS CLI instructions](AGENTS.md#aws-cli) to sign in and verify the local sandbox account before deploying.
 
 Model check (`hi.json` holds `[{"role":"user","content":[{"text":"hi"}]}]`):
 

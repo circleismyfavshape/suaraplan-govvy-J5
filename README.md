@@ -14,7 +14,7 @@
   <a href="#a-residents-path">See the flow</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#tech-stack">Tech stack</a> ·
-  <a href="#working-on-the-code">Working on the code</a> ·
+  <a href="#team-quickstart">Team quickstart</a> ·
   <a href="#team">Team</a>
 </p>
 
@@ -131,10 +131,9 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 | Amazon DynamoDB | On-demand table of counts per map, split by English and BM. It never stores names or message text. |
 | Amazon S3 | Private bucket holding the website, plan data and map images. |
 | Amazon CloudFront | Serves the site over HTTPS from the private bucket through Origin Access Control. |
-| AWS SAM and AWS CloudFormation | `infra/template.yaml` defines and deploys the whole stack. |
-| AWS IAM | Least-privilege role: the Lambda may only call Bedrock and update or scan its own table. |
+| AWS SAM and AWS CloudFormation | `infra/template.yaml` defines the application stack, and `infra/github-frontend-deploy.yaml` defines the frontend deployment role. |
+| AWS IAM | The Lambda uses a scoped role to call Bedrock and update or scan its own table. GitHub Actions uses OIDC for frontend releases, and developers use a browser sign-in for local AWS commands. |
 | Amazon CloudWatch Logs | Lambda logs, kept for 14 days. The logs record outcomes, not resident messages. |
-| AWS IAM Identity Center | Single sign-on for deployment. No long-lived access keys. |
 
 ### AI
 
@@ -159,6 +158,8 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 
 ### Development and testing
 
+- **Varlock** validates the checked-in environment schema and injects configuration into development commands.
+- **Doppler** stores the shared `my-partyrock-app` project's `dev` configuration.
 - Vitest and React Testing Library for the application, plus Python `unittest` for the Lambda.
 - `tests/live_acceptance.py` for acceptance runs against the deployed API.
 - `scripts/local.mjs` starts Next.js on Bun alongside the Python Lambda adapter with either Bedrock or a local mock.
@@ -200,7 +201,8 @@ out/config.js           API address and key, generated at deploy time (git-ignor
 backend/chat/app.py          The Lambda: Bedrock calls, validation, replies, counts
 backend/chat/figures.json    All 18 proposal maps, built from the PDF (do not edit by hand)
 backend/chat/proposals.json  Hand-verified road records for B1.3 and B1.5
-infra/template.yaml          AWS SAM template for the whole stack
+infra/template.yaml          AWS SAM template for the application stack
+infra/github-frontend-deploy.yaml  CloudFormation template for GitHub OIDC and the frontend deployment role
 scripts/                     Deploy, local server, catalogue and map-data builders
 tests/                       Local unit tests and live acceptance tests
 test-results/                Latest live acceptance and consistency runs
@@ -210,44 +212,103 @@ partyrock/                   The original PartyRock widget definitions
 AWS cendi/                   Original PartyRock evidence (do not edit)
 ```
 
-### Run locally
+### Team quickstart
 
-Use Bun 1.4.5, Python 3.11+ for the local Lambda adapter and Node.js 24.15+ or 26+ for Vitest and Varlock.
+Get access to the GitHub repository and install Bun 1.4.5 and Node.js 24 LTS (24.15 or newer) or Node.js 26+. [Bun installation](https://bun.sh/docs/installation)
+Install Python 3.11+ for the local adapter and test suite, and make `python3` available on your PATH for `bun run check`.
 
 ```sh
+git clone https://github.com/circleismyfavshape/suaraplan-govvy-J5.git
+cd suaraplan-govvy-J5
 bun install --frozen-lockfile
 bun run dev:mock
 ```
 
-Open [localhost:8766](http://localhost:8766).
-Mock mode uses the Lambda's normal validation and replies with a keyword classifier and in-memory counts.
-It needs no AWS or Doppler access.
-The 3D basemap still needs internet access.
+Open [localhost:8766](http://localhost:8766) and ask “Is there a new road in Seksyen 51A?” to try the chat and map flow.
+Mock mode uses a keyword classifier, the real reply validation, and in-memory counts.
+It runs with Bun and Python's standard library.
+The 3D basemap loads its tiles from OpenFreeMap.
 
-| Command | Purpose |
-| --- | --- |
-| `bun run dev` | Run Next.js and the local Lambda with Bedrock on [localhost:8765](http://localhost:8765). Install `boto3` and run `aws sso login --profile sandbox` first. |
-| `bun run dev:remote` | Use the configured API Gateway through the Next.js server on port 3000 without running Python. |
-| `bun run build` | Build the Next.js server and browser assets. |
-| `bun run start` | Serve that build on Bun with `SUARAPLAN_API_URL` and `SUARAPLAN_API_KEY` set in the server environment or `.env.local`. |
-| `bun run start:mock` | Serve the production build on port 8766 with the local mock. |
-| `bun run build:static` | Export the website to `out/` for the existing S3 deployment. |
+| What you're working on | Command | What you need |
+| --- | --- | --- |
+| UI, maps, or frontend tests | `bun run dev:mock` on port 8766 | Bun and Python with mock data |
+| UI with real chat responses | `bun run dev:remote` on port 3000 | Bun and the deployed API URL and key from [Doppler or local overrides](#environment-configuration) |
+| Python handler or Bedrock behavior | `bun run dev` on port 8765 | Bun, Python with `boto3`, and access to the [AWS sandbox](#local-backend-development) |
 
-Use `PORT` to override the web port.
-Run `bun run build` again after a static export before starting the server.
+Use `PORT` to override the web port for the local adapter modes.
 
 ### Environment configuration
 
-Varlock validates `.env.schema` and uses the Doppler plugin to fetch the shared `dev` configuration.
-To opt in, put a read-only service token in the git-ignored `.env.local` as `DOPPLER_TOKEN` or export it in your shell.
-Without a token, Varlock uses schema defaults and local overrides.
-Use `bun run env:load`, `bun run env:audit` and `bun run env:scan` to check configuration and accidental secret exposure.
+The checked-in [`.env.schema`](.env.schema) defines variable names, types, defaults, and which values to redact.
+Varlock reads it, fetches matching values from Doppler's `my-partyrock-app` project and `dev` config, then injects the validated environment into commands such as `dev:remote` and `test:live`. [Doppler plugin](https://varlock.dev/plugins/doppler/)
+Local `.env.local` values and shell variables take precedence over the shared config. [Varlock configuration precedence](https://varlock.dev/guides/secrets/)
+With `DOPPLER_TOKEN` empty, Varlock resolves from the schema and local values.
 
-The Bun server forwards only `POST /chat` and `GET /pulse` to the configured API and keeps the usage-plan key on the server.
-Set `SUARAPLAN_API_URL` to the upstream API Gateway stage URL, never the Next.js server itself.
-The local adapter uses a separate loopback port assigned by the OS.
-The static export omits the server routes and reads the existing browser-visible API Gateway configuration from `out/config.js`, created by the deployment script.
-Keep credentials out of `public/`.
+1. Ask a project maintainer for a read-only service token scoped to `my-partyrock-app` → `dev`.
+   Maintainers can generate one from the config's **Access** tab. [Doppler service tokens](https://docs.doppler.com/docs/service-tokens)
+2. Create the git-ignored `.env.local` file at the repo root, then replace the placeholder with your token.
+
+   ```dotenv
+   DOPPLER_TOKEN=<your-read-only-dev-token>
+   ```
+
+3. Check that both API settings are populated, then start the remote mode at [localhost:3000](http://localhost:3000).
+
+   ```sh
+   bun run env:load --agent --filter=SUARAPLAN_API_URL,SUARAPLAN_API_KEY
+   bun run dev:remote
+   ```
+
+   The check redacts the API key.
+   The schema allows both settings to be empty for modes that use a local backend, so verify their presence even when validation succeeds.
+
+The shared `dev` config needs these two settings for `dev:remote` and live API tests.
+A maintainer can get both values from the deployed CloudFormation stack and its API Gateway usage plan. [Current deployment](REDEPLOY.md#current-deployment)
+
+| Setting | Value to put in Doppler `dev` |
+| --- | --- |
+| `SUARAPLAN_API_URL` | The API Gateway stage URL, including `/prod` |
+| `SUARAPLAN_API_KEY` | The API Gateway usage-plan key value |
+
+If the shared entries are missing, ask the maintainer for those settings and put them in `.env.local` under the same names.
+Keep tokens and local overrides in `.env.local` or your shell.
+
+| Symptom | What to check |
+| --- | --- |
+| `/chat` and `/pulse` return HTTP 503 | `SUARAPLAN_API_URL` is empty. Set it to the API Gateway stage URL. |
+| The remote API returns HTTP 403 | Check that the API key belongs to the configured stage and usage plan. |
+| Varlock reports `dopplerBulk()` failed | Check that the token is valid for `my-partyrock-app` → `dev` and your machine can reach Doppler. |
+
+Use `bun run env:audit` to check environment variable references against `.env.schema` and `bun run env:scan` to scan files for leaked sensitive values. [Varlock CLI](https://varlock.dev/reference/cli/load-and-run/)
+
+### Local backend development
+
+Use this mode to test local Python changes against Bedrock.
+Set up the `sandbox` AWS profile and verify your session first. [AWS CLI setup](AGENTS.md#aws-cli)
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install boto3
+TABLE_NAME= bun run dev
+```
+
+On Windows, create the environment with `python -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`.
+In PowerShell 7.5 or newer, run `$env:TABLE_NAME = ''` before `bun run dev`. [PowerShell environment variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables?view=powershell-7.5)
+An empty `TABLE_NAME` keeps local questions out of the shared DynamoDB counts.
+If chat reports that the AI service could not answer and the Python terminal shows `No module named 'boto3'`, activate the same virtual environment before starting Bun.
+
+### From a change to a pull request
+
+1. Pick a [GitHub issue](https://github.com/circleismyfavshape/suaraplan-govvy-J5/issues) and create a branch from `main`.
+2. Use the local mode that fits the change, then run `bun run check` before opening a pull request.
+3. Include the test results in the pull request.
+   For a frontend change, run `bun run build:static` to check the S3 export.
+   For a backend change, use local Bedrock mode to confirm the behavior before a maintainer deploys it with SAM.
+
+Use `bun run build` to build the Bun-served Next.js app and `bun run start` to serve it with the API settings in `.env.local` or the server environment.
+`bun run start:mock` serves the production build with mocked chat on port 8766.
+After checking the static export, rerun `bun run build` before starting the server.
 
 ### Tests
 
@@ -276,6 +337,8 @@ Results are in `test-results/`. The results saved there are from the deployed si
 Frontend changes on `main` deploy through the [Deploy frontend workflow](https://github.com/circleismyfavshape/suaraplan-govvy-J5/actions/workflows/deploy-frontend.yml).
 The workflow uses GitHub OIDC to obtain temporary AWS credentials, runs the project checks, and verifies the published CloudFront homepage.
 Use **Run workflow** on `main` to start a frontend deployment manually.
+The deployment reads the API Gateway settings from AWS when it writes `out/config.js` for the static site.
+Doppler supplies shared settings for local development and live tests.
 
 Use the AWS SAM deployment for backend and infrastructure changes.
 See [REDEPLOY.md](REDEPLOY.md) for the sandbox configuration and local deployment commands.
