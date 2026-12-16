@@ -13,12 +13,14 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# SUARAPLAN_API_URL points the run at another copy of the API, such as scripts/local_server.py
-# (http://localhost:8765), so a change can be tried with the real model before it is deployed.
-LOCAL = bool(os.environ.get("SUARAPLAN_API_URL"))
-if LOCAL:
-    API_URL, API_KEY = os.environ["SUARAPLAN_API_URL"].rstrip("/"), ""
+# SUARAPLAN_API_URL (and optional SUARAPLAN_API_KEY, e.g. injected via Varlock + Doppler)
+# points the run at either the deployed API or scripts/local_server.py (http://localhost:8765).
+if os.environ.get("SUARAPLAN_API_URL"):
+    API_URL = os.environ["SUARAPLAN_API_URL"].rstrip("/")
+    LOCAL = API_URL.startswith(("http://localhost", "http://127.0.0.1"))
+    API_KEY = "" if LOCAL else os.environ.get("SUARAPLAN_API_KEY", "")
 else:
+    LOCAL = False
     with open(os.path.join(ROOT, "frontend", "config.js"), encoding="utf-8") as f:
         _config = f.read()
     API_URL = re.search(r'apiUrl:\s*"([^"]+)"', _config).group(1).rstrip("/")

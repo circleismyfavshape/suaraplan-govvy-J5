@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const flags = process.argv.slice(2).filter((a) => a.startsWith("--"));
-const SITE = (args[0] || "https://d3b0vix8fuzkad.cloudfront.net/").replace(/\/*$/, "/");
+const SITE = (args[0] || process.env.SUARAPLAN_SITE_URL || "https://d3b0vix8fuzkad.cloudfront.net/").replace(/\/*$/, "/");
 const OUT = args[1] || join(ROOT, ".logs", "browser");
 const PORT = 9333;
 const BROWSERS = [

@@ -12,8 +12,8 @@ import re
 import os
 import sys
 
-REPO = os.path.abspath(sys.argv[1])
-PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
+REPO = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = int(sys.argv[2]) if len(sys.argv) > 2 else int(os.environ.get("LOCAL_SERVER_PORT", "8765"))
 if "mock" in sys.argv[3:]:
     os.environ["MOCK"] = "1"
 os.environ.setdefault("MODEL_ID", "global.amazon.nova-2-lite-v1:0")

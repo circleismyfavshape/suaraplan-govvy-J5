@@ -8,13 +8,13 @@
 #
 # The API key value goes straight into frontend/config.js (git-ignored) and is never printed.
 param(
-  [string]$ModelId = "global.amazon.nova-2-lite-v1:0",
+  [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
   [switch]$FrontendOnly
 )
 $ErrorActionPreference = "Stop"
-$AwsProfile = "sandbox"
-$Region = "ap-southeast-5"
-$Stack = "my-partyrock-app-app"
+$AwsProfile = if ($env:AWS_PROFILE) { $env:AWS_PROFILE } else { "sandbox" }
+$Region = if ($env:AWS_DEFAULT_REGION) { $env:AWS_DEFAULT_REGION } else { "ap-southeast-5" }
+$Stack = if ($env:STACK_NAME) { $env:STACK_NAME } else { "my-partyrock-app-app" }
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 

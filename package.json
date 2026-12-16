@@ -1,0 +1,20 @@
+{
+  "name": "suaraplan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SuaraPlan by Govvy — environment config and team workflow tooling via Varlock + Doppler",
+  "scripts": {
+    "env:load": "varlock load",
+    "env:audit": "varlock audit",
+    "env:scan": "varlock scan",
+    "dev": "varlock run -- python3 scripts/local_server.py . 8765",
+    "dev:mock": "varlock run -- python3 scripts/local_server.py . 8766 mock",
+    "test": "python3 -m unittest discover -s tests -v",
+    "test:live": "varlock run -- python3 tests/live_acceptance.py .logs/live-results.md",
+    "test:browser": "varlock run -- node tests/browser_check.mjs"
+  },
+  "devDependencies": {
+    "@varlock/doppler-plugin": "^2.0.2",
+    "varlock": "^1.26.0"
+  }
+}

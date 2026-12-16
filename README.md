@@ -184,6 +184,8 @@ The full list is in `.kiro/steering/project.md`.
 ### Layout
 
 ```text
+.env.schema                  Typed environment schema validated by Varlock (pulls shared dev config from Doppler)
+package.json                 Varlock + Doppler plugin tooling and helper scripts (`npm run dev`, `env:load`, etc.)
 frontend/index.html          The whole website: 3D tour, chat, answer cards, feedback draft, council view
 frontend/plan.json           The 18 map records plus words per page, for the plan waveform
 frontend/geo.json            Section boundaries, roads, stations and Beacon Hospital for the 3D map
@@ -201,6 +203,39 @@ kiro-prompts/                The prompts used to set up, build and deploy with K
 partyrock/                   The original PartyRock widget definitions
 AWS cendi/                   Original PartyRock evidence (do not edit)
 ```
+
+### Environment configuration (Varlock + Doppler)
+
+Shared team configuration and secrets are defined in `.env.schema` and loaded in memory by [Varlock](https://varlock.dev) via `@varlock/doppler-plugin` (pinned to the Doppler `dev` config). No plaintext `.env` files are committed.
+
+1. **Install Varlock and the Doppler plugin** (requires Node.js 22+):
+
+   ```bash
+   npm install
+   ```
+
+2. **Connect Doppler (one-time per teammate):**
+   In the Doppler dashboard, open the project's `dev` config → **Access → Service Tokens**, generate a read-only token, and put it in a git-ignored `.env.local` file (or export `DOPPLER_TOKEN` in your shell):
+
+   ```env
+   DOPPLER_TOKEN=dp.st.dev.xxxx
+   ```
+
+   > If your Doppler project slug is not `my-partyrock-app`, update `DOPPLER_PROJECT` in `.env.schema` (or override it in `.env.local`).
+
+3. **Verify and run commands through Varlock:**
+
+   ```bash
+   npm run env:load      # Validate schema and resolve values from Doppler
+   npm run env:audit     # Check that code env references match .env.schema
+   npm run env:scan      # Scan the repo for accidentally leaked secrets
+   npm run dev           # Start local_server.py with Varlock-injected env
+   npm run dev:mock      # Start local_server.py in mock mode (works without Doppler or AWS)
+   npm run test:live     # Run live acceptance tests using Doppler SUARAPLAN_API_URL / SUARAPLAN_API_KEY
+   npm run test:browser  # Run headless browser checks against SUARAPLAN_SITE_URL
+   ```
+
+   When `DOPPLER_TOKEN` is omitted, Varlock skips Doppler and falls back to the non-sensitive defaults in `.env.schema` so offline/mock work and unit tests still run out of the box.
 
 ### Run it locally
 

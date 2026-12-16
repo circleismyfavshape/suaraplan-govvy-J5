@@ -7,10 +7,17 @@ samconfig.toml
 __pycache__/
 *.pyc
 
-# Never commit credentials
+# Never commit credentials or local env overrides (keep .env.schema tracked)
 .env
+.env.local
+.env.*.local
+!.env.schema
+.varlock/
 *.pem
 .aws/
+
+# Node dependencies (Varlock + Doppler plugin)
+node_modules/
 
 # Large source PDFs (kept locally as evidence)
 AWS cendi/source_dl/*.pdf
