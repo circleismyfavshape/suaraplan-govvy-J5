@@ -1,18 +1,22 @@
 // Keep the API key server-side. Never relay browser cookies, credentials or arbitrary paths.
-export async function forward(request: Request, endpoint: "chat" | "pulse") {
+export async function forward(request: Request, endpoint: "chat" | "pulse" | "feedback" | "briefing") {
+  const post = endpoint === "chat" || endpoint === "feedback";
+  // Only the briefing takes a query, and only its language.
+  const lang = new URL(request.url).searchParams.get("lang");
+  const query = endpoint === "briefing" && (lang === "en" || lang === "ms") ? `?lang=${lang}` : "";
   const base = process.env.SUARAPLAN_API_URL?.replace(/\/+$/, "");
   if (!base) return Response.json({ error: "The plan API is not configured." }, { status: 503 });
 
   const headers = new Headers();
   if (process.env.SUARAPLAN_API_KEY) headers.set("x-api-key", process.env.SUARAPLAN_API_KEY);
   if (request.headers.get("x-suaraplan-test") === "1") headers.set("x-suaraplan-test", "1");
-  if (endpoint === "chat") headers.set("content-type", "application/json");
+  if (post) headers.set("content-type", "application/json");
 
   try {
-    const response = await fetch(`${base}/${endpoint}`, {
-      method: endpoint === "chat" ? "POST" : "GET",
+    const response = await fetch(`${base}/${endpoint}${query}`, {
+      method: post ? "POST" : "GET",
       headers,
-      body: endpoint === "chat" ? await request.text() : undefined,
+      body: post ? await request.text() : undefined,
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(30000),

@@ -8,6 +8,14 @@ for all 18 proposal maps). The model never supplies a source reference.
 
 GET /pulse returns how many questions were matched to each map: counts only,
 no message text, so a council can see where residents are speaking up.
+
+POST /feedback adds a resident's view on one map to the same counts: the map,
+their stance, the language and one issue tag the model picks from a fixed
+list. The statement is read once to pick the tag and is never stored or logged.
+
+GET /briefing ranks the maps with the most feedback in code, then asks the
+model for one plain sentence and one suggested next step per issue. Counts,
+captions and pages come from the table and catalogue, never from the model.
 """
 import json
 import logging
@@ -964,11 +972,11 @@ def record_pulse(body, is_test):
 
 
 def pulse():
-    counts, outside, total = {}, 0, 0
+    counts, outside, total, items = {}, 0, 0, []
     if TABLE_NAME:
         items = _dynamo().scan().get("Items", [])
         for item in items:
-            row = {k: int(item.get(k, 0)) for k in ("asks", "en", "ms")}
+            row = {k: int(item.get(k, 0)) for k in ("asks", "en", "ms", "updated")}
             if item["figure"] == "OUTSIDE":
                 outside = row["asks"]
             elif item["figure"] in FIGURES:
@@ -984,11 +992,321 @@ def pulse():
             "asks": counts.get(pid, {}).get("asks", 0),
             "en": counts.get(pid, {}).get("en", 0),
             "ms": counts.get(pid, {}).get("ms", 0),
+            "updated": counts.get(pid, {}).get("updated", 0),
         }
         for pid in FIGURE_IDS
     ]
+    feedback = _feedback_counts(items if TABLE_NAME else [])
+    for row in figures:
+        row["feedback"] = feedback.get(row["id"], _empty_feedback())
     return {"page_count": PAGE_COUNT, "themes": THEMES, "figures": figures, "matched": total, "outside": outside,
+            "feedback_total": sum(f["total"] for f in feedback.values()),
+            "issue_tags": {tag: {"en": en, "ms": ms} for tag, (en, ms) in ISSUE_TAGS.items()},
             "live": bool(TABLE_NAME)}
+
+
+# ---------------------------------------------------------------- feedback
+
+STANCES = ("support", "concern", "question")
+# The fixed list the model picks from. Order is the order the council view lists them in.
+ISSUE_TAGS = {
+    "traffic": ("Traffic and congestion", "Trafik dan kesesakan"),
+    "parking": ("Parking", "Tempat letak kereta"),
+    "safety": ("Road and pedestrian safety", "Keselamatan jalan dan pejalan kaki"),
+    "transit": ("Public transport and walking", "Pengangkutan awam dan berjalan kaki"),
+    "green": ("Parks and green space", "Taman dan kawasan hijau"),
+    "flooding": ("Flooding and drainage", "Banjir dan saliran"),
+    "construction": ("Noise and construction work", "Bunyi dan kerja pembinaan"),
+    "density": ("Housing and density", "Perumahan dan kepadatan"),
+    "facilities": ("Community facilities", "Kemudahan awam"),
+    "business": ("Jobs and local business", "Pekerjaan dan perniagaan tempatan"),
+    "cost": ("Cost and timing", "Kos dan jadual"),
+    "other": ("Something else", "Perkara lain"),
+}
+MAX_STATEMENT_CHARS = 4000
+FEEDBACK_PREFIX = "FEEDBACK#"
+
+TAG_PROMPT = """You sort feedback from Petaling Jaya residents about one proposal map in MBPJ's draft special area plan. The resident writes in Bahasa Malaysia, English or a mix. Pick the ONE issue the feedback is mainly about from the fixed list, by calling the record_tag tool. If none fits, pick "other". Never repeat or summarise the resident's words."""
+
+TAG_TOOL = {
+    "tools": [{"toolSpec": {
+        "name": "record_tag",
+        "description": "Record the one issue this feedback is mainly about.",
+        "inputSchema": {"json": {
+            "type": "object",
+            "properties": {"tag": {"type": "string", "enum": list(ISSUE_TAGS)}},
+            "required": ["tag"],
+        }},
+    }}],
+    "toolChoice": {"tool": {"name": "record_tag"}},
+}
+
+
+def _empty_feedback():
+    return {"total": 0, "stance": {s: 0 for s in STANCES}, "tags": {}, "en": 0, "ms": 0, "updated": 0}
+
+
+def _feedback_counts(items):
+    out = {}
+    for item in items:
+        key = item.get("figure", "")
+        pid = key[len(FEEDBACK_PREFIX):] if key.startswith(FEEDBACK_PREFIX) else None
+        if pid not in FIGURES:
+            continue
+        tags = {t: int(item.get("t_" + t, 0)) for t in ISSUE_TAGS}
+        out[pid] = {
+            "total": int(item.get("total", 0)),
+            "stance": {s: int(item.get("s_" + s, 0)) for s in STANCES},
+            "tags": {t: n for t, n in tags.items() if n},
+            "en": int(item.get("l_en", 0)),
+            "ms": int(item.get("l_ms", 0)),
+            "updated": int(item.get("updated", 0)),
+        }
+    return out
+
+
+def call_tagger(pid, statement):
+    """Ask the model which issue the statement is about. Returns a tag from ISSUE_TAGS."""
+    figure = FIGURES[pid]
+    prompt = "Map: %s (%s). %s\n\nResident's feedback:\n%s" % (pid, figure["theme"], figure["summary_en"], statement)
+    response = _bedrock().converse(
+        modelId=MODEL_ID,
+        system=[{"text": TAG_PROMPT}],
+        messages=[{"role": "user", "content": [{"text": prompt}]}],
+        inferenceConfig={"maxTokens": 128},
+        toolConfig=TAG_TOOL,
+    )
+    for block in response.get("output", {}).get("message", {}).get("content", []):
+        tool_use = block.get("toolUse")
+        if tool_use and isinstance(tool_use.get("input"), dict):
+            tag = tool_use["input"].get("tag")
+            return tag if tag in ISSUE_TAGS else "other"
+    return "other"
+
+
+def parse_feedback(event):
+    """Return (feedback, None) or (None, error message)."""
+    try:
+        data = json.loads(event.get("body") or "")
+    except (TypeError, ValueError):
+        return None, "Request body must be JSON."
+    if not isinstance(data, dict):
+        return None, "Request body must be a JSON object."
+    pid, stance = data.get("proposal_id"), data.get("stance")
+    language = data.get("language", "en")
+    statement = data.get("statement", "")
+    if pid not in FIGURES:
+        return None, "Choose one of the plan's maps."
+    if stance not in STANCES:
+        return None, "Say whether you support it, have a concern or have a question."
+    if language not in LANGUAGES:
+        return None, "Language must be en or ms."
+    if not isinstance(statement, str) or len(statement) > MAX_STATEMENT_CHARS:
+        return None, "The statement must be text of %d characters or fewer." % MAX_STATEMENT_CHARS
+    return {"proposal_id": pid, "stance": stance, "language": language, "statement": statement.strip()}, None
+
+
+def record_feedback(feedback, is_test):
+    """Add one view to the counts. Only the map, stance, language and tag are kept."""
+    tag = None
+    if feedback["statement"]:
+        try:
+            tag = call_tagger(feedback["proposal_id"], feedback["statement"])
+        except Exception:  # noqa: BLE001 - still count the view without a tag
+            logger.exception("Tagger call failed")
+    names = {"#stance": "s_" + feedback["stance"], "#lang": "l_" + feedback["language"]}
+    expression = "ADD total :one, #stance :one, #lang :one"
+    if tag:
+        names["#tag"] = "t_" + tag
+        expression += ", #tag :one"
+    if TABLE_NAME and not is_test:
+        _dynamo().update_item(
+            Key={"figure": FEEDBACK_PREFIX + feedback["proposal_id"]},
+            UpdateExpression=expression + " SET updated = :now",
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues={":one": 1, ":now": int(time.time())},
+        )
+    logger.info("feedback proposal=%s stance=%s tag=%s language=%s", feedback["proposal_id"], feedback["stance"], tag,
+                feedback["language"])
+    label = ISSUE_TAGS[tag][0 if feedback["language"] == "en" else 1] if tag else None
+    return {"recorded": bool(TABLE_NAME and not is_test), "tag": tag, "tag_label": label}
+
+
+# ---------------------------------------------------------------- briefing
+
+MAX_BRIEFING_ISSUES = 3
+MAX_BRIEFING_CHARS = 220
+BRIEFING_TTL = 600
+_briefing_cache = {}
+
+BRIEFING_PROMPT = """You brief a planning officer at Majlis Bandaraya Petaling Jaya (MBPJ) on what residents are raising about the draft special area plan for Seksyen 19, 51 and 51A. You get the maps with the most feedback, each with the map's own one-line summary, the share of support, concern and questions, and the issues residents' feedback was sorted into. Call the write_briefing tool.
+
+For each map write:
+- headline: one plain sentence on what residents are raising about this map, built only from the summary and the issues given.
+- action: one practical next step the planning team could take, such as explaining a point more clearly at a public session or checking an issue in the response report.
+Also write overview: one sentence on the overall picture.
+
+Rules: never write digits or numbers of any kind, never mention page numbers, map codes or links (the application adds those), never quote residents, never promise what the council will do, and never add facts that are not in the summary. Write in {language}. Keep each sentence under 30 words."""
+
+BRIEFING_TOOL = {
+    "tools": [{"toolSpec": {
+        "name": "write_briefing",
+        "description": "Write the officer briefing.",
+        "inputSchema": {"json": {
+            "type": "object",
+            "properties": {
+                "overview": {"type": "string"},
+                "issues": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {"proposal_id": {"type": "string"}, "headline": {"type": "string"},
+                                   "action": {"type": "string"}},
+                    "required": ["proposal_id", "headline", "action"],
+                }},
+            },
+            "required": ["overview", "issues"],
+        }},
+    }}],
+    "toolChoice": {"tool": {"name": "write_briefing"}},
+}
+
+_FALLBACK = {
+    "en": {
+        "overview": "Residents are mostly raising {top} about {theme}.",
+        "headline": {"concern": "Most feedback on this map is a concern, mainly about {tag}.",
+                     "question": "Residents mostly have questions about this map, mainly about {tag}.",
+                     "support": "Most feedback on this map supports it, with {tag} mentioned most."},
+        "action": {"concern": "Address the concern about {tag} at the next public session and in the response report.",
+                   "question": "Publish a plain explanation of this proposal, starting with {tag}.",
+                   "support": "Record the support in the response report."},
+        "general": "residents' views",
+    },
+    "ms": {
+        "overview": "Penduduk kebanyakannya membangkitkan {top} tentang {theme}.",
+        "headline": {"concern": "Kebanyakan maklum balas tentang peta ini ialah kebimbangan, terutamanya tentang {tag}.",
+                     "question": "Penduduk kebanyakannya ada soalan tentang peta ini, terutamanya tentang {tag}.",
+                     "support": "Kebanyakan maklum balas menyokong peta ini, dan {tag} paling banyak disebut."},
+        "action": {"concern": "Tangani kebimbangan tentang {tag} dalam sesi awam akan datang dan laporan maklum balas.",
+                   "question": "Terbitkan penjelasan mudah tentang cadangan ini, bermula dengan {tag}.",
+                   "support": "Catat sokongan ini dalam laporan maklum balas."},
+        "general": "pandangan penduduk",
+    },
+}
+_STANCE_WORDS = {"en": {"concern": "concerns", "question": "questions", "support": "support"},
+                 "ms": {"concern": "kebimbangan", "question": "soalan", "support": "sokongan"}}
+
+
+def top_issues(summary, limit=MAX_BRIEFING_ISSUES):
+    """The maps with the most feedback, ranked in code: most feedback, then most concern, then plan order."""
+    issues = []
+    for row in summary["figures"]:
+        fb = row["feedback"]
+        if not fb["total"]:
+            continue
+        figure = FIGURES[row["id"]]
+        tags = sorted(fb["tags"].items(), key=lambda kv: (-kv[1], list(ISSUE_TAGS).index(kv[0])))
+        issues.append({
+            "id": row["id"], "theme": row["theme"], "area": row["area"], "pdf_page": row["pdf_page"],
+            "summary_en": figure["summary_en"], "summary_ms": figure.get("summary_ms", figure["summary_en"]),
+            "total": fb["total"], "stance": fb["stance"], "asks": row["asks"],
+            "lead": max(STANCES, key=lambda s: (fb["stance"][s], -STANCES.index(s))),
+            "tags": [{"tag": t, "count": n} for t, n in tags],
+        })
+    issues.sort(key=lambda i: (-i["total"], -i["stance"]["concern"], FIGURE_IDS.index(i["id"])))
+    return issues[:limit]
+
+
+def _theme_label(theme, language):
+    label = THEMES.get(theme)
+    return label[language] if isinstance(label, dict) and language in label else theme
+
+
+def _tag_label(tag, language):
+    return ISSUE_TAGS[tag][0 if language == "en" else 1].lower() if tag else _FALLBACK[language]["general"]
+
+
+def fallback_briefing(issues, language):
+    """The briefing without the model: template sentences from the counts alone."""
+    words = _FALLBACK[language]
+    out = []
+    for issue in issues:
+        tag = _tag_label(issue["tags"][0]["tag"] if issue["tags"] else None, language)
+        out.append({"proposal_id": issue["id"], "headline": words["headline"][issue["lead"]].format(tag=tag),
+                    "action": words["action"][issue["lead"]].format(tag=tag)})
+    overview = ""
+    if issues:
+        overview = words["overview"].format(top=_STANCE_WORDS[language][issues[0]["lead"]],
+                                            theme=_theme_label(issues[0]["theme"], language).lower())
+    return overview, out
+
+
+_UNSAFE_BRIEFING = re.compile(r"\d|https?:|www\.|\b(rajah|figure|page|halaman|mukasurat)\b", re.IGNORECASE)
+
+
+def clean_briefing_line(value):
+    """A model sentence is kept only if it is short, has no numbers or references, and is not empty."""
+    if not isinstance(value, str):
+        return None
+    text = re.sub(r"\s+", " ", value).strip()
+    if not text or len(text) > MAX_BRIEFING_CHARS or _UNSAFE_BRIEFING.search(text):
+        return None
+    return text
+
+
+def call_briefer(issues, language):
+    payload = [{
+        "proposal_id": i["id"], "theme": _theme_label(i["theme"], language), "area": i["area"],
+        "summary": i["summary_ms"] if language == "ms" else i["summary_en"],
+        "share": {s: round(i["stance"][s] / i["total"], 2) for s in STANCES},
+        "issues": [_tag_label(t["tag"], language) for t in i["tags"][:3]],
+    } for i in issues]
+    response = _bedrock().converse(
+        modelId=MODEL_ID,
+        system=[{"text": BRIEFING_PROMPT.replace("{language}", "Bahasa Malaysia" if language == "ms" else "English")}],
+        messages=[{"role": "user", "content": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
+        inferenceConfig={"maxTokens": 700},
+        toolConfig=BRIEFING_TOOL,
+    )
+    for block in response.get("output", {}).get("message", {}).get("content", []):
+        tool_use = block.get("toolUse")
+        if tool_use and isinstance(tool_use.get("input"), dict):
+            return tool_use["input"]
+    return None
+
+
+def briefing(language, summary=None, now=None):
+    """Counts are read fresh on every call; only the model's sentences are cached, keyed by the issues they describe.
+    The counts are returned too, so the council view needs one request, not two."""
+    summary = summary or pulse()
+    issues = top_issues(summary)
+    now = now or time.time()
+    key = json.dumps([language, [(i["id"], i["total"], i["stance"], i["tags"]) for i in issues]], sort_keys=True)
+    cached = _briefing_cache.get(key)
+    if cached and now - cached[0] < BRIEFING_TTL:
+        overview, lines, ai = cached[1]
+    else:
+        overview, lines = fallback_briefing(issues, language)
+        ai = False
+        if issues and MODEL_ID:
+            try:
+                raw = call_briefer(issues, language) or {}
+                written = {item.get("proposal_id"): item for item in raw.get("issues", []) if isinstance(item, dict)}
+                for line in lines:
+                    item = written.get(line["proposal_id"], {})
+                    headline, action = clean_briefing_line(item.get("headline")), clean_briefing_line(item.get("action"))
+                    if headline and action:
+                        line["headline"], line["action"], ai = headline, action, True
+                overview = clean_briefing_line(raw.get("overview")) or overview
+            except Exception:  # noqa: BLE001 - the template briefing still stands
+                logger.exception("Briefing call failed")
+        _briefing_cache[key] = (now, (overview, lines, ai))
+    by_id = {line["proposal_id"]: line for line in lines}
+    return {
+        "language": language, "generated_at": int(now), "ai": ai, "overview": overview,
+        "feedback_total": summary["feedback_total"], "live": summary["live"],
+        "issues": [dict(issue, headline=by_id[issue["id"]]["headline"], action=by_id[issue["id"]]["action"])
+                   for issue in issues],
+        "pulse": summary,
+    }
 
 
 def _http(status, payload):
@@ -1035,15 +1353,37 @@ def parse_messages(event):
     return cleaned, None
 
 
+def _route(event):
+    return (event.get("resource") or event.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
+
+
 def handler(event, context):
-    if event.get("httpMethod") == "OPTIONS":
+    method, route = event.get("httpMethod"), _route(event)
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    if method == "OPTIONS":
         return _http(204, {})
-    if event.get("httpMethod") == "GET":
+    if method == "GET" and route == "briefing":
+        language = (event.get("queryStringParameters") or {}).get("lang", "en")
+        try:
+            return _http(200, briefing(language if language in LANGUAGES else "en"))
+        except Exception:  # noqa: BLE001
+            logger.exception("Briefing failed")
+            return _http(502, {"error": "The briefing could not be loaded."})
+    if method == "GET":
         try:
             return _http(200, pulse())
         except Exception:  # noqa: BLE001
             logger.exception("Pulse read failed")
             return _http(502, {"error": "The council view could not be loaded."})
+    if route == "feedback":
+        feedback, error = parse_feedback(event)
+        if error:
+            return _http(400, {"error": error})
+        try:
+            return _http(200, record_feedback(feedback, headers.get("x-suaraplan-test") == "1"))
+        except Exception:  # noqa: BLE001 - details go to the log, never the statement
+            logger.exception("Feedback could not be recorded")
+            return _http(502, {"error": "Your view could not be counted. Please try again."})
     messages, error = parse_messages(event)
     if error:
         return _http(400, {"error": error})
@@ -1078,6 +1418,5 @@ def handler(event, context):
     logger.info("outcome=%s proposal=%s candidates=%s language=%s explained=%s", result["outcome"], result["proposal_id"],
                 result["candidates"], result["language"], bool(result["explanation"]))
     body = build_response(result, user_texts)
-    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
     record_pulse(body, headers.get("x-suaraplan-test") == "1")
     return _http(200, body)

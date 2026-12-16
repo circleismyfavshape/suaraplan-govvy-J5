@@ -1,4 +1,4 @@
-import type { Message, Pulse, Reply } from "./plan";
+import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
 
 declare global {
   interface Window {
@@ -7,25 +7,24 @@ declare global {
   }
 }
 
+type Endpoint = "chat" | "pulse" | "feedback" | "briefing";
+
 async function request<T>(
-  endpoint: "chat" | "pulse",
-  messages?: Message[],
+  endpoint: Endpoint,
+  payload?: unknown,
   signal?: AbortSignal,
+  query = "",
 ): Promise<T> {
   const config = window.APP_CONFIG;
   const base = config?.apiUrl.replace(/\/+$/, "") ?? "";
   const headers = new Headers();
   if (config?.apiKey) headers.set("x-api-key", config.apiKey);
-  if (messages) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${base}/${endpoint}`, {
+  if (payload) headers.set("Content-Type", "application/json");
+  const response = await fetch(`${base}/${endpoint}${query}`, {
     signal,
     headers,
-    method: messages ? "POST" : "GET",
-    body: messages
-      ? JSON.stringify({
-          messages: messages.slice(-10).map(({ role, content }) => ({ role, content })),
-        })
-      : undefined,
+    method: payload ? "POST" : "GET",
+    body: payload ? JSON.stringify(payload) : undefined,
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
@@ -53,4 +52,16 @@ async function request<T>(
 }
 
 export const getPulse = (signal: AbortSignal) => request<Pulse>("pulse", undefined, signal);
-export const ask = (messages: Message[]) => request<Reply>("chat", messages);
+export const ask = (messages: Message[]) =>
+  request<Reply>("chat", {
+    messages: messages.slice(-10).map(({ role, content }) => ({ role, content })),
+  });
+/** Adds one resident's view to the counts. The statement is read to pick an issue tag and is never stored. */
+export const sendFeedback = (view: {
+  proposal_id: string;
+  stance: Stance;
+  language: Language;
+  statement: string;
+}) => request<FeedbackResult>("feedback", view);
+export const getBriefing = (language: Language, signal?: AbortSignal) =>
+  request<Briefing>("briefing", undefined, signal, `?lang=${language}`);

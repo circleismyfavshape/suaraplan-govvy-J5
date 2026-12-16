@@ -99,10 +99,10 @@ export function SignInPanel() {
             </motion.span>
             <header className={styles.head}>
               <h1 id="sign-in-title">You&apos;re signed in</h1>
-              <p>The council view is being built now. This screen sets how it will look and move.</p>
+              <p>This is a preview: no account was checked. Turn on Officer tools in the council view to post updates.</p>
             </header>
             <div className={styles.actions}>
-              <LinkButton href="/" size="lg">Back to SuaraPlan</LinkButton>
+              <LinkButton href="/council" size="lg">Open the council view</LinkButton>
               <Button variant="ghost" size="lg" onClick={() => { setEmail(""); go("email", -1); }}>Sign out</Button>
             </div>
           </div>}

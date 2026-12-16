@@ -6,13 +6,55 @@ export const byId = Object.fromEntries(plan.figures.map((f) => [f.id, f]));
 export const byPage = Object.fromEntries(plan.figures.map((f) => [f.pdf_page, f]));
 export const themeName = (theme: string) => plan.themes[theme as keyof typeof plan.themes].en;
 export const colour = (theme: string) => ({ "--c": `var(--t-${theme})` }) as React.CSSProperties;
+export type Stance = "support" | "concern" | "question";
+export type FeedbackCounts = {
+  total: number;
+  stance: Record<Stance, number>;
+  tags: Partial<Record<string, number>>;
+  en: number;
+  ms: number;
+  updated?: number;
+};
 export type Pulse = {
   matched: number;
   outside: number;
+  live?: boolean;
+  feedback_total?: number;
+  issue_tags?: Record<string, { en: string; ms: string }>;
   figures: Array<
-    Pick<Figure, "id" | "theme" | "area" | "pdf_page"> & { asks: number; en: number; ms: number }
+    Pick<Figure, "id" | "theme" | "area" | "pdf_page"> & {
+      asks: number;
+      en: number;
+      ms: number;
+      updated?: number;
+      feedback?: FeedbackCounts;
+    }
   >;
 };
+export type BriefingIssue = {
+  id: string;
+  theme: string;
+  area: string;
+  pdf_page: number;
+  total: number;
+  asks: number;
+  stance: Record<Stance, number>;
+  lead: Stance;
+  tags: Array<{ tag: string; count: number }>;
+  headline: string;
+  action: string;
+};
+export type Briefing = {
+  language: Language;
+  generated_at: number;
+  ai: boolean;
+  live: boolean;
+  overview: string;
+  feedback_total: number;
+  issues: BriefingIssue[];
+  pulse?: Pulse;
+};
+export type FeedbackResult = { recorded: boolean; tag: string | null; tag_label: string | null };
 export type Message = {
   role: "user" | "assistant";
   content: string;

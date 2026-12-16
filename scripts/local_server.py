@@ -4,6 +4,8 @@ import json
 import re
 import os
 import sys
+import time
+import urllib.parse
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("MODEL_ID", "global.amazon.nova-2-lite-v1:0")
@@ -84,21 +86,48 @@ if os.environ.get("MOCK") == "1":
         def __init__(self):
             self.items = {}
 
-        def update_item(self, Key, ExpressionAttributeNames, **_):
-            item = self.items.setdefault(Key["figure"], {"figure": Key["figure"], "asks": 0, "en": 0, "ms": 0})
-            item["asks"] += 1
-            item[ExpressionAttributeNames["#lang"]] += 1
+        def update_item(self, Key, UpdateExpression, ExpressionAttributeNames=None, ExpressionAttributeValues=None, **_):
+            item = self.items.setdefault(Key["figure"], {"figure": Key["figure"]})
+            for part in UpdateExpression.split("ADD", 1)[1].split(" SET")[0].split(","):
+                name = part.split()[0]
+                name = (ExpressionAttributeNames or {}).get(name, name)
+                item[name] = item.get(name, 0) + 1
+            if "SET updated" in UpdateExpression:
+                item["updated"] = (ExpressionAttributeValues or {}).get(":now", int(time.time()))
 
         def scan(self):
             return {"Items": list(self.items.values())}
 
     app.TABLE_NAME, app._table = "mock", _MemoryTable()
 
+    _TAG_WORDS = {"traffic": ("traffic", "jam", "sesak", "kesesakan"), "parking": ("parking", "letak kereta", "park my"),
+                  "safety": ("safe", "selamat", "crossing", "lintasan"), "flooding": ("flood", "banjir", "drain"),
+                  "construction": ("noise", "bising", "construction", "pembinaan"), "green": ("tree", "pokok", "park", "taman"),
+                  "cost": ("cost", "kos", "when", "bila"), "transit": ("bus", "lrt", "walk", "jalan kaki")}
+    app.call_tagger = lambda _pid, text: next((t for t, ws in _TAG_WORDS.items() if any(w in text.lower() for w in ws)), "other")
+    app.call_briefer = lambda _issues, _language: None  # the template briefing stands in for the model
+
+    # A few views so the council view has something to show. Mock mode only; the real table starts empty.
+    # The last number is how many hours ago the latest of those views came in.
+    for pid, stance, lang, tag, n, hours in (("B1.3", "concern", "ms", "traffic", 7, 3), ("B1.3", "concern", "en", "safety", 3, 2),
+                                             ("B1.3", "support", "en", "traffic", 2, 9), ("E1.3", "concern", "en", "parking", 4, 5),
+                                             ("E1.3", "support", "ms", "green", 3, 30), ("E1.3", "question", "en", "cost", 2, 48),
+                                             ("H1.2", "question", "ms", "transit", 4, 26), ("H1.2", "concern", "en", "construction", 2, 70),
+                                             ("C1.1", "support", "en", "other", 3, 50), ("A1.3", "question", "ms", "density", 2, 96)):
+        for _ in range(n):
+            item = app._table.items.get(app.FEEDBACK_PREFIX + pid, {})
+            app._table.update_item(Key={"figure": app.FEEDBACK_PREFIX + pid},
+                                   UpdateExpression="ADD total :one, #s :one, #l :one, #t :one SET updated = :now",
+                                   ExpressionAttributeNames={"#s": "s_" + stance, "#l": "l_" + lang, "#t": "t_" + tag},
+                                   ExpressionAttributeValues={":now": max(item.get("updated", 0), int(time.time()) - hours * 3600)})
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split("?")[0] == "/pulse":
-            self._reply(app.handler({"httpMethod": "GET"}, None))
+        path, _, query = self.path.partition("?")
+        if path in ("/pulse", "/briefing"):
+            params = dict(urllib.parse.parse_qsl(query))
+            self._reply(app.handler({"httpMethod": "GET", "resource": path, "queryStringParameters": params}, None))
             return
         self.send_error(404)
 
@@ -112,12 +141,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(out)
 
     def do_POST(self):
-        if self.path.split("?")[0] != "/chat":
+        path = self.path.split("?")[0]
+        if path not in ("/chat", "/feedback"):
             self.send_error(404)
             return
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length).decode("utf-8")
-        self._reply(app.handler({"httpMethod": "POST", "body": body, "headers": dict(self.headers)}, None))
+        self._reply(app.handler({"httpMethod": "POST", "resource": path, "body": body, "headers": dict(self.headers)}, None))
 
 
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:

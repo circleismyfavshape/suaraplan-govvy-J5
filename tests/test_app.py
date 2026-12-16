@@ -730,5 +730,118 @@ class FollowUpTests(unittest.TestCase):
                          "Jadual pelan bagi peta ini menyatakan: anggaran kos RM 68,000,000; fasa 2026-2027, 2028-2030, 2031-2035")
         self.assertEqual(app._fact_in("Something else entirely", "ms"), "Something else entirely")
 
+def send_feedback(body, headers=None):
+    event = {"httpMethod": "POST", "resource": "/feedback", "headers": headers or {}, "body": json.dumps(body)}
+    response = app.handler(event, None)
+    return response["statusCode"], json.loads(response["body"])
+
+
+class FeedbackTests(unittest.TestCase):
+    def setUp(self):
+        self.calls, self.tagged = [], []
+        test = self
+
+        class Table:
+            def update_item(self, **kwargs):
+                test.calls.append(kwargs)
+
+            def scan(self):
+                return {"Items": [
+                    {"figure": "E1.3", "asks": 5, "en": 5},
+                    {"figure": "FEEDBACK#E1.3", "total": 6, "s_concern": 4, "s_question": 2, "t_parking": 3, "t_green": 1, "l_en": 6,
+                     "updated": 1765000000},
+                    {"figure": "FEEDBACK#B1.3", "total": 6, "s_concern": 5, "s_support": 1, "t_traffic": 5, "l_ms": 6},
+                    {"figure": "FEEDBACK#C1.1", "total": 2, "s_support": 2, "l_en": 2},
+                    {"figure": "FEEDBACK#NOPE", "total": 9},
+                ]}
+
+        def tagger(pid, statement):
+            test.tagged.append((pid, statement))
+            return "parking"
+
+        self._old = (app.TABLE_NAME, app._table, app.call_tagger, app.MODEL_ID)
+        app.TABLE_NAME, app._table, app.call_tagger, app.MODEL_ID = "t", Table(), tagger, ""
+        app._briefing_cache.clear()
+
+    def tearDown(self):
+        app.TABLE_NAME, app._table, app.call_tagger, app.MODEL_ID = self._old
+
+    def test_a_view_is_counted_by_map_stance_language_and_tag_without_its_words(self):
+        status, body = send_feedback({"proposal_id": "E1.3", "stance": "concern", "language": "en",
+                                      "statement": "No parking near the playground, my name is Aisyah 012-3456789"})
+        self.assertEqual(status, 200)
+        self.assertEqual((body["recorded"], body["tag"], body["tag_label"]), (True, "parking", "Parking"))
+        self.assertEqual(len(self.calls), 1)
+        call = self.calls[0]
+        self.assertEqual(call["Key"], {"figure": "FEEDBACK#E1.3"})
+        self.assertEqual(call["ExpressionAttributeNames"], {"#stance": "s_concern", "#lang": "l_en", "#tag": "t_parking"})
+        stored = json.dumps(call, default=str)
+        for word in ("Aisyah", "012", "playground"):
+            self.assertNotIn(word, stored)
+
+    def test_a_view_without_words_is_counted_without_a_tag_or_a_model_call(self):
+        status, body = send_feedback({"proposal_id": "B1.3", "stance": "support", "language": "ms"})
+        self.assertEqual((status, body["tag"]), (200, None))
+        self.assertEqual(self.tagged, [])
+        self.assertNotIn("#tag", self.calls[0]["ExpressionAttributeNames"])
+
+    def test_a_failed_tagger_still_counts_the_view(self):
+        def broken(_pid, _statement):
+            raise RuntimeError("bedrock down")
+        app.call_tagger = broken
+        status, body = send_feedback({"proposal_id": "E1.3", "stance": "question", "statement": "When?"})
+        self.assertEqual((status, body["recorded"], body["tag"]), (200, True, None))
+
+    def test_test_traffic_is_not_counted(self):
+        status, body = send_feedback({"proposal_id": "E1.3", "stance": "concern", "statement": "x"}, {"X-SuaraPlan-Test": "1"})
+        self.assertEqual((status, body["recorded"], self.calls), (200, False, []))
+
+    def test_bad_feedback_is_refused(self):
+        for body in ({"proposal_id": "Z9.9", "stance": "concern"}, {"proposal_id": "E1.3", "stance": "angry"},
+                     {"proposal_id": "E1.3", "stance": "concern", "language": "fr"},
+                     {"proposal_id": "E1.3", "stance": "concern", "statement": "x" * 4001}):
+            self.assertEqual(send_feedback(body)[0], 400)
+        self.assertEqual(self.calls, [])
+
+    def test_pulse_adds_feedback_per_map_and_ignores_unknown_maps(self):
+        body = json.loads(app.handler({"httpMethod": "GET", "resource": "/pulse"}, None)["body"])
+        e13 = next(f for f in body["figures"] if f["id"] == "E1.3")
+        self.assertEqual(e13["asks"], 5)
+        self.assertEqual(e13["feedback"], {"total": 6, "stance": {"support": 0, "concern": 4, "question": 2},
+                                           "tags": {"parking": 3, "green": 1}, "en": 6, "ms": 0, "updated": 1765000000})
+        self.assertEqual(body["feedback_total"], 14)
+        self.assertEqual(body["matched"], 5)
+        self.assertEqual(body["issue_tags"]["parking"], {"en": "Parking", "ms": "Tempat letak kereta"})
+
+    def test_briefing_ranks_in_code_and_falls_back_to_templates_without_the_model(self):
+        response = app.handler({"httpMethod": "GET", "resource": "/briefing", "queryStringParameters": {"lang": "en"}}, None)
+        body = json.loads(response["body"])
+        self.assertEqual([i["id"] for i in body["issues"]], ["B1.3", "E1.3", "C1.1"])  # tie on 6 broken by concern
+        self.assertFalse(body["ai"])
+        self.assertEqual(body["issues"][0]["headline"], "Most feedback on this map is a concern, mainly about traffic and congestion.")
+        self.assertEqual(body["issues"][0]["pdf_page"], app.FIGURES["B1.3"]["pdf_page"])
+        # One request serves the whole council view: the counts come with the briefing.
+        self.assertEqual(len(body["pulse"]["figures"]), 18)
+        self.assertEqual(body["pulse"]["feedback_total"], 14)
+
+    def test_briefing_keeps_model_sentences_only_when_they_carry_no_numbers_or_references(self):
+        app.MODEL_ID, real = "m", app.call_briefer
+        app.call_briefer = lambda issues, language: {"overview": "Roads and parking lead.", "issues": [
+            {"proposal_id": "B1.3", "headline": "Residents worry the junction upgrade adds traffic.", "action": "Explain the traffic plan."},
+            {"proposal_id": "E1.3", "headline": "Parking near the playground, see page 114.", "action": "Check parking."},
+            {"proposal_id": "C1.1", "headline": "Wifi is welcome.", "action": "Visit https://example.com"},
+        ]}
+        try:
+            body = json.loads(app.handler({"httpMethod": "GET", "resource": "/briefing"}, None)["body"])
+        finally:
+            app.call_briefer = real
+        lines = {i["id"]: i["headline"] for i in body["issues"]}
+        self.assertTrue(body["ai"])
+        self.assertEqual(body["overview"], "Roads and parking lead.")
+        self.assertEqual(lines["B1.3"], "Residents worry the junction upgrade adds traffic.")
+        self.assertTrue(lines["E1.3"].startswith("Most feedback on this map is a concern"))
+        self.assertTrue(lines["C1.1"].startswith("Most feedback on this map supports it"))
+
+
 if __name__ == "__main__":
     unittest.main()
