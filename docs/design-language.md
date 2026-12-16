@@ -20,12 +20,12 @@ The reference pages are the landing page at `/` and `/sign-in`. Both are light m
 
 ## Residents team (phone first)
 
-Reference: the hero answer card (`components/suaraplan/answer-demo.tsx`) and the resident preview (`sides-preview.tsx`).
+Reference: the landing page sections in `components/suaraplan/landing/` (map wall, resident bento, council reveal, trust words, closing questions).
 Use `SegmentedControl` for language, `Card` with `details` for maps (it opens a quick look), `Badge` for checked records, `TextReveal` for a new answer.
 
 ## Council team (desktop first)
 
-Reference: the council view at `/council` (`components/suaraplan/council/`), the council preview in `sides-preview.tsx` and the sign-in flow in `sign-in-panel.tsx`.
+Reference: the council view at `/council` (`components/suaraplan/council/`), the council preview on the landing page (`CouncilReveal`) and the sign-in flow in `sign-in-panel.tsx`.
 The council view is shaped like an officer's work app (after Stripe's and ClickUp's dashboards): a quiet sidebar with the one plan and five pages (Overview, Issues, Maps, Activity, Report), a dense work area, and one detail panel per map that opens from anywhere (`#/<page>?open=<map>`). Issues have a list and a board by status. Ctrl K opens search over pages and maps. Statuses, teams and notes are labelled as kept in this browser only. Patterns from 21st.dev dashboard components (Insight card, Breakdown stat card, Data grid table, System status block) are rebuilt on Arc tokens without Tailwind; none of its code is copied.
 Stance colours: concern is Arc's amber hue, question the accent blue, support Arc's green hue, lightened for fills.
 Use `MetricCard` and `BarChart` for counts. If a chart Arc lacks is needed, add it from PanelUI Web and map its shadcn tokens to the Arc tokens above.
