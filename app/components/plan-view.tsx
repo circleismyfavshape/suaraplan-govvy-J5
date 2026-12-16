@@ -195,6 +195,9 @@ export function Council({ pulse, browse }: Props) {
             "Loading the counts…"
           )}
         </p>
+        <p>
+          <a className="text-link" href="/council">Open the full council view</a>: the issues residents raise most, with an AI briefing for planning officers.
+        </p>
       </section>
       <section className="checked" aria-labelledby="checked-title">
         <h2 id="checked-title">Checked, not generated</h2>

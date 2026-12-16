@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { colour, type Card, type Draft, type Language, type Reply, type Send } from "../lib/plan";
+import { sendFeedback } from "../lib/api";
+import { colour, type Card, type Draft, type Language, type Reply, type Send, type Stance } from "../lib/plan";
 import { copyText, DRAFT_TEXT, draftRows, draftText, WORDS } from "../lib/words";
 
 type Actions = { send: Send; view: (card: Card) => void; draft: (value: Draft) => void };
@@ -316,7 +317,49 @@ export function Feedback({ card, language, concern }: Draft) {
       <p className="hint" role="status">
         {statement.trim() ? status : t.empty}
       </p>
+      <CountView id={card.id} language={language} statement={statement} />
     </section>
+  );
+}
+
+const STANCES: Stance[] = ["concern", "question", "support"];
+
+/** Adds the resident's stance on this map to the council's anonymous counts. Once per draft. */
+function CountView({ id, language, statement }: { id: string; language: Language; statement: string }) {
+  const t = DRAFT_TEXT[language].count;
+  const [stance, setStance] = useState<Stance>();
+  const [state, setState] = useState<"idle" | "sending" | "done" | "failed">("idle");
+  const [message, setMessage] = useState("");
+  async function send() {
+    if (!stance) return;
+    setState("sending");
+    try {
+      const result = await sendFeedback({ proposal_id: id, stance, language, statement: statement.trim() });
+      setState("done");
+      const topic = result.tag_label && result.tag !== "other" ? " " + t.topic + result.tag_label + "." : "";
+      setMessage(result.recorded ? t.done + topic : t.preview);
+    } catch {
+      setState("failed");
+      setMessage(t.failed);
+    }
+  }
+  return (
+    <fieldset className="count-view" disabled={state === "sending" || state === "done"}>
+      <legend>{t.heading}</legend>
+      <p className="hint">{t.note}</p>
+      <div className="stance-choices">
+        {STANCES.map((value) => (
+          <label key={value} className={stance === value ? "chosen" : undefined}>
+            <input type="radio" name="stance" value={value} checked={stance === value} onChange={() => setStance(value)} />
+            {t.stances[value]}
+          </label>
+        ))}
+      </div>
+      <button className="button" disabled={!stance} onClick={send}>
+        {state === "sending" ? t.sending : t.send}
+      </button>
+      <p className="hint" role="status">{message}</p>
+    </fieldset>
   );
 }
 

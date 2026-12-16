@@ -109,7 +109,7 @@ export default function LandingPage() {
         brand={{ name: "SuaraPlan", href: "/", mark: <BrandMark /> }}
         links={[
           { label: "Ask a question", href: "/ask" },
-          { label: "Council sign in", href: "/sign-in" },
+          { label: "Council view", href: "/council" },
           { label: "Read the draft plan", href: planDocument.pdf, external: true },
         ]}
         legal={[]}

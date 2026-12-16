@@ -130,7 +130,7 @@ Resources:
             Limit: 1000
             Period: DAY
 
-  # Counts of questions per plan map (the council view). Counts only: no message text is stored.
+  # Counts of questions and residents' views per plan map (the council view). Counts only: no message text is stored.
   PulseTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -196,6 +196,18 @@ Resources:
           Properties:
             RestApiId: !Ref SuaraPlanApi
             Path: /pulse
+            Method: GET
+        Feedback:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SuaraPlanApi
+            Path: /feedback
+            Method: POST
+        Briefing:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SuaraPlanApi
+            Path: /briefing
             Method: GET
 
 Outputs:
