@@ -279,6 +279,6 @@ SuaraPlan is built by team **Govvy** for AWS CendekiAwan 2026.
 | --- |
 | [Khaled Morshed](https://github.com/jeffyoh312) |
 | [Ahmed Sayedgotb](https://github.com/circleismyfavshape) |
-| Sari Kefel |
-| [Awais Ghaffar](https://github.com/Vais1) |
-| Ahmad Lawal Shuaibu |
+| [Sari Kefel](https://github.com/SariKefel) |
+| [Mustafe Abdulahi Ahmed](https://github.com/Musteab) |
+| [Ahmad Lawal Shuaibu](https://github.com/ahmadl-s) |
