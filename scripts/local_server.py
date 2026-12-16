@@ -121,15 +121,15 @@ if os.environ.get("MOCK") == "1":
         for _ in range(n):
             item = app._table.items.get(app.FEEDBACK_PREFIX + pid, {})
             app._table.update_item(Key={"figure": app.FEEDBACK_PREFIX + pid},
-                                   UpdateExpression="ADD total :one, #s :one, #l :one, #t :one SET updated = :now",
-                                   ExpressionAttributeNames={"#s": "s_" + stance, "#l": "l_" + lang, "#t": "t_" + tag},
+                                   UpdateExpression="ADD #total :one, #s :one, #l :one, #t :one SET updated = :now",
+                                   ExpressionAttributeNames={"#total": "total", "#s": "s_" + stance, "#l": "l_" + lang, "#t": "t_" + tag},
                                    ExpressionAttributeValues={":now": max(item.get("updated", 0), int(time.time()) - hours * 3600)})
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
-        if path in ("/pulse", "/briefing"):
+        if path in ("/pulse", "/briefing", "/voice"):
             params = dict(urllib.parse.parse_qsl(query))
             self._reply(app.handler({"httpMethod": "GET", "resource": path, "queryStringParameters": params}, None))
             return

@@ -151,8 +151,8 @@ export function PlanStory() {
           <h1 className={styles.display}>Understand the plan for your neighbourhood.</h1>
           <p className={styles.lede}>MBPJ has a draft plan for Seksyen 19, 51 and 51A. SuaraPlan explains it in plain words, in Bahasa Melayu or English.</p>
           <div className={styles.actions}>
-            <LinkButton href="/ask" size="lg">Ask a question</LinkButton>
-            <LinkButton href="#how" size="lg" variant="secondary">How it works</LinkButton>
+            <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
+            <LinkButton href="#maps" size="lg" variant="secondary">How it works</LinkButton>
           </div>
         </Beat>
 
@@ -207,7 +207,7 @@ export function PlanStory() {
           <h2 className={styles.display}>Your plan, in plain words.</h2>
           <p className={styles.lede}>Ask about a road, a park or the lot next door.</p>
           <div className={styles.actions}>
-            <LinkButton href="/ask" size="lg">Ask a question</LinkButton>
+            <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
           </div>
         </Beat>
 

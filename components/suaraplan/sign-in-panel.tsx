@@ -64,12 +64,12 @@ export function SignInPanel() {
 
           {view === "resident" && <>
             <header className={styles.head}>
-              <h1 id="sign-in-title">Residents don&apos;t need an account</h1>
-              <p>Ask about the draft plan straight away. SuaraPlan never asks who you are and never stores what you type.</p>
+              <h1 id="sign-in-title">Residents join with their MyKad</h1>
+              <p>A two-minute check shows you live in Seksyen 19, 51 or 51A. In this demo it is simulated: nothing you enter leaves your browser.</p>
             </header>
             <div className={styles.actions}>
-              <LinkButton href="/ask" size="lg">Ask a question</LinkButton>
-              <LinkButton href="/" size="lg" variant="ghost">What is SuaraPlan?</LinkButton>
+              <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
+              <LinkButton href="/ask" size="lg" variant="ghost">Already joined on this device</LinkButton>
             </div>
           </>}
 

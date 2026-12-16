@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/overpass/400.css";
-import "@fontsource/overpass/400-italic.css";
-import "@fontsource/overpass/600.css";
-import "@fontsource/overpass/800.css";
-import "@fontsource/overpass/900.css";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/inter";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "@/components/arc/foundation.css";
 import "../globals.css";
 
 const title = "SuaraPlan by Govvy";
@@ -30,11 +28,11 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image" },
 };
-export const viewport: Viewport = { themeColor: "#15213A" };
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-accent="blue">
       <body>{children}</body>
     </html>
   );

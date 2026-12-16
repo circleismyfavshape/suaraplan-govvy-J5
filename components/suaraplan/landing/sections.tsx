@@ -215,7 +215,7 @@ function FollowUpCard() {
 export function ResidentBento() {
   return (
     <section id="residents" className={styles.section} aria-labelledby="residents-title">
-      <Head id="residents-title" title="Made for the people who live there." lede="A resident opens a link and asks. No account, no forms, no planning words." />
+      <Head id="residents-title" title="Made for the people who live there." lede="Residents join once with their MyKad, then just ask. No forms, no planning words." />
       <div className={styles.bento}>
         <LanguageCard />
         <VoiceCard />
@@ -360,10 +360,10 @@ export function Closing() {
         <h2 id="closing-title" className={styles.display}>Ask about the lot next door.</h2>
         <p className={styles.lede}>SuaraPlan shows you the council&apos;s own map, and the page it is on.</p>
         <div className={styles.actions}>
-          <LinkButton href="/ask" size="lg">Ask a question <ArrowRight size={16} aria-hidden="true" /></LinkButton>
+          <LinkButton href="/join" size="lg">Join as a resident <ArrowRight size={16} aria-hidden="true" /></LinkButton>
           <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
         </div>
-        <p className={styles.small}>Free, and no account needed. A historical example: the consultation closed on 27 October 2025.</p>
+        <p className={styles.small}>Free for residents. A historical example: the consultation closed on 27 October 2025.</p>
       </div>
     </section>
   );

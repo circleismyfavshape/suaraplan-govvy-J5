@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-type Endpoint = "chat" | "pulse" | "feedback" | "briefing";
+type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice";
 
 async function request<T>(
   endpoint: Endpoint,
@@ -65,3 +65,6 @@ export const sendFeedback = (view: {
 }) => request<FeedbackResult>("feedback", view);
 export const getBriefing = (language: Language, signal?: AbortSignal) =>
   request<Briefing>("briefing", undefined, signal, `?lang=${language}`);
+/** A 60-second link for streaming voice to Amazon Transcribe, used when the browser has no speech recognition of its own. */
+export const getVoiceUrl = (language: Language) =>
+  request<{ url: string; sample_rate: number; language: string }>("voice", undefined, undefined, `?lang=${language}`);

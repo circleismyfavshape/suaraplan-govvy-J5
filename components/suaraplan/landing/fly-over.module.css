@@ -1,0 +1,46 @@
+/* A full-screen map that holds still while glass captions scroll over its left side. */
+.flyover { position: relative; margin-top: clamp(6rem, 14vh, 10rem); }
+.sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; background: linear-gradient(#dfe9fb, #f4f7ff); }
+.map { position: absolute; inset: 0; }
+.vignette { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, color-mix(in oklab, var(--background) 72%, transparent) 0%, transparent 46%), linear-gradient(to bottom, var(--background) 0%, transparent 14%, transparent 86%, var(--background) 100%); }
+.fallback { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--text-secondary); }
+.progress { position: absolute; right: 26px; top: 50%; z-index: 2; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; transform: translateY(-50%); }
+.progress li { width: 4px; height: 22px; border-radius: 4px; background: color-mix(in oklab, var(--foreground) 18%, transparent); transition: background .4s, height .4s var(--ease-enter); }
+.progress li[data-done] { background: color-mix(in oklab, var(--accent) 55%, transparent); }
+.progress li[data-on] { height: 44px; background: var(--accent); }
+
+/* The captions scroll over the sticky map: pull them up by its height. */
+.panels { position: relative; z-index: 2; margin-top: -100svh; padding: 0 var(--space-6); pointer-events: none; }
+.intro, .panel, .outro { pointer-events: auto; }
+.intro { display: grid; align-content: center; gap: var(--space-4); min-height: 100svh; max-width: 30rem; margin-left: max(var(--space-6), calc((100vw - 1280px) / 2)); }
+.intro h2 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.045em; }
+.intro > p { color: var(--text-secondary); font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
+.stopTitle { margin-top: var(--space-6); font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; letter-spacing: -.02em; }
+.stopBody { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+.panel {
+  display: grid; gap: var(--space-3); width: min(30rem, 100%); margin: 0 0 70svh max(var(--space-6), calc((100vw - 1280px) / 2)); padding: var(--space-6) var(--space-6) var(--space-5);
+  border-radius: 26px; background: color-mix(in oklab, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.7); backdrop-filter: blur(20px) saturate(1.7);
+  box-shadow: 0 30px 60px -30px oklch(25% .08 265 / .45), 0 0 0 1px oklch(100% 0 0 / .65) inset;
+  opacity: .45; transform: scale(.97); transition: opacity .5s var(--ease-standard), transform .6s var(--ease-enter);
+}
+.panel[data-on] { opacity: 1; transform: none; }
+.panel:first-of-type { margin-top: 10svh; }
+.count { color: var(--accent); font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.panel h3 { font-size: clamp(1.5rem, 2.4vw, 2rem); letter-spacing: -.035em; line-height: 1.1; }
+.panel p { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+.src { color: var(--text-secondary); font-size: var(--text-sm) !important; }
+.outro {
+  display: grid; justify-items: start; gap: var(--space-4); width: min(30rem, 100%); margin: 0 0 30svh max(var(--space-6), calc((100vw - 1280px) / 2)); padding: var(--space-8);
+  border-radius: 28px; background: var(--foreground); color: var(--background); box-shadow: 0 40px 80px -40px oklch(20% .08 265 / .7);
+}
+.outro h3 { color: var(--background); font-size: clamp(1.6rem, 2.6vw, 2.2rem); letter-spacing: -.035em; }
+.outro p { color: color-mix(in oklab, var(--background) 75%, transparent); font-size: 1.05rem; }
+
+@media (max-width: 900px) {
+  .vignette { background: linear-gradient(to bottom, var(--background) 0%, transparent 12%, transparent 55%, color-mix(in oklab, var(--background) 70%, transparent) 100%); }
+  .progress { right: 12px; top: 18%; transform: none; }
+  .intro { min-height: 100svh; align-content: end; padding-bottom: 8svh; margin-left: 0; }
+  .panel, .outro { margin-left: 0; margin-bottom: 60svh; }
+  .panel:first-of-type { margin-top: 30svh; }
+}
+@media (prefers-reduced-motion: reduce) { .panel { transition: none; transform: none; } }

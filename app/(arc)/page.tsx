@@ -3,6 +3,7 @@ import { SiteFooter } from "@/components/arc/blocks/site-footer/site-footer";
 import { PlanStory } from "@/components/suaraplan/plan-story";
 import { BrandMark } from "@/components/suaraplan/brand-mark";
 import { Closing, CouncilReveal, MapWall, ResidentBento, TrustStatement } from "@/components/suaraplan/landing/sections";
+import { FlyOver } from "@/components/suaraplan/landing/fly-over";
 import { planDocument } from "@/components/suaraplan/plan-records";
 import styles from "./landing.module.css";
 
@@ -14,12 +15,13 @@ export default function LandingPage() {
         brand={{ name: "SuaraPlan", href: "/", mark: <BrandMark className={styles.headerMark} /> }}
         items={[
           { value: "maps", label: "The maps", href: "#maps" },
+          { value: "flyover", label: "Fly-over", href: "#flyover" },
           { value: "residents", label: "For residents", href: "#residents" },
           { value: "council", label: "For the council", href: "#council" },
           { value: "trust", label: "Why trust it", href: "#trust" },
         ]}
         secondaryAction={{ label: "Council view", href: "/council" }}
-        primaryAction={{ label: "Ask a question", href: "/ask" }}
+        primaryAction={{ label: "Join as a resident", href: "/join" }}
         label="SuaraPlan"
       />
 
@@ -27,6 +29,7 @@ export default function LandingPage() {
         {/* The folder opens the plan; each section after it shows one idea with the plan's own material. */}
         <PlanStory />
         <MapWall />
+        <FlyOver />
         <ResidentBento />
         <CouncilReveal />
         <TrustStatement />

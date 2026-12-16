@@ -21,4 +21,5 @@
 - The only database is the DynamoDB counts table: map ID, counts and a timestamp. Never store message text or anything that identifies a resident.
 - A resident's view (`POST /feedback`) is stored as counts on the `FEEDBACK#<map>` row: stance, language and one issue tag from the fixed list in `ISSUE_TAGS`. The statement is read once by the model to pick the tag and is never stored or logged.
 - The council briefing (`GET /briefing`) ranks issues in code. The model writes only plain sentences, which are dropped if they contain a number, a page or a link.
-- No accounts, external submission or GIS routing.
+- No real accounts, external submission or GIS routing. Resident sign-up (`/join`) is a browser-only simulation: never send, store or log the MyKad number, address, phone or photos; only a first name, section and verified flag stay in localStorage.
+- Voice input uses the browser first, then Amazon Transcribe streaming in ap-southeast-1 through a 60-second link from GET /voice. Never proxy or store audio or transcripts.

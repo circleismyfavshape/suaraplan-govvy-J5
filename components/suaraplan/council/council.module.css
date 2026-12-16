@@ -350,3 +350,20 @@ button.listRow[aria-current="true"] { background: color-mix(in oklab, var(--acce
   .content { padding: 0; max-width: none; }
   .report { border: 0; box-shadow: none; padding: 0; max-width: none; }
 }
+
+/* The AI summary: the one line an officer reads first, set apart from the counts. */
+.summary {
+  position: relative; display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-radius: calc(var(--radius-panel) - 4px); overflow: hidden;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 9%, var(--surface)), color-mix(in oklab, oklch(70% .15 300) 7%, var(--surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 18%, transparent);
+}
+.summary[data-ai]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, oklch(100% 0 0 / .55) 50%, transparent 65%); background-size: 250% 100%;
+  animation: sweep 2.4s .4s var(--ease-standard, ease) 1 both;
+}
+@keyframes sweep { from { background-position: 120% 0; } to { background-position: -40% 0; } }
+.summaryLabel { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: var(--text-sm); font-weight: 600; }
+.summary .overview { margin: 0; font-family: var(--font-display); font-size: clamp(1.1rem, 1.6vw, 1.35rem); font-weight: 500; letter-spacing: -.015em; line-height: 1.4; }
+.kpi:hover { background: color-mix(in oklab, var(--accent) 3%, transparent); }
+@media (prefers-reduced-motion: reduce) { .summary[data-ai]::after { animation: none; } }

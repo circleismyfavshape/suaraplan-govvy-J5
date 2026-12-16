@@ -5,6 +5,9 @@ import { ArrowRight, ChevronDown, ExternalLink, Printer, Sparkles } from "lucide
 import type { Briefing, Language, Pulse, Stance } from "@/app/lib/plan";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
+import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
+import { motion } from "motion/react";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { figure, figures, imageUrl, planDocument, themes } from "../plan-records";
 import { ISSUE_TAGS, STANCES } from "./sample-data";
@@ -96,20 +99,27 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
   return (
     <div className={styles.stack}>
       <div className={styles.kpis}>
-        <Kpi label="Views from residents" value={t.views} note="Concern, question or support, added to a feedback draft" />
-        <Kpi label="Concerns" value={`${share(t.stance.concern, t.views)}%`} note={`${t.stance.concern} of ${t.views} views`} />
-        <Kpi label="Questions asked" value={t.asks} note={t.outside ? `Plus ${t.outside} the plan doesn't cover` : "Each one matched to a map"} />
-        <Kpi label="Open issues" value={open.length} note={issues.length - open.length ? `${issues.length - open.length} responded` : "None responded yet"} onClick={() => go("issues")} />
+        <Kpi index={0} label="Views from residents" value={<AnimatedCounter value={t.views} />} note="Concern, question or support, added to a feedback draft" />
+        <Kpi index={1} label="Concerns" value={<AnimatedCounter value={share(t.stance.concern, t.views)} suffix="%" />} note={`${t.stance.concern} of ${t.views} views`} />
+        <Kpi index={2} label="Questions asked" value={<AnimatedCounter value={t.asks} />} note={t.outside ? `Plus ${t.outside} the plan doesn't cover` : "Each one matched to a map"} />
+        <Kpi index={3} label="Open issues" value={<AnimatedCounter value={open.length} />} note={issues.length - open.length ? `${issues.length - open.length} responded` : "None responded yet"} onClick={() => go("issues")} />
       </div>
 
       <div className={styles.homeGrid}>
         <Panel title="Needs attention" className={styles.attention}
           action={briefing?.ai ? <Badge tone="info" size="sm" dot icon={<Sparkles size={11} aria-hidden="true" />}>AI summary</Badge> : <Badge size="sm">From the counts</Badge>}>
-          {briefing?.overview && <p className={styles.overview} lang={language}>{briefing.overview}</p>}
+          {briefing?.overview && (
+            <motion.div key={briefing.overview} className={styles.summary} data-ai={briefing.ai || undefined}
+              initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: motionTokens.duration.considered, ease: [...motionTokens.ease.enter] as [number, number, number, number] }}>
+              <span className={styles.summaryLabel}><Sparkles size={13} aria-hidden="true" />{briefing.ai ? "Summary of every view so far, written by AI from the counts" : "Summary from the counts"}</span>
+              <p className={styles.overview} lang={language}>{briefing.overview}</p>
+            </motion.div>
+          )}
           {loading ? <div className={styles.skeleton} /> : attention.length ? (
             <ol className={styles.attentionList}>
               {attention.map((issue, index) => (
-                <li key={issue.id}>
+                <motion.li key={issue.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: motionTokens.duration.considered, ease: [...motionTokens.ease.enter] as [number, number, number, number], delay: 0.15 + index * 0.07 }}>
                   <button type="button" onClick={() => go(route.page, issue.id)} aria-label={`Open Rajah ${issue.id}: ${issue.title}`}>
                     <span className={styles.rankNo}>{index + 1}</span>
                     <span className={styles.attentionBody}>
@@ -126,7 +136,7 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
                     </span>
                     <ArrowRight size={18} aria-hidden="true" className={styles.chev} />
                   </button>
-                </li>
+                </motion.li>
               ))}
             </ol>
           ) : <Empty>Nothing open with residents&apos; views. New issues appear here as views come in.</Empty>}
@@ -195,9 +205,11 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
   );
 }
 
-function Kpi({ label, value, note, onClick }: { label: string; value: ReactNode; note: string; onClick?: () => void }) {
+function Kpi({ label, value, note, onClick, index = 0 }: { label: string; value: ReactNode; note: string; onClick?: () => void; index?: number }) {
   const body = <><span className={styles.kpiLabel}>{label}</span><span className={styles.kpiValue}>{value}</span><span className={styles.kpiNote}>{note}</span></>;
-  return onClick ? <button type="button" className={styles.kpi} onClick={onClick}>{body}</button> : <div className={styles.kpi}>{body}</div>;
+  const enter = { initial: { opacity: 0, y: 10, filter: `blur(${motionTokens.blur.subtle}px)` }, animate: { opacity: 1, y: 0, filter: "blur(0px)" },
+    transition: { duration: motionTokens.duration.considered, ease: [...motionTokens.ease.enter] as [number, number, number, number], delay: index * 0.06 } };
+  return onClick ? <motion.button type="button" className={styles.kpi} onClick={onClick} {...enter}>{body}</motion.button> : <motion.div className={styles.kpi} {...enter}>{body}</motion.div>;
 }
 
 /** The limits that change how an officer should read these numbers. Mirrors README "Current limits". */
@@ -206,7 +218,7 @@ export function DataNotes() {
     <section className={styles.notes} aria-labelledby="notes-title">
       <h2 id="notes-title">How to read these numbers</h2>
       <ul>
-        <li><b>Signals, not votes.</b> There are no accounts, so one person can ask several times or add a view to several drafts.</li>
+        <li><b>Signals, not votes.</b> Resident sign-up is simulated in this demo and counts are not tied to it, so one person can ask several times or add a view to several drafts.</li>
         <li><b>The AI can pick the wrong map.</b> Validation stops invented references, but a question can still be counted against a map that doesn&apos;t fit.</li>
         <li><b>Nothing residents wrote is kept.</b> Only the map, the stance, the language and the issue tag are counted.</li>
         <li><b>One plan, closed consultation.</b> This covers the 18 maps of one MBPJ draft, whose consultation closed on 27 Oct 2025.</li>
@@ -421,7 +433,7 @@ export function ReportPage({ issues, pulse, briefing, language, source }: PagePr
         <h3>Notes on the data</h3>
         <p className={styles.dim}>
           {briefing?.ai ? "Summary sentences are written by AI from the counts and the plan's own map summaries; every number, map and page comes from SuaraPlan's records. " : "Summary sentences are templates filled from the counts. "}
-          Counts are signals, not votes: there are no accounts, and a question can be counted against the wrong map. Source: {planDocument.pdf}
+          Counts are signals, not votes: resident sign-up is simulated and counts are not tied to it, and a question can be counted against the wrong map. Source: {planDocument.pdf}
         </p>
         {top[0] && <p className={styles.noPrint}><a href={pageLink(figure(top[0].id).pdf_page)} target="_blank" rel="noreferrer" className={styles.inlineLink}>Open the council&apos;s PDF <ExternalLink size={12} aria-hidden="true" /></a></p>}
       </article>

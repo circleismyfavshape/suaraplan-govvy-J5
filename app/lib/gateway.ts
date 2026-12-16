@@ -1,9 +1,9 @@
 // Keep the API key server-side. Never relay browser cookies, credentials or arbitrary paths.
-export async function forward(request: Request, endpoint: "chat" | "pulse" | "feedback" | "briefing") {
+export async function forward(request: Request, endpoint: "chat" | "pulse" | "feedback" | "briefing" | "voice") {
   const post = endpoint === "chat" || endpoint === "feedback";
-  // Only the briefing takes a query, and only its language.
+  // Only the briefing and voice links take a query, and only a language.
   const lang = new URL(request.url).searchParams.get("lang");
-  const query = endpoint === "briefing" && (lang === "en" || lang === "ms") ? `?lang=${lang}` : "";
+  const query = (endpoint === "briefing" || endpoint === "voice") && (lang === "en" || lang === "ms") ? `?lang=${lang}` : "";
   const base = process.env.SUARAPLAN_API_URL?.replace(/\/+$/, "");
   if (!base) return Response.json({ error: "The plan API is not configured." }, { status: 503 });
 

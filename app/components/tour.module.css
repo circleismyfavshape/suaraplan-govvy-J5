@@ -1,0 +1,56 @@
+.explore { padding: 72px 0 56px; }
+.stage {
+  position: relative; height: min(calc(100svh - 170px), 780px); min-height: 520px; overflow: hidden; border-radius: 30px;
+  background: linear-gradient(#dfe9fb, #f4f7ff); box-shadow: 0 40px 90px -50px oklch(30% .08 265 / .55), 0 0 0 1px var(--border);
+}
+.map { position: absolute; inset: 0; }
+.fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+
+.card {
+  position: absolute; left: 20px; top: 20px; bottom: 20px; z-index: 2; display: grid; grid-template-rows: auto auto 1fr auto; gap: 14px;
+  width: min(410px, calc(100% - 40px)); padding: 20px 22px 16px; border-radius: 24px;
+  background: color-mix(in oklab, var(--surface) 84%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 30px 60px -30px oklch(25% .08 265 / .55), 0 0 0 1px oklch(100% 0 0 / .6) inset;
+}
+.cardTop { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); font-size: .86rem; font-weight: 500; }
+.play { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 0; border-radius: 99px; background: var(--ink); color: var(--background); font: inherit; font-size: .84rem; cursor: pointer; }
+.play svg { width: 12px; height: 12px; fill: currentColor; }
+.play:hover { background: var(--accent); }
+.bars { display: flex; gap: 5px; }
+.bars button { flex: 1; height: 16px; padding: 6px 0; border: 0; background: none; cursor: pointer; }
+.bars button::before { content: ""; display: block; height: 4px; border-radius: 4px; background: var(--border); }
+.bars button { position: relative; }
+.bars i { position: absolute; left: 0; right: 0; top: 6px; height: 4px; border-radius: 4px; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.bars button[data-state="done"] i { transform: scaleX(1); }
+.bars button[data-state="now"] i { animation-name: fill; animation-timing-function: linear; animation-fill-mode: both; }
+@keyframes fill { to { transform: scaleX(1); } }
+.body { overflow-y: auto; animation: rise .5s var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } }
+.body h3 { margin: 0 0 8px; font-size: 1.55rem; line-height: 1.1; font-weight: 600; letter-spacing: -.03em; }
+.body p { margin: 0; font-size: 1rem; line-height: 1.5; color: var(--ink); }
+.src { margin-top: 10px !important; font-size: .88rem !important; color: var(--muted) !important; }
+.src b { color: var(--ink); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.actions :global(.button) { padding: 8px 14px; font-size: .92rem; }
+.nav { display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); }
+.nav button { padding: 4px 2px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.nav button:hover:not(:disabled) { color: var(--accent); }
+.nav button:disabled { opacity: .35; cursor: default; }
+
+.key {
+  position: absolute; right: 16px; bottom: 34px; z-index: 1; display: grid; gap: 6px; padding: 12px 14px; border-radius: 16px; font-size: .8rem;
+  background: color-mix(in oklab, var(--surface) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 12px 30px -16px oklch(25% .08 265 / .45);
+}
+.key span { display: flex; align-items: center; gap: 8px; }
+.key i { flex: none; width: 18px; height: 0; border-top: 3px solid var(--c, var(--ink)); }
+.key i.dash { border-top-style: dashed; }
+.key i.fill { height: 10px; border: 0; background: var(--c); opacity: .55; border-radius: 3px; }
+.note { margin: 14px 0 0; max-width: 70em; color: var(--muted); font-size: .86rem; }
+
+@media (max-width: 760px) {
+  .stage { height: auto; min-height: 0; display: flex; flex-direction: column; border-radius: 24px; }
+  .map { position: relative; height: 58svh; min-height: 340px; }
+  .card { position: relative; inset: auto; width: auto; border-radius: 0; box-shadow: none; background: var(--surface); }
+  .key { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .body { animation: none; } .bars i { animation: none !important; } }

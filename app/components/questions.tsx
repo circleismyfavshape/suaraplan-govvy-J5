@@ -1,16 +1,23 @@
-import type { Send } from "../lib/plan";
-export function Hero({ send }: { send: Send }) {
+import type { Browse, Send } from "../lib/plan";
+import { plan, colour, themeName } from "../lib/plan";
+import { useProfile } from "@/components/suaraplan/resident/profile";
+
+/** The signed-in resident's starting point: a greeting, the ask box, and the maps for their own section first. */
+export function Hero({ send, browse }: { send: Send; browse: Browse }) {
+  const profile = useProfile();
+  const section = profile?.section ?? "Seksyen 19";
+  const mine = plan.figures.filter((f) => f.area === section);
+  const shared = plan.figures.filter((f) => f.area.startsWith("Kawasan"));
   return (
-    <header className="band" id="top">
-      <div className="wrap hero">
-        <h1>
-          The plan is 164 pages. <span>Your voice belongs on one of them.</span>
-        </h1>
+    <header className="r-hero" id="top">
+      <div className="wrap">
+        <p className="r-hello">
+          Selamat datang{profile ? `, ${profile.firstName}` : ""}. <span>Verified resident of {section}</span>
+        </p>
+        <h1>What&apos;s planned for {section}?</h1>
         <p className="lede">
-          MBPJ is replanning Seksyen 19, 51 and 51A in Petaling Jaya: new zoning, road upgrades,
-          public wifi, parks, and development around the stations. SuaraPlan shows you what's
-          proposed, answers your question with the council's own map and page, and lets the council
-          see where residents are speaking up.
+          MBPJ&apos;s draft plan has {mine.length} maps for {section} and {shared.length} for the whole area. Ask about anything in it, in BM or
+          English, and you&apos;ll get the council&apos;s own map and page.
         </p>
         <form
           className="hero-ask"
@@ -22,50 +29,27 @@ export function Hero({ send }: { send: Send }) {
             box.value = "";
           }}
         >
-          <label htmlFor="hero-input">Ask about the plan, in English or BM</label>
+          <label className="visually-hidden" htmlFor="hero-input">Ask about the plan, in English or BM</label>
           <div className="hero-box">
-            <input
-              id="hero-input"
-              type="text"
-              maxLength={4000}
-              autoComplete="off"
-              placeholder="e.g. Taman permainan di Jalan 19/9 akan dibaiki ke?"
-            />
-            <button className="button yellow" type="submit">
-              Ask
-            </button>
-          </div>
-          <div className="hero-try" id="hero-try">
-            <span>Or try</span>
-            <button
-              type="button"
-              onClick={() => send("Taman permainan di Jalan 19/9 akan dibaiki ke?")}
-              lang="ms"
-            >
-              Taman permainan Jalan 19/9
-            </button>
-            <button
-              type="button"
-              onClick={() => send("What is planned around the LRT Asia Jaya station?")}
-            >
-              Around LRT Asia Jaya
-            </button>
-            <button type="button" onClick={() => send("Is the Smart Tunnel still in the plan?")}>
-              The Smart Tunnel
-            </button>
+            <input id="hero-input" type="text" maxLength={4000} autoComplete="off" placeholder="e.g. Taman permainan di Jalan 19/9 akan dibaiki ke?" />
+            <button className="button yellow" type="submit">Ask</button>
           </div>
         </form>
-        <div className="hero-actions">
-          <a className="button ghost" href="#explore">
-            See the plan in 3D
-          </a>
-          <a className="text-link" href="#council">
-            See what residents are asking
-          </a>
+        <div className="r-maps" aria-label={`Maps for ${section}`}>
+          {mine.concat(shared).map((f, i) => (
+            <button key={f.id} type="button" className="r-map" style={{ ...colour(f.theme), animationDelay: `${i * 60}ms` }} onClick={() => browse(f)}>
+              <img src={"/" + f.image_preview} alt="" loading="lazy" />
+              <span className="r-map-meta">
+                <i />
+                {themeName(f.theme)} <small>Rajah {f.id}, page {f.pdf_page}</small>
+              </span>
+              <b>{f.summary_en}</b>
+              {f.area !== section && <small className="r-map-area">Whole plan area</small>}
+            </button>
+          ))}
         </div>
         <p className="closed-note">
-          <b>Historical example.</b> MBPJ's public consultation on this draft ran from 26 Sep to 27
-          Oct 2025 and is closed.{" "}
+          <b>Historical example.</b> MBPJ&apos;s public consultation on this draft ran from 26 Sep to 27 Oct 2025 and is closed.{" "}
           <span lang="ms">Contoh sejarah: konsultasi ini telah ditutup.</span>
         </p>
       </div>

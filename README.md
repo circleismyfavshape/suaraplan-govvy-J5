@@ -91,7 +91,7 @@ B1.3 and B1.5 have the most detail: their road items, costs and phases come from
 ```mermaid
 flowchart LR
     R[Resident's browser] -->|website| CF[Amazon CloudFront + private S3 bucket]
-    R -->|POST /chat, POST /feedback,<br/>GET /pulse, GET /briefing| AG[Amazon API Gateway<br/>API key + usage plan]
+    R -->|POST /chat, POST /feedback,<br/>GET /pulse, GET /briefing, GET /voice| AG[Amazon API Gateway<br/>API key + usage plan]
     AG --> L[AWS Lambda<br/>Python 3.13]
     L -->|Converse API, tool use| B[Amazon Bedrock<br/>Amazon Nova 2 Lite]
     L --> C[(Checked catalogue<br/>figures.json, proposals.json)]
@@ -127,8 +127,9 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 | --- | --- |
 | Amazon Bedrock | Runs Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`, a global cross-Region inference profile) through the Converse API with tool use. Two calls: a classifier that picks the map, and, for follow-ups, a narrow explainer that sees only that one map's checked entry. |
 | AWS Lambda | One Python 3.13 function (`backend/chat/app.py`, 512 MB, 25 s timeout): calls Bedrock, validates the output, builds every reply from the checked catalogue, and serves the council counts. |
-| Amazon API Gateway | REST API with `POST /chat`, `POST /feedback`, `GET /pulse` and `GET /briefing`. Needs an API key. A usage plan limits it to 2 requests a second (burst 5) and 1,000 a day. CORS only allows the CloudFront site. |
+| Amazon API Gateway | REST API with `POST /chat`, `POST /feedback`, `GET /pulse`, `GET /briefing` and `GET /voice`. Needs an API key. A usage plan limits it to 2 requests a second (burst 5) and 1,000 a day. CORS only allows the CloudFront site. |
 | Amazon DynamoDB | On-demand table of counts per map, split by English and BM. It never stores names or message text. |
+| Amazon Transcribe | Streaming speech-to-text for voice input when the browser has none, in English (en-US) or Malay (ms-MY), in ap-southeast-1. The browser streams to it directly through a 60-second signed link; nothing is stored. |
 | Amazon S3 | Private bucket holding the website, plan data and map images. |
 | Amazon CloudFront | Serves the site over HTTPS from the private bucket through Origin Access Control. |
 | AWS SAM and AWS CloudFormation | `infra/template.yaml` defines the application stack, and `infra/github-frontend-deploy.yaml` defines the frontend deployment role. |
@@ -355,13 +356,15 @@ See [REDEPLOY.md](REDEPLOY.md) for the sandbox configuration and local deploymen
 - **One plan.** SuaraPlan covers the 18 proposal maps of this one MBPJ draft. Other plans need their own catalogue, built the same way from their PDF.
 - **Closed consultation.** The feedback draft can only be copied. There is no submission to the council.
 - **The council view is public.** It shows counts only, and it has no sign-in. Officer statuses, team assignments and notes are saved in the browser they were made in, so they are not shared between officers yet. The view loads with one request: the briefing carries the counts.
-- **Not yet checked:** voice input with a real microphone, and every PDF link landing on the right page in every browser. Copying the draft to the clipboard is checked in headless Edge by `tests/browser_check.mjs`.
+- **Resident sign-up is simulated.** Joining asks for a phone code, an address, a MyKad number and two photos, but it all runs in the browser: the demo code is 246810, the MyKad number is only checked for a valid format and date, and the photos are never uploaded. Only a first name, a section and a "verified" flag are kept, in that browser's storage. Counts are not tied to sign-up, so they are signals, not votes. Don't use a real MyKad.
+- **Voice falls back to Amazon Transcribe in Singapore.** The browser's own speech recognition is used first. Where it's missing or refuses (Firefox, some in-app browsers, no Malay), the microphone audio streams from the browser to Amazon Transcribe in ap-southeast-1, through a 60-second link the API signs. Transcribe streaming for Malay isn't offered in Malaysia yet. The audio and words aren't stored; each tap is capped at 60 seconds.
+- **Not yet checked:** voice input with a real microphone in every browser (the Transcribe path is checked with recorded speech in English and Malay mode), and every PDF link landing on the right page in every browser. Copying the draft to the clipboard is checked in headless Edge by `tests/browser_check.mjs`.
 - **Road items are in English only.** The itemised list on the B1.3 and B1.5 cards comes from the hand-verified record, which is written in English, so it is not translated in a BM reply.
 - **The daily limit is shared.** Every visitor uses the same API key and the same 1,000 requests a day. A question uses two (the answer, then the refreshed counts), so the site answers about 450 questions a day.
 - **Explanations of the other 16 maps are thinner.** Only B1.3 and B1.5 have a hand-verified record. For the rest, the model explains from the caption and the words printed on the map, which carry no order. The number checks stop invented figures, but the wording can still be loose.
 - **The model can still pick the wrong map.** Validation stops it from inventing a reference, and corrects known traps such as station names printed on the zoning maps, but it can't catch every valid map that doesn't fit.
 
-Moving to production would need the council's own feeds, a review of the catalogue by planners, sign-in for the council view, and a way to submit feedback through the council's official channel.
+Moving to production would need the council's own feeds, a review of the catalogue by planners, real identity checks for residents (such as MyDigital ID) in place of the simulated sign-up, sign-in for the council view, and a way to submit feedback through the council's official channel.
 
 ## Project history
 

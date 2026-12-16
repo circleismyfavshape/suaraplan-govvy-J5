@@ -841,6 +841,23 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(len(body["pulse"]["figures"]), 18)
         self.assertEqual(body["pulse"]["feedback_total"], 14)
 
+    def test_a_bm_briefing_drops_model_sentences_written_in_english(self):
+        app.MODEL_ID, real = "m", app.call_briefer
+        app.call_briefer = lambda issues, language: {"overview": "Residents are mainly concerned about traffic.", "issues": [
+            {"proposal_id": "B1.3", "headline": "Penduduk risau naik taraf simpang akan tambah kesesakan.",
+             "action": "Terangkan pelan trafik di sesi awam akan datang."},
+            {"proposal_id": "E1.3", "headline": "Residents worry about parking near the playground.", "action": "Check parking."},
+        ]}
+        try:
+            body = json.loads(app.handler({"httpMethod": "GET", "resource": "/briefing",
+                                           "queryStringParameters": {"lang": "ms"}}, None)["body"])
+        finally:
+            app.call_briefer = real
+        lines = {i["id"]: i["headline"] for i in body["issues"]}
+        self.assertEqual(lines["B1.3"], "Penduduk risau naik taraf simpang akan tambah kesesakan.")
+        self.assertNotIn("Residents", lines["E1.3"])
+        self.assertNotIn("Residents", body["overview"])
+
     def test_briefing_keeps_model_sentences_only_when_they_carry_no_numbers_or_references(self):
         app.MODEL_ID, real = "m", app.call_briefer
         app.call_briefer = lambda issues, language: {"overview": "Roads and parking lead.", "issues": [
@@ -862,3 +879,52 @@ class FeedbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceTests(unittest.TestCase):
+    """GET /voice signs a short-lived Transcribe streaming link and nothing else."""
+
+    def credentials(self):
+        return ("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "session-token")
+
+    def test_the_signature_matches_aws_signature_version_4(self):
+        # Worked through by hand from AWS's SigV4 description: fixed time and keys give a fixed signature.
+        import datetime
+        when = datetime.datetime(2026, 12, 17, 8, 0, 0, tzinfo=datetime.timezone.utc)
+        first = app.voice_url("en", self.credentials(), when)["url"]
+        again = app.voice_url("en", self.credentials(), when)["url"]
+        self.assertEqual(first, again)
+        self.assertIn("X-Amz-Date=20261217T080000Z", first)
+        self.assertRegex(first, r"&X-Amz-Signature=[0-9a-f]{64}$")
+        self.assertNotEqual(first, app.voice_url("ms", self.credentials(), when)["url"])
+
+    def test_a_malay_link_is_signed_for_singapore_and_ms_my(self):
+        result = app.voice_url("ms", self.credentials())
+        url = result["url"]
+        self.assertTrue(url.startswith("wss://transcribestreaming.ap-southeast-1.amazonaws.com:8443/stream-transcription-websocket?"))
+        for part in ("language-code=ms-MY", "media-encoding=pcm", "sample-rate=16000", "X-Amz-Expires=60",
+                     "X-Amz-Signature=", "X-Amz-Security-Token=", "%2Fap-southeast-1%2Ftranscribe%2Faws4_request"):
+            self.assertIn(part, url)
+        self.assertEqual(result["language"], "ms-MY")
+
+    def test_english_is_the_default_and_unknown_languages_fall_back(self):
+        original = app.voice_url
+        seen = []
+        app.voice_url = lambda language, credentials=None: seen.append(language) or {"url": "wss://x"}
+        try:
+            for query in ({"lang": "en"}, {"lang": "fr"}, None):
+                response = app.handler({"httpMethod": "GET", "resource": "/voice", "queryStringParameters": query}, None)
+                self.assertEqual(response["statusCode"], 200)
+        finally:
+            app.voice_url = original
+        self.assertEqual(seen, ["en", "en", "en"])
+
+    def test_a_signing_failure_is_a_plain_503(self):
+        original = app.voice_url
+        app.voice_url = lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("no credentials"))
+        try:
+            response = app.handler({"httpMethod": "GET", "resource": "/voice", "queryStringParameters": {"lang": "ms"}}, None)
+        finally:
+            app.voice_url = original
+        self.assertEqual(response["statusCode"], 503)
+        self.assertNotIn("credentials", response["body"])

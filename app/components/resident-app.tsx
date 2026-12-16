@@ -166,7 +166,7 @@ export function ResidentApp() {
   }
   return (
     <>
-      <Hero send={askFromTop} />
+      <Hero send={askFromTop} browse={browse} />
       <Tour
         browse={browse}
         send={askFromTop}

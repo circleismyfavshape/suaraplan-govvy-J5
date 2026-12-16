@@ -184,6 +184,11 @@ Resources:
                 - dynamodb:UpdateItem
                 - dynamodb:Scan
               Resource: !GetAtt PulseTable.Arn
+            # Lets the function sign 60-second voice links. The browser streams to Transcribe; nothing is stored.
+            - Sid: SignVoiceInputLinks
+              Effect: Allow
+              Action: transcribe:StartStreamTranscriptionWebSocket
+              Resource: '*'
       Events:
         Chat:
           Type: Api
@@ -208,6 +213,12 @@ Resources:
           Properties:
             RestApiId: !Ref SuaraPlanApi
             Path: /briefing
+            Method: GET
+        Voice:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SuaraPlanApi
+            Path: /voice
             Method: GET
 
 Outputs:

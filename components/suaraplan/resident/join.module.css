@@ -1,0 +1,121 @@
+/* Resident sign-up. A quiet rail on the left that tracks the steps; one card at a time on the right. */
+
+.page { display: grid; grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr); min-height: 100svh; background: var(--background); }
+
+.rail {
+  position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-8); padding: var(--space-8) clamp(var(--space-6), 4vw, var(--space-12));
+  color: white; overflow: hidden;
+  background: radial-gradient(120% 80% at 0% 0%, oklch(58% .2 262) 0%, transparent 60%), radial-gradient(90% 70% at 100% 100%, oklch(62% .16 300) 0%, transparent 60%), oklch(32% .09 265);
+}
+.rail::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .12;
+  background-image: linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px); background-size: 44px 44px;
+  mask-image: radial-gradient(70% 60% at 30% 40%, black, transparent);
+}
+.brand { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; color: white; font-weight: 600; text-decoration: none; font-size: var(--text-lg); }
+.railBody { position: relative; z-index: 1; align-self: center; display: grid; gap: var(--space-5); max-width: 26rem; }
+.railBody h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); color: white; }
+.railBody > p { color: oklch(100% 0 0 / .78); font-size: var(--text-lg); }
+.steps { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: center; gap: var(--space-3); color: oklch(100% 0 0 / .55); font-weight: 500; transition: color .4s var(--ease-standard); }
+.steps li[data-state] { color: white; }
+.stepIcon {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid oklch(100% 0 0 / .3);
+  transition: background .4s var(--ease-standard), border-color .4s var(--ease-standard), transform .4s var(--ease-enter);
+}
+.steps li[data-state="now"] .stepIcon { border-color: white; background: oklch(100% 0 0 / .14); transform: scale(1.08); }
+.steps li[data-state="done"] .stepIcon { border-color: transparent; background: white; color: oklch(40% .15 262); }
+.demoNote { position: relative; z-index: 1; display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: oklch(100% 0 0 / .75); font-size: var(--text-sm); max-width: 26rem; }
+.demoNote svg { flex: none; margin-top: 3px; }
+
+.main { position: relative; display: grid; place-items: center; padding: var(--space-12) var(--space-6); }
+.progress { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--border-subtle); display: none; }
+.progress i { display: block; height: 100%; background: var(--accent); transition: width .5s var(--ease-enter); }
+.card { display: grid; gap: var(--space-6); width: min(100%, 30rem); }
+.form { display: grid; gap: var(--space-5); }
+.head { display: grid; gap: var(--space-2); }
+.head h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); }
+.head p { color: var(--text-secondary); font-size: var(--text-lg); }
+.head strong { color: var(--foreground); font-weight: 500; }
+.center { justify-items: center; text-align: center; }
+.bigIcon { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--space-2); border-radius: 18px; background: var(--accent-subtle); color: var(--accent-strong); }
+.needs { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.needs li { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-4); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.needs li svg { flex: none; color: var(--accent); }
+.needs b { font-weight: 600; }
+.actions { display: grid; gap: var(--space-3); }
+.wide { width: 100%; }
+.small { color: var(--text-secondary); font-size: var(--text-sm); text-align: center; }
+.back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin: 0 0 calc(var(--space-2) * -1); padding: 4px 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.back:hover { color: var(--foreground); }
+.field { display: grid; gap: var(--space-2); }
+.label { font-size: var(--text-sm); font-weight: 500; }
+.hint { color: var(--text-secondary); font-size: var(--text-sm); }
+.error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.linkish { justify-self: center; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--text-sm); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.demoCode { margin: 0; padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--accent-subtle); color: var(--accent-strong); font-size: var(--text-sm); }
+.demoCode b { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+
+/* A drawn MyKad that fills in as the resident types. */
+.mykad {
+  position: relative; display: grid; aspect-ratio: 1.586; padding: var(--space-5); border-radius: 18px; overflow: hidden; color: oklch(30% .06 265);
+  background: linear-gradient(135deg, oklch(90% .05 255), oklch(94% .04 310)); box-shadow: 0 18px 40px -22px oklch(35% .1 265 / .6), inset 0 0 0 1px oklch(100% 0 0 / .6);
+}
+.mykad::before { content: ""; position: absolute; inset: -40%; background: conic-gradient(from 200deg, transparent, oklch(100% 0 0 / .45), transparent 30%); animation: sheen 6s linear infinite; }
+@keyframes sheen { to { transform: rotate(1turn); } }
+.mykadTop { position: relative; font-weight: 700; font-size: var(--text-lg); }
+.mykadTop small { margin-left: 8px; font-weight: 500; font-size: 11px; opacity: .7; }
+.mykadChip { position: absolute; left: var(--space-5); top: 34%; width: 44px; height: 34px; border-radius: 7px; background: linear-gradient(135deg, #e3c46d, #c9a548); }
+.mykadNo { position: absolute; left: var(--space-5); bottom: 30%; font-family: var(--font-display); font-size: clamp(1rem, 3.4vw, 1.35rem); font-weight: 600; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.mykadName { position: absolute; left: var(--space-5); bottom: 16%; font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .04em; opacity: .85; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mykadFace { position: absolute; right: var(--space-5); top: 26%; width: 24%; aspect-ratio: 4 / 5; border-radius: 10px; background: radial-gradient(circle at 50% 38%, oklch(70% .05 260) 22%, transparent 23%), radial-gradient(ellipse at 50% 100%, oklch(70% .05 260) 42%, transparent 43%), oklch(85% .04 260); }
+
+.photos { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--space-4); }
+.slot {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1.586; overflow: hidden; border: 1.5px dashed var(--border-strong); border-radius: 18px;
+  background: var(--surface-muted); color: var(--text-secondary); cursor: pointer; transition: border-color .2s, background .2s;
+}
+.slot:hover { border-color: var(--accent); background: var(--accent-subtle); }
+.slot:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.slot[data-round] { aspect-ratio: auto; }
+.slot[data-filled] { border-style: solid; border-color: var(--border); }
+.slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fileInput { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.slotEmpty { display: grid; justify-items: center; gap: 6px; font-size: var(--text-sm); }
+.slotLabel { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 8px; border-radius: 99px; background: oklch(100% 0 0 / .9); color: var(--foreground); font-size: 12px; font-weight: 500; pointer-events: none; }
+
+/* The simulated check: a scan line over both photos, then a match line between them. */
+.scan { display: grid; grid-template-columns: 1.4fr auto 1fr; align-items: center; gap: var(--space-3); }
+.scanImg { position: relative; aspect-ratio: 1.586; overflow: hidden; border-radius: 16px; background: var(--surface-muted); }
+.scanRound { aspect-ratio: 1; border-radius: 50%; }
+.scanImg img { width: 100%; height: 100%; object-fit: cover; }
+.scanImg i { position: absolute; left: 0; right: 0; height: 30%; background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--accent) 45%, transparent), transparent); animation: scanline 1.4s ease-in-out infinite alternate; }
+@keyframes scanline { from { top: -30%; } to { top: 100%; } }
+.match { display: flex; gap: 4px; }
+.match span { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); animation: blink 1s infinite; }
+.match span:nth-child(2) { animation-delay: .2s; } .match span:nth-child(3) { animation-delay: .4s; }
+.match[data-on] span { background: var(--success); animation: none; }
+@keyframes blink { 50% { opacity: .25; } }
+.checks { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.checks li { display: flex; align-items: center; gap: var(--space-3); color: var(--text-muted); transition: color .3s; }
+.checks li[data-state] { color: var(--foreground); }
+.checks li > span { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-strong); color: white; transition: background .3s, border-color .3s; }
+.checks li[data-state="now"] > span { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+.checks li[data-state="done"] > span { background: var(--success); border-color: var(--success); }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+.doneTick { display: grid; place-items: center; width: 76px; height: 76px; margin-bottom: var(--space-3); border-radius: 50%; background: var(--success); color: white; box-shadow: 0 0 0 10px color-mix(in oklab, var(--success) 15%, transparent); }
+.idCard { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-resting); }
+.idCard div { display: grid; flex: 1; }
+.idCard b { font-weight: 600; }
+.idCard span { color: var(--text-secondary); font-size: var(--text-sm); }
+
+@media (max-width: 860px) {
+  .page { grid-template-columns: 1fr; }
+  .rail { grid-template-rows: auto; padding: var(--space-5) var(--space-6); gap: var(--space-3); }
+  .railBody { display: none; }
+  .progress { display: block; }
+  .main { place-items: start center; padding: var(--space-8) var(--space-5) var(--space-12); }
+}
+@media (max-width: 420px) { .photos { grid-template-columns: 1fr 1fr; } .scan { grid-template-columns: 1fr auto 0.8fr; } }
+@media (prefers-reduced-motion: reduce) { .mykad::before, .scanImg i, .match span, .checks li[data-state="now"] > span { animation: none; } }

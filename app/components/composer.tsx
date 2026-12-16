@@ -1,6 +1,8 @@
 /// <reference types="dom-speech-recognition" />
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Send } from "../lib/plan";
+import { getVoiceUrl } from "../lib/api";
+import { startTranscribe, type VoiceSession } from "../lib/transcribe";
 
 const LISTENING = "Listening. Speak now.";
 const VOICE_ERRORS: Record<string, string> = {
@@ -14,6 +16,8 @@ const VOICE_ERRORS: Record<string, string> = {
   "language-not-supported":
     "This browser can't recognise that language. Try the other one, or type instead.",
 };
+// When the browser's own speech service refuses, the same tap is retried through Amazon Transcribe instead.
+const USE_FALLBACK = new Set(["network", "service-not-allowed", "language-not-supported"]);
 function autosize(box: HTMLTextAreaElement) {
   box.style.height = "auto";
   box.style.height = Math.min(box.scrollHeight, 180) + "px";
@@ -37,20 +41,67 @@ export function Composer({
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState("");
   const recognition = useRef<SpeechRecognition | null>(null);
+  const cloud = useRef<VoiceSession | null>(null);
+  // Set once the browser's speech service has refused: later taps go straight to Transcribe.
+  const useCloud = useRef(false);
   useEffect(() => {
-    setSupported(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
+    const builtIn = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    useCloud.current = !builtIn;
+    setSupported(builtIn || (!!navigator.mediaDevices?.getUserMedia && typeof WebSocket !== "undefined"));
     return () => {
       recognition.current?.abort();
       recognition.current = null;
+      cloud.current?.stop();
+      cloud.current = null;
     };
   }, []);
   useEffect(() => {
-    if (busy) recognition.current?.stop();
+    if (busy) {
+      recognition.current?.stop();
+      cloud.current?.stop();
+    }
   }, [busy]);
+
+  /** Listens through Amazon Transcribe (Singapore). Used when the browser can't recognise speech itself. */
+  async function listenInCloud() {
+    const box = input.current!;
+    const before = box.value.trim();
+    const wave = document.getElementById("wave");
+    setListening(true);
+    setStatus(LISTENING);
+    let over = false;
+    const session = await startTranscribe(
+      language === "ms-MY" ? "ms" : "en",
+      getVoiceUrl,
+      (heard) => {
+        box.value = (before ? before + " " : "") + heard;
+        autosize(box);
+      },
+      (error) => {
+        wave?.classList.remove("hearing");
+        over = true;
+        cloud.current = null;
+        setListening(false);
+        setStatus(error ?? (box.value.trim() !== before ? "Check the text, then press Send." : "Didn't hear anything. Tap Speak and try again."));
+        box.focus({ preventScroll: true });
+      },
+      (hearing) => wave?.classList.toggle("hearing", hearing),
+    );
+    if (!over) cloud.current = session;
+  }
 
   function toggle() {
     if (recognition.current) {
       recognition.current.stop();
+      return;
+    }
+    if (cloud.current) {
+      cloud.current.stop();
+      return;
+    }
+    if (listening) return; // a cloud session is still starting
+    if (useCloud.current) {
+      void listenInCloud();
       return;
     }
     const box = input.current!;
@@ -70,12 +121,20 @@ export function Composer({
     const wave = document.getElementById("wave");
     speech.onsoundstart = () => wave?.classList.add("hearing");
     speech.onsoundend = () => wave?.classList.remove("hearing");
-    speech.onerror = (e) =>
+    let switching = false;
+    speech.onerror = (e) => {
+      if (USE_FALLBACK.has(e.error)) {
+        // The browser's speech service can't help (offline service, blocked, or no Malay): use Transcribe instead.
+        useCloud.current = true;
+        switching = true;
+        return;
+      }
       setStatus(
         e.error === "aborted"
           ? ""
           : VOICE_ERRORS[e.error] || "Voice input stopped. Type instead, or try again.",
       );
+    };
     function finish() {
       wave?.classList.remove("hearing");
       if (recognition.current !== speech) return;
@@ -88,6 +147,10 @@ export function Composer({
             ? "Check the text, then press Send."
             : "",
       );
+      if (switching) {
+        void listenInCloud();
+        return;
+      }
       box.focus({ preventScroll: true });
     }
     speech.onend = finish;
@@ -177,6 +240,7 @@ export function Composer({
                 aria-pressed={language === lang}
                 onClick={() => {
                   recognition.current?.stop();
+                  cloud.current?.stop();
                   setLanguage(lang);
                 }}
               >
@@ -196,6 +260,8 @@ export function Composer({
           onClick={() => {
             recognition.current?.abort();
             recognition.current = null;
+            cloud.current?.stop();
+            cloud.current = null;
             setListening(false);
             setStatus("");
             const box = input.current!;

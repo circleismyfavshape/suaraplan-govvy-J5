@@ -1147,7 +1147,7 @@ For each map write:
 - action: one practical next step the planning team could take, such as explaining a point more clearly at a public session or checking an issue in the response report.
 Also write overview: one sentence on the overall picture.
 
-Rules: never write digits or numbers of any kind, never mention page numbers, map codes or links (the application adds those), never quote residents, never promise what the council will do, and never add facts that are not in the summary. Write in {language}. Keep each sentence under 30 words."""
+Rules: never write digits or numbers of any kind, never mention page numbers, map codes or links (the application adds those), never quote residents, never promise what the council will do, and never add facts that are not in the summary. Write every sentence in {language} only, even though the field names and this brief are in English. Keep each sentence under 30 words."""
 
 BRIEFING_TOOL = {
     "tools": [{"toolSpec": {
@@ -1243,12 +1243,15 @@ def fallback_briefing(issues, language):
 _UNSAFE_BRIEFING = re.compile(r"\d|https?:|www\.|\b(rajah|figure|page|halaman|mukasurat)\b", re.IGNORECASE)
 
 
-def clean_briefing_line(value):
-    """A model sentence is kept only if it is short, has no numbers or references, and is not empty."""
+def clean_briefing_line(value, language=None):
+    """A model sentence is kept only if it is short, has no numbers or references, is not empty, and is in the
+    language asked for (the model sometimes answers a BM request in English)."""
     if not isinstance(value, str):
         return None
     text = re.sub(r"\s+", " ", value).strip()
     if not text or len(text) > MAX_BRIEFING_CHARS or _UNSAFE_BRIEFING.search(text):
+        return None
+    if language and _language_evidence(text) not in (None, language):
         return None
     return text
 
@@ -1293,10 +1296,11 @@ def briefing(language, summary=None, now=None):
                 written = {item.get("proposal_id"): item for item in raw.get("issues", []) if isinstance(item, dict)}
                 for line in lines:
                     item = written.get(line["proposal_id"], {})
-                    headline, action = clean_briefing_line(item.get("headline")), clean_briefing_line(item.get("action"))
+                    headline = clean_briefing_line(item.get("headline"), language)
+                    action = clean_briefing_line(item.get("action"), language)
                     if headline and action:
                         line["headline"], line["action"], ai = headline, action, True
-                overview = clean_briefing_line(raw.get("overview")) or overview
+                overview = clean_briefing_line(raw.get("overview"), language) or overview
             except Exception:  # noqa: BLE001 - the template briefing still stands
                 logger.exception("Briefing call failed")
         _briefing_cache[key] = (now, (overview, lines, ai))
@@ -1308,6 +1312,44 @@ def briefing(language, summary=None, now=None):
                    for issue in issues],
         "pulse": summary,
     }
+
+
+# Voice input fallback. Browsers without built-in speech recognition stream microphone audio straight to Amazon
+# Transcribe over a WebSocket. This only signs a 60-second link for that one request; no audio passes through here.
+# Malay streaming isn't offered in every Region, so it runs in Singapore.
+TRANSCRIBE_REGION = os.environ.get("TRANSCRIBE_REGION", "ap-southeast-1")
+VOICE_LANGUAGES = {"en": "en-US", "ms": "ms-MY"}
+VOICE_SAMPLE_RATE = 16000
+
+
+def voice_url(language, credentials=None, now=None):
+    """A presigned wss:// link for Amazon Transcribe streaming, valid for 60 seconds (AWS Signature Version 4, query form).
+
+    credentials is (access key, secret key, session token); by default the function's own role, from its environment."""
+    import datetime
+    import hashlib
+    import hmac
+    from urllib.parse import quote
+
+    key_id, secret, token = credentials or (os.environ["AWS_ACCESS_KEY_ID"], os.environ["AWS_SECRET_ACCESS_KEY"],
+                                            os.environ.get("AWS_SESSION_TOKEN"))
+    stamp = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    day, host, path = stamp[:8], f"transcribestreaming.{TRANSCRIBE_REGION}.amazonaws.com:8443", "/stream-transcription-websocket"
+    scope = f"{day}/{TRANSCRIBE_REGION}/transcribe/aws4_request"
+    params = {"X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Credential": f"{key_id}/{scope}", "X-Amz-Date": stamp,
+              "X-Amz-Expires": "60", "X-Amz-SignedHeaders": "host", "language-code": VOICE_LANGUAGES[language],
+              "media-encoding": "pcm", "sample-rate": str(VOICE_SAMPLE_RATE)}
+    if token:
+        params["X-Amz-Security-Token"] = token
+    query = "&".join(f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}" for k, v in sorted(params.items()))
+    canonical = "\n".join(["GET", path, query, f"host:{host}\n", "host", hashlib.sha256(b"").hexdigest()])
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", stamp, scope, hashlib.sha256(canonical.encode()).hexdigest()])
+    signing_key = ("AWS4" + secret).encode()
+    for part in (day, TRANSCRIBE_REGION, "transcribe", "aws4_request"):
+        signing_key = hmac.new(signing_key, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(signing_key, to_sign.encode(), hashlib.sha256).hexdigest()
+    return {"url": f"wss://{host}{path}?{query}&X-Amz-Signature={signature}", "sample_rate": VOICE_SAMPLE_RATE,
+            "language": VOICE_LANGUAGES[language], "expires_in": 60}
 
 
 def _http(status, payload):
@@ -1370,6 +1412,13 @@ def handler(event, context):
         except Exception:  # noqa: BLE001
             logger.exception("Briefing failed")
             return _http(502, {"error": "The briefing could not be loaded."})
+    if method == "GET" and route == "voice":
+        language = (event.get("queryStringParameters") or {}).get("lang", "en")
+        try:
+            return _http(200, voice_url(language if language in VOICE_LANGUAGES else "en"))
+        except Exception:  # noqa: BLE001
+            logger.exception("Voice link could not be signed")
+            return _http(503, {"error": "Voice input isn't available right now. Type instead."})
     if method == "GET":
         try:
             return _http(200, pulse())
