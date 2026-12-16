@@ -1,0 +1,17 @@
+.panel {
+  display: grid; gap: var(--space-8);
+  width: min(100%, 26rem); padding: var(--space-8);
+  border: 1px solid var(--border); border-radius: var(--radius-surface);
+  background: var(--surface-raised); box-shadow: var(--shadow-floating);
+  overflow: hidden;
+}
+.step { display: grid; gap: var(--space-6); }
+.form { display: grid; gap: var(--space-5); }
+.head { display: grid; gap: var(--space-2); }
+.head h1 { font-size: var(--text-2xl); }
+.head p { color: var(--text-secondary); font-size: var(--text-sm); }
+.head strong { color: var(--foreground); font-weight: 500; overflow-wrap: anywhere; }
+.actions { display: grid; gap: var(--space-2); }
+.wide { width: 100%; }
+.tick { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: var(--radius-pill); background: var(--accent-subtle); color: var(--accent-strong); }
+@media (max-width: 420px) { .panel { padding: var(--space-6); } }

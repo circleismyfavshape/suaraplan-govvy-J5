@@ -1,0 +1,41 @@
+.root { display: grid; gap: var(--space-10); justify-items: center; }
+.panel {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: var(--space-16);
+  width: 100%;
+}
+.copy { display: grid; gap: var(--space-4); align-content: start; }
+.copy h3 { font-size: var(--text-3xl); }
+.lede { color: var(--text-secondary); font-size: var(--text-lg); max-width: 32ch; }
+.points { display: grid; gap: var(--space-5); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.points li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4); align-items: start; }
+.points strong { display: block; font-weight: 600; }
+.points li > span:last-child span { display: block; color: var(--text-secondary); font-size: var(--text-sm); max-width: 40ch; }
+.icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-control); background: var(--accent-subtle); color: var(--accent-strong); }
+
+/* Resident preview: a phone-width column of map cards on a soft wash. */
+.phone {
+  display: grid; gap: var(--space-4); justify-self: center;
+  width: min(100%, 22rem); padding: var(--space-4);
+  border: 1px solid var(--border); border-radius: calc(var(--radius-surface) + var(--space-2));
+  background: var(--arc-gradient-soft);
+  box-shadow: var(--shadow-raised);
+}
+.thumb { width: 100%; height: 9.5rem; object-fit: cover; object-position: center 35%; }
+.details { display: grid; gap: var(--space-3); }
+.details img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius-control); background: var(--surface-muted); }
+.details p { font-size: var(--text-sm); color: var(--text-secondary); }
+.details a { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--accent-strong); font-weight: 500; text-decoration: none; }
+
+/* Council preview: a desktop panel with metric cards and a chart. */
+.desk {
+  display: grid; gap: var(--space-4); padding: var(--space-6);
+  border: 1px solid var(--border); border-radius: var(--radius-surface);
+  background: var(--surface-raised); box-shadow: var(--shadow-raised);
+}
+.deskHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-weight: 600; font-family: var(--font-display); }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+@media (max-width: 880px) {
+  .panel { grid-template-columns: 1fr; gap: var(--space-10); }
+  .metrics { grid-template-columns: 1fr; }
+}

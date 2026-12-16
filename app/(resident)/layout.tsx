@@ -5,7 +5,7 @@ import "@fontsource/overpass/600.css";
 import "@fontsource/overpass/800.css";
 import "@fontsource/overpass/900.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import "./globals.css";
+import "../globals.css";
 
 const title = "SuaraPlan by Govvy";
 const site = process.env.SUARAPLAN_SITE_URL || "https://d3b0vix8fuzkad.cloudfront.net/";
