@@ -1,4 +1,4 @@
-import { ResidentApp } from "./components/resident-app";
+import { ResidentApp } from "../components/resident-app";
 export default function Home() {
   return (
     <>

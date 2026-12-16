@@ -1,0 +1,179 @@
+/* Arc's dark theme, scoped to this page: the same token names, so Arc components inside render dark. Values mirror foundation.css. */
+.scope {
+  color-scheme: dark;
+  --background: oklch(15% .012 230);
+  --surface: oklch(21.5% .01 230);
+  --surface-raised: oklch(24% .01 230);
+  --surface-muted: oklch(26% .01 230);
+  --foreground: oklch(96% 0 0);
+  --text-secondary: oklch(77% .01 230);
+  --text-muted: oklch(64% .01 230);
+  --border: oklch(29% .01 230);
+  --border-subtle: oklch(25% .01 230);
+  --border-strong: oklch(40% .01 230);
+  --accent: #6ba3ff;
+  --accent-strong: #a4c7ff;
+  --accent-subtle: rgb(5 98 239 / .22);
+  --tone-green: oklch(79% .14 162);
+  --tone-amber: oklch(83% .12 78);
+  --success: var(--tone-green);
+  --warning: var(--tone-amber);
+  --shadow-resting: 0 1px 2px oklch(0% 0 0 / .18);
+  /* The folder's plastic. */
+  --tint: oklch(62% .085 212);
+  --paper: oklch(96% .004 230);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.top {
+  position: fixed; inset: 0 0 auto; z-index: 30;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-4) clamp(var(--space-4), 4vw, var(--space-12));
+  background: linear-gradient(var(--background), transparent);
+}
+.brand { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--foreground); text-decoration: none; font-family: var(--font-display); font-weight: 600; letter-spacing: var(--tracking-display); }
+
+/* The track is tall; the stage sticks while the track scrolls past it. */
+.track { position: relative; height: 820svh; }
+.stage {
+  --w: min(25vw, 44svh, 340px);
+  --h: calc(var(--w) * 1.38);
+  --open-shift: -22vw;
+  --grow: .2;
+  position: sticky; top: 0; height: 100svh; overflow: hidden;
+}
+.glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(48% 44% at 40% 52%, color-mix(in oklab, var(--tint) 16%, transparent), transparent 72%); }
+
+/* Folder geometry. --enter brings it up, --open slides it left while the cover swings out to its left. */
+.rig { position: absolute; left: 50%; top: 53%; width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); }
+.shift {
+  width: 100%; height: 100%;
+  opacity: calc(.25 + var(--enter) * .75);
+  transform: translateX(calc(var(--open-shift) * var(--open))) translateY(calc((1 - var(--enter)) * 18svh + var(--outro) * 11svh)) scale(calc(.9 + var(--enter) * .1 - var(--outro) * .15));
+}
+.folder { position: relative; width: 100%; height: 100%; perspective: 1800px; transform: translateX(calc(50% * var(--open))); }
+
+.back {
+  position: absolute; inset: 0; z-index: 1; border-radius: 3px 12px 12px 3px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tint) 46%, oklch(18% .03 220)), oklch(19% .03 220) 40%, oklch(16% .03 220));
+  box-shadow: 0 40px 80px -30px oklch(0% 0 0 / .85), inset 0 0 0 1px color-mix(in oklab, var(--tint) 40%, transparent);
+}
+.tab { position: absolute; left: 100%; top: 54%; width: 4%; height: 24%; margin-left: -1px; border-radius: 0 7px 7px 0; background: color-mix(in oklab, var(--tint) 55%, oklch(20% .03 220)); }
+.peek { position: absolute; z-index: 2; border-radius: 2px; background: linear-gradient(180deg, var(--paper), oklch(88% .01 230)); box-shadow: 0 0 0 1px oklch(30% .02 220 / .2); }
+.peekTop { left: 9%; right: 10%; top: -2.4%; height: 30%; }
+.peekSide { right: -1.6%; top: 7%; bottom: 8%; width: 30%; }
+
+/* Pages of the plan. They lift toward the reader, then come to rest on the open cover. */
+.sheet {
+  position: absolute; inset: 4% 7% 5% 5%; margin: 0; overflow: hidden;
+  border-radius: 3px; background: var(--paper);
+  box-shadow: 0 0 0 1px oklch(30% .02 220 / .18), 0 calc(8px + var(--lift) * 36px) calc(20px + var(--lift) * 50px) calc(-8px - var(--lift) * 10px) oklch(0% 0 0 / .7);
+  transform-origin: 50% 58%;
+  transform: translateX(calc(var(--done) * -113.6%)) translateY(calc(var(--lift) * -6%)) rotate(calc(var(--done) * var(--tilt))) scale(calc(1 + var(--lift) * var(--grow)));
+}
+.sheet img { width: 100%; height: 100%; object-fit: cover; }
+.tag {
+  position: absolute; left: 6%; bottom: 5%;
+  padding: .35em .7em; border-radius: var(--radius-pill);
+  background: oklch(18% .02 230 / .88); color: oklch(97% 0 0);
+  font-size: clamp(9px, calc(var(--w) * .04), 13px); font-weight: 500; white-space: nowrap;
+  opacity: var(--lift); transform: translateY(calc((1 - var(--lift)) * 6px));
+}
+
+/* The frosted cover. Its printed face is shown only before it passes edge-on (opacity clamps to 0 or 1). */
+.cover {
+  position: absolute; inset: 0; container-type: size;
+  border-radius: 3px 12px 12px 3px; transform-origin: 0 50%;
+  transform: rotateY(calc(var(--open) * -178deg));
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--tint) 34%, transparent), transparent 9%, transparent 92%, color-mix(in oklab, var(--tint) 28%, transparent)),
+    linear-gradient(180deg, color-mix(in oklab, var(--tint) 58%, oklch(25% .04 215 / .5)), oklch(22% .04 215 / .86) 20%, oklch(16% .03 220 / .93) 58%, color-mix(in oklab, var(--tint) 52%, oklch(18% .03 220 / .6)));
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tint) 62%, transparent), inset 0 0 50px color-mix(in oklab, var(--tint) 16%, transparent), 0 30px 60px -24px oklch(0% 0 0 / .8);
+}
+.print { position: absolute; inset: 0; opacity: calc((.5 - var(--open)) * 1000); }
+.spine { position: absolute; left: 0; top: 0; bottom: 0; width: 4%; border-radius: 3px 0 0 3px; background: linear-gradient(90deg, oklch(97% .01 210 / .85), oklch(86% .04 210 / .45) 35%, transparent); }
+.paperClip { position: absolute; left: 14%; top: -5%; width: 7%; overflow: visible; filter: drop-shadow(0 2px 2px oklch(0% 0 0 / .5)); }
+.coverHead { position: absolute; left: 13%; top: 30%; display: grid; gap: .9em; color: oklch(93% .02 210 / .88); font-size: 2.9cqw; letter-spacing: .28em; line-height: 1; text-transform: uppercase; }
+.coverHead span:first-child { font-size: 4.2cqw; letter-spacing: .2em; color: oklch(97% .01 210); }
+.coverFoot span { white-space: nowrap; }
+.coverFoot { position: absolute; left: 13%; right: 8%; bottom: 7%; display: flex; align-items: flex-end; justify-content: space-between; gap: 4%; color: oklch(90% .02 210 / .78); font-size: 2.7cqw; letter-spacing: .26em; text-transform: uppercase; }
+.wordmark {
+  font-family: var(--font-display); font-size: 10cqw; font-style: italic; font-weight: 700; letter-spacing: -.03em; text-transform: none; line-height: 1;
+  background: linear-gradient(180deg, #f6fcff 0%, #a9bec7 46%, #f2fafc 54%, #6f8892 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 0 oklch(10% 0 0 / .6));
+}
+/* The inside of the cover, seen once it has swung past edge-on: lighter plastic with a pocket across the bottom. */
+.inside {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: calc((var(--open) - .5) * 1000);
+  background:
+    linear-gradient(162deg, transparent 0 63%, color-mix(in oklab, var(--tint) 30%, transparent) 63.4%, color-mix(in oklab, var(--tint) 18%, transparent)),
+    linear-gradient(180deg, color-mix(in oklab, var(--tint) 26%, oklch(30% .03 215 / .4)), oklch(24% .03 215 / .55));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tint) 50%, transparent);
+}
+.sheen {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; overflow: hidden;
+  background: linear-gradient(100deg, transparent 30%, oklch(95% .03 210 / .14) 50%, transparent 70%);
+  background-size: 260% 100%;
+  background-position: calc(110% - var(--p) * 400%) 0;
+}
+
+.binder {
+  position: absolute; z-index: 70; right: -13%; top: 36%; width: 22%;
+  opacity: calc(1 - var(--clip));
+  transform: translate(calc(var(--clip) * 70%), calc(var(--clip) * -45%)) rotate(calc(var(--clip) * -24deg));
+  filter: drop-shadow(0 4px 6px oklch(0% 0 0 / .6));
+}
+.binder svg { display: block; width: 100%; overflow: visible; }
+
+/* Copy. Side panels sit beside the folder; the opening and closing lines sit above it. */
+.side, .center {
+  position: absolute; display: grid; gap: var(--space-5);
+  opacity: var(--vis);
+  filter: blur(calc((1 - var(--vis)) * 8px));
+  transform: translateY(calc(var(--y) * 36px));
+}
+.side { left: 57vw; right: 6vw; top: 50%; margin-top: -9rem; max-width: 30rem; align-content: start; }
+.center { left: 0; right: 0; top: 9svh; width: min(44rem, 88vw); margin-inline: auto; justify-items: center; text-align: center; }
+.headline { font-size: clamp(2rem, 4.4vw, 3.6rem); line-height: 1.04; letter-spacing: -.04em; }
+.title { font-size: clamp(1.75rem, 3.3vw, 2.9rem); line-height: 1.06; letter-spacing: -.035em; }
+.lede { color: var(--text-secondary); font-size: var(--text-lg); line-height: 1.5; max-width: 34ch; }
+.center .lede { max-width: 40ch; }
+.bubble { justify-self: start; max-width: 26rem; padding: var(--space-3) var(--space-4); border-radius: var(--radius-panel) var(--radius-panel) var(--radius-panel) var(--space-1); background: var(--foreground); color: var(--background); font-size: var(--text-base); }
+.answer { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-panel); background: color-mix(in oklab, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.answer p { font-size: var(--text-base); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+
+.chart { display: grid; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-panel); background: color-mix(in oklab, var(--surface) 80%, transparent); }
+.chartHead { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-weight: 600; font-size: var(--text-sm); }
+.bar { display: grid; grid-template-columns: 4rem 1fr 2.5rem; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
+.bar i { display: block; height: .6rem; border-radius: var(--radius-pill); background: var(--accent); transform-origin: left; transform: scaleX(calc(var(--share) * var(--grow))); }
+.bar b { font-weight: 500; color: var(--foreground); text-align: right; font-variant-numeric: tabular-nums; }
+
+.hint { position: absolute; left: 0; right: 0; bottom: 5svh; margin: 0; text-align: center; color: var(--text-muted); font-size: var(--text-sm); }
+.progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform-origin: left; }
+
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); padding: var(--space-10) clamp(var(--space-4), 4vw, var(--space-12)); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-sm); }
+.footer a { color: var(--text-secondary); }
+
+/* Phones: the folder sits high, the copy below it, and the open folder stays centred. */
+@media (max-width: 760px) {
+  .stage { --w: min(44vw, 29svh); --open-shift: 0px; --grow: .1; }
+  .rig { top: 37%; }
+  .side { left: 6vw; right: 6vw; top: auto; bottom: 5svh; margin-top: 0; max-width: none; gap: var(--space-3); }
+  .center { top: 8svh; }
+  .side .lede { font-size: var(--text-base); }
+  .title { font-size: clamp(1.4rem, 6.4vw, 1.9rem); }
+  .bubble, .answer p { font-size: var(--text-sm); }
+  .answer, .chart { padding: var(--space-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover { transform: none; opacity: calc(1 - var(--open)); }
+  .sheet { transform: translateX(calc(var(--done) * -113.6%)); }
+  .side, .center { filter: none; transform: none; }
+}
