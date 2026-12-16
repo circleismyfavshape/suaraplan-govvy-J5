@@ -255,7 +255,7 @@ async function main() {
     await cdp.send("Browser.grantPermissions", { origin: new URL(SITE).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] }).catch(() => {});
 
     // ---------------------------------------------------------------- page load
-    await cdp.send("Page.navigate", { url: SITE });
+    await cdp.send("Page.navigate", { url: SITE + "ask" });
     await waitFor(cdp, "document.readyState === 'complete' && document.querySelectorAll('#wave .pg').length > 0", "the page and plan data to load");
     const page = await cdp.eval(`({
       title: document.title,

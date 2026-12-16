@@ -57,6 +57,28 @@ Resources:
           Compress: true
           # AWS managed policy: CachingOptimized
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt PageRouteFunction.FunctionMetadata.FunctionARN
+
+  # The static export writes /ask as ask.html. S3 has no index lookup for these, so map clean paths to their .html file.
+  PageRouteFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-page-routes'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Serve /ask from ask.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          if (uri !== '/' && uri.indexOf('.') === -1) {
+            request.uri = uri.replace(/\/+$/, '') + '.html';
+          }
+          return request;
+        }
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy

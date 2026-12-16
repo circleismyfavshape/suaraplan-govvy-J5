@@ -68,8 +68,8 @@ export function SignInPanel() {
               <p>Ask about the draft plan straight away. SuaraPlan never asks who you are and never stores what you type.</p>
             </header>
             <div className={styles.actions}>
-              <LinkButton href="/" size="lg">Ask a question</LinkButton>
-              <LinkButton href="/welcome" size="lg" variant="ghost">What is SuaraPlan?</LinkButton>
+              <LinkButton href="/ask" size="lg">Ask a question</LinkButton>
+              <LinkButton href="/" size="lg" variant="ghost">What is SuaraPlan?</LinkButton>
             </div>
           </>}
 
@@ -102,7 +102,7 @@ export function SignInPanel() {
               <p>The council view is being built now. This screen sets how it will look and move.</p>
             </header>
             <div className={styles.actions}>
-              <LinkButton href="/welcome" size="lg">Back to SuaraPlan</LinkButton>
+              <LinkButton href="/" size="lg">Back to SuaraPlan</LinkButton>
               <Button variant="ghost" size="lg" onClick={() => { setEmail(""); go("email", -1); }}>Sign out</Button>
             </div>
           </div>}

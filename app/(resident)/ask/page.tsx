@@ -1,11 +1,11 @@
-import { ResidentApp } from "../components/resident-app";
+import { ResidentApp } from "../../components/resident-app";
 export default function Home() {
   return (
     <>
       {process.env.STATIC_EXPORT === "1" && <script src="/config.js"></script>}
       <nav className="topbar" aria-label="Main">
         <div className="wrap">
-          <a className="brand" href="#top" aria-label="SuaraPlan by Govvy, top of page">
+          <a className="brand" href="/" aria-label="SuaraPlan by Govvy, home">
             <svg viewBox="0 0 32 32" aria-hidden="true">
               <rect width="32" height="32" rx="7" fill="#22304D" />
               <rect x="6" y="12" width="3" height="8" rx="1" fill="#F1F3EE" />

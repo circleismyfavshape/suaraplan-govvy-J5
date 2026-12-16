@@ -186,7 +186,8 @@ The full list is in `.kiro/steering/project.md`.
 ```text
 .env.schema                  Typed environment schema validated by Varlock (pulls shared dev config from Doppler)
 package.json                 Bun scripts, Next.js, Vitest and Varlock tooling
-app/page.tsx                 Next.js home page
+app/(arc)/page.tsx           Landing page (Arc UI); /sign-in sits beside it
+app/(resident)/ask/page.tsx  The resident app at /ask
 app/components/              Tour, chat, answer cards, feedback draft and council view
 app/lib/                     Map integration, plan data helpers and API clients
 app/{chat,pulse}/route.ts    Next.js server routes for the Lambda API
