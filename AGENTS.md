@@ -28,14 +28,16 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## AWS CLI
 
 - For project `aws` and `sam` commands, including checks of the app's Bedrock model, pass `--profile sandbox --region ap-southeast-5` (Malaysia).
-- For Bedrock checks explicitly targeting Singapore, pass `--profile bedrock --region ap-southeast-1`.
 
 Before changing AWS resources, run `aws sts get-caller-identity --profile sandbox --region ap-southeast-5 --query Account --output text`.
 Proceed only if the account matches [Current deployment](REDEPLOY.md#current-deployment).
 
-Both local profiles share a browser sign-in through `login_session`.
-If it expires, run `aws login --profile bedrock --region ap-southeast-1`, have the user complete browser sign-in, then repeat the identity check.
-The `aws sso login` examples in the deployment guide apply only to IAM Identity Center profiles.
+The `sandbox` profile signs in through IAM Identity Center (`sso_session = sandbox`).
+If the identity check says the token has expired, run `aws sso login --profile sandbox`, have the user complete browser sign-in, then repeat the identity check.
+
+Run `scripts/deploy.ps1` as its header shows: `powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1`.
+Inside an existing Windows PowerShell 5.1 session, piping it through `*>&1` turns the build's stderr into an error and stops the deploy.
+
 Keep credentials in the AWS CLI cache and out of repository files and logs.
 
 ## UI direction
