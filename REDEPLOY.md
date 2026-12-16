@@ -2,7 +2,7 @@
 
 `scripts/deploy.ps1` builds the Next.js static export, then runs validation, deployment, configuration, sync and invalidation.
 Install dependencies with `bun install --frozen-lockfile`.
-Sign in first with `aws sso login --profile sandbox`.
+For local deployments, verify the sandbox account using the [AWS CLI instructions](AGENTS.md#aws-cli).
 
 To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`). A new lease means a new Account ID, so update `sso_account_id` in `~/.aws/config` first.
 
@@ -23,6 +23,17 @@ To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`).
 | Bedrock model | global.amazon.nova-2-lite-v1:0 |
 
 The website address, API address, bucket, distribution and key ID all change in a new sandbox. Read them from the stack outputs.
+
+## GitHub frontend deployments
+
+The [Deploy frontend workflow](https://github.com/circleismyfavshape/suaraplan-govvy-J5/actions/workflows/deploy-frontend.yml) runs when frontend changes land on `main`.
+Run it manually from GitHub Actions by selecting `main`.
+The workflow runs `bun run check`, assumes the frontend role with GitHub OIDC, publishes the export, waits for CloudFront invalidation, and checks that the live homepage matches the build.
+
+For a new sandbox, deploy `infra/github-frontend-deploy.yaml` as a separate CloudFormation stack with `CAPABILITY_NAMED_IAM`.
+Pass the application stack ARN and its `FrontendBucketName`, `DistributionId` and `ApiKeyId` outputs as parameters.
+If the AWS account already has the GitHub OIDC provider with `sts.amazonaws.com` as an audience, pass `UseExistingGitHubOidcProvider=true`.
+Set `role-to-assume` in the workflow to the `GitHubFrontendDeployRoleArn` stack output and update `allowed-account-ids` to the new sandbox account.
 
 ## Model
 
@@ -100,7 +111,7 @@ Deploy from `main` only, after the change is merged. `scripts/deploy.ps1` upload
 ## What to redeploy after a change
 
 - Backend or template changed: `sam validate --lint`, then `sam deploy` as above.
-- For website changes, run `scripts/deploy.ps1 -FrontendOnly` to rebuild, configure and sync the export and invalidate CloudFront.
+- For website changes, use the GitHub frontend workflow or run `scripts/deploy.ps1 -FrontendOnly` locally.
 
 ## Clean up
 

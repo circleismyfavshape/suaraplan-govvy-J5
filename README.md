@@ -176,7 +176,10 @@ These are the rules the project was built on. Keep them when you change anything
 - **Never edit anything in `AWS cendi/`.** It is the original PartyRock evidence.
 - **Don't guess.** No invented page numbers, map details or effects on individual streets.
 - **Store counts only.** The DynamoDB table holds a map ID, counts and a timestamp. Never message text or anything that identifies a resident.
-- **Infrastructure as code.** Every AWS resource lives in `infra/template.yaml`. Use profile `sandbox` and region `ap-southeast-5`. No IAM users or access keys. Don't run `sam build`: the Lambda uses only the Python standard library and boto3.
+- **Infrastructure as code.** Keep the application stack in `infra/template.yaml` and the GitHub deployment role in `infra/github-frontend-deploy.yaml`.
+  Use profile `sandbox` and region `ap-southeast-5` for local AWS commands.
+  Use temporary AWS credentials.
+  Deploy the Lambda source directly through SAM because it uses the Python standard library and boto3.
 - **Never send `temperature` or `topP` to Bedrock.**
 
 The full list is in `.kiro/steering/project.md`.
@@ -270,16 +273,12 @@ Results are in `test-results/`. The results saved there are from the deployed si
 
 ### Deploy
 
-```
-aws sso login --profile sandbox
-powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
-```
+Frontend changes on `main` deploy through the [Deploy frontend workflow](https://github.com/circleismyfavshape/suaraplan-govvy-J5/actions/workflows/deploy-frontend.yml).
+The workflow uses GitHub OIDC to obtain temporary AWS credentials, runs the project checks, and verifies the published CloudFront homepage.
+Use **Run workflow** on `main` to start a frontend deployment manually.
 
-The script builds the Next.js static export, writes `out/config.js` and uploads `out/`.
-Add `-FrontendOnly` for website-only changes.
-`REDEPLOY.md` lists the current stack outputs, every command the script runs, and how to redeploy in a new sandbox account.
-
-Deploy from `main`, after the change is merged. The script uploads whatever is in the folder, so deploying from an unmerged branch leaves the live site ahead of GitHub, and the next deploy from `main` silently undoes it.
+Use the AWS SAM deployment for backend and infrastructure changes.
+See [REDEPLOY.md](REDEPLOY.md) for the sandbox configuration and local deployment commands.
 
 ### Rebuilding the data
 
