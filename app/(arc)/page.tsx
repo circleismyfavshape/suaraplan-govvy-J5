@@ -34,7 +34,7 @@ export default function LandingPage() {
           { value: "sides", label: "Residents and council", href: "#sides" },
           { value: "trust", label: "Why trust it", href: "#trust" },
         ]}
-        secondaryAction={{ label: "Council sign in", href: "/sign-in" }}
+        secondaryAction={{ label: "Council view", href: "/council" }}
         primaryAction={{ label: "Ask a question", href: "/ask" }}
         label="SuaraPlan"
       />
@@ -98,7 +98,7 @@ export default function LandingPage() {
           title="Have a question about your neighbourhood?"
           description="Ask about a road, a park or the lot next door. SuaraPlan shows you the council's own map."
           primaryAction={{ label: "Ask a question", href: "/ask" }}
-          secondaryAction={{ label: "Council sign in", href: "/sign-in" }}
+          secondaryAction={{ label: "Council view", href: "/council" }}
           note="Free, and no account needed"
           faces={[]}
         />

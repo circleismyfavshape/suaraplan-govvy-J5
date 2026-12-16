@@ -145,6 +145,16 @@ export function useWorkflow() {
     setTeam: (id: string, team: Team) =>
       change(id, w => (w.team === team ? w : { ...w, team, history: [{ at: Date.now(), kind: "team", text: `Assigned to ${TEAM_LABEL[team]}` }, ...w.history] })),
     addNote: (id: string, text: string) => change(id, w => ({ ...w, history: [{ at: Date.now(), kind: "note", text }, ...w.history] })),
+    /** Clears every status, team and note saved in this browser, for a fresh demo. Residents' counts live on the server and are untouched. */
+    reset: () => {
+      try {
+        localStorage.removeItem(KEY);
+      } catch {
+        /* Nothing saved, nothing to clear. */
+      }
+      setWorkflow({});
+    },
+    saved: Object.keys(workflow).length,
   };
 }
 

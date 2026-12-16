@@ -41,6 +41,12 @@ export function StanceBar({ stance, total, wide = false }: { stance: Record<Stan
   );
 }
 
+/** "10 concerns, 2 support": the words that go with a stance bar, so nobody has to decode the colours. */
+export function stanceWords(stance: Record<Stance, number>) {
+  const parts = STANCES.filter(s => stance[s] > 0).map(s => `${stance[s]} ${s === "concern" ? (stance[s] === 1 ? "concern" : "concerns") : s === "question" ? (stance[s] === 1 ? "question" : "questions") : "support"}`);
+  return parts.join(", ") || "No views yet";
+}
+
 function Panel({ title, action, children, className = "" }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`${styles.panel} ${className}`} aria-label={title}>
@@ -90,11 +96,10 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
   return (
     <div className={styles.stack}>
       <div className={styles.kpis}>
-        <Kpi label="Questions asked" value={t.asks} note="Matched to one of the 18 maps" />
-        <Kpi label="Views from residents" value={t.views} note="Added from feedback drafts" />
-        <Kpi label="Share that are concerns" value={`${share(t.stance.concern, t.views)}%`} note={`${t.stance.concern} of ${t.views} views`} />
-        <Kpi label="Open issues" value={open.length} note={`${issues.length - open.length} responded`} onClick={() => go("issues")} />
-        <Kpi label="Outside the plan" value={t.outside} note="Questions this plan doesn't cover" />
+        <Kpi label="Views from residents" value={t.views} note="Concern, question or support, added to a feedback draft" />
+        <Kpi label="Concerns" value={`${share(t.stance.concern, t.views)}%`} note={`${t.stance.concern} of ${t.views} views`} />
+        <Kpi label="Questions asked" value={t.asks} note={t.outside ? `Plus ${t.outside} the plan doesn't cover` : "Each one matched to a map"} />
+        <Kpi label="Open issues" value={open.length} note={issues.length - open.length ? `${issues.length - open.length} responded` : "None responded yet"} onClick={() => go("issues")} />
       </div>
 
       <div className={styles.homeGrid}>
@@ -105,21 +110,21 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
             <ol className={styles.attentionList}>
               {attention.map((issue, index) => (
                 <li key={issue.id}>
-                  <button type="button" onClick={() => go(route.page, issue.id)} aria-label={`Open Rajah ${issue.id}`}>
+                  <button type="button" onClick={() => go(route.page, issue.id)} aria-label={`Open Rajah ${issue.id}: ${issue.title}`}>
                     <span className={styles.rankNo}>{index + 1}</span>
                     <span className={styles.attentionBody}>
-                      <span className={styles.attentionHead}>
-                        <b>Rajah {issue.id}</b><span className={styles.dim}>{issue.themeLabel} · {issue.section}</span>
-                        <StatusPill status={issue.status} />
-                      </span>
+                      <span className={styles.attentionTitle} lang={language}>{issue.title}</span>
+                      <span className={styles.attentionWhere}><StatusPill status={issue.status} />Rajah {issue.id}, {issue.themeLabel.toLowerCase()}, {issue.section}</span>
                       <span className={styles.attentionText} lang={language}>{issue.headline}</span>
-                      <span className={styles.attentionStep} lang={language}><b>Next step</b> {issue.action}</span>
+                      <span className={styles.attentionStep} lang={language}><b>Suggested next step</b>{issue.action}</span>
                       <span className={styles.attentionMeta}>
                         <StanceBar stance={issue.stance} total={issue.views} />
-                        <span>{issue.views} views · {issue.asks} questions · {ago(issue.lastActivity)}</span>
+                        <span><b>{stanceWords(issue.stance)}</b></span>
+                        <span>{issue.asks} {issue.asks === 1 ? "question" : "questions"}</span>
+                        <span>Updated {ago(issue.lastActivity).toLowerCase()}</span>
                       </span>
                     </span>
-                    <ArrowRight size={16} aria-hidden="true" className={styles.chev} />
+                    <ArrowRight size={18} aria-hidden="true" className={styles.chev} />
                   </button>
                 </li>
               ))}
@@ -254,8 +259,8 @@ export function IssuesPage({ issues, go, route, language, pulse, loading }: Page
       ) : view === "list" ? (
         <div className={styles.listCard}>
           <div className={`${styles.listRow} ${styles.listHeader}`} aria-hidden="true">
-            <span>Map</span><span>Section</span><span className={styles.num}>Questions</span><span className={styles.num}>Views</span>
-            <span>Stance</span><span>Top issue</span><span>Team</span><span>Last activity</span>
+            <span>Map</span><span className={styles.num}>Views</span><span>Where residents stand</span>
+            <span>Top issue</span><span>Team</span><span>Updated</span>
           </div>
           {STATUSES.map(group => {
             const rows = shown.filter(i => i.status === group);
@@ -267,11 +272,9 @@ export function IssuesPage({ issues, go, route, language, pulse, loading }: Page
                 </button>
                 {!collapsed[group] && rows.map(i => (
                   <button key={i.id} type="button" className={styles.listRow} onClick={() => open(i.id)} aria-current={route.open === i.id ? "true" : undefined}>
-                    <span className={styles.mapCell}><b>{i.id}</b><span>{i.title}</span></span>
-                    <span className={styles.dim}>{i.section}</span>
-                    <span className={styles.num}>{i.asks}</span>
-                    <span className={styles.num}>{i.views}</span>
-                    <span><StanceBar stance={i.stance} total={i.views} /></span>
+                    <span className={styles.mapCell}><b lang={language}>{i.title}</b><span>Rajah {i.id}, {i.section}, {i.asks} {i.asks === 1 ? "question" : "questions"}</span></span>
+                    <span className={styles.num}><b>{i.views}</b></span>
+                    <span className={styles.stanceCell}>{i.views > 0 && <StanceBar stance={i.stance} total={i.views} />}<small>{i.views ? stanceWords(i.stance) : "No views yet"}</small></span>
                     <span>{i.tags[0] ? tagLabel(i.tags[0].tag, language, labels) : <span className={styles.dim}>None</span>}</span>
                     <span>{i.team ? TEAM_LABEL[i.team] : <span className={styles.dim}>Unassigned</span>}</span>
                     <span className={styles.dim}>{ago(i.lastActivity)}</span>

@@ -26,9 +26,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#ffffff" };
 
+// Comfortable density: Arc's larger type and spacing scale, so long plain-language text stays easy to read.
 export default function ArcLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-accent="blue">
+    <html lang="en" data-accent="blue" data-arc-density="comfortable">
       <body>{children}</body>
     </html>
   );

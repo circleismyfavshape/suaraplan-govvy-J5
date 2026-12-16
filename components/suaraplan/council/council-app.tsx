@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, FileText, Inbox, LayoutDashboard, Map as MapIcon, Menu, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { Activity, FileText, Inbox, LayoutDashboard, Map as MapIcon, Menu, RefreshCw, RotateCcw, Search, ShieldCheck, X } from "lucide-react";
 import { getBriefing, getPulse } from "@/app/lib/api";
 import type { Briefing, Language, Pulse } from "@/app/lib/plan";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
@@ -135,6 +135,7 @@ export function CouncilApp() {
         <div className={styles.sideFoot}>
           <p><ShieldCheck size={14} aria-hidden="true" /><span><b>Public view, no sign-in.</b> Statuses and notes are saved in this browser only.</span></p>
           <p className={styles.sideMuted}>Consultation closed 27 Oct 2025. Shown as a historical example.</p>
+          <ResetDemo saved={work.saved} onReset={() => (work.reset(), go("home"))} />
         </div>
       </aside>
       {navOpen && <button type="button" className={styles.scrim} aria-label="Close menu" onClick={() => setNavOpen(false)} />}
@@ -174,6 +175,33 @@ export function CouncilApp() {
       <IssuePanel id={route.open} {...props} onClose={() => go(route.page)} />
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} go={go} page={route.page} />
     </div>
+  );
+}
+
+/** Clears this browser's statuses, teams and notes so a demo starts clean. Asks once before clearing. */
+function ResetDemo({ saved, onReset }: { saved: number; onReset: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(false), 2500);
+    return () => clearTimeout(timer);
+  }, [done]);
+  if (asking) {
+    return (
+      <div className={styles.reset} role="group" aria-label="Reset demo">
+        <p>Clear every status, team and note saved in this browser? Residents&apos; counts are not affected.</p>
+        <div>
+          <button type="button" className={styles.resetConfirm} onClick={() => (onReset(), setAsking(false), setDone(true))}>Reset demo</button>
+          <button type="button" className={styles.resetCancel} onClick={() => setAsking(false)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={styles.resetButton} onClick={() => setAsking(true)} disabled={!saved && !done}>
+      <RotateCcw size={14} aria-hidden="true" />{done ? "Demo reset" : saved ? "Reset demo" : "Nothing to reset"}
+    </button>
   );
 }
 
