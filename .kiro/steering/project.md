@@ -1,11 +1,11 @@
 # SuaraPlan project rules
 
 ## AWS
-- Use AWS profile `sandbox` and region `ap-southeast-5` (Malaysia) on every `aws` and `sam` command.
+- Use AWS profile `sandbox` and region `ap-southeast-5` (Malaysia) for local `aws` and `sam` commands.
 - IAM Identity Center sign-in region is `ap-southeast-1`.
 - Never create IAM users or access keys. Never print, store or ask for secrets. Never `git push` without asking.
 - Never delete anything outside this project's own CloudFormation stack.
-- Keep all infrastructure in `infra/template.yaml` (infrastructure as code), not by hand in the console.
+- Manage the app in `infra/template.yaml` and GitHub deployment access in `infra/github-frontend-deploy.yaml` through CloudFormation.
 - Do not run `sam build`. The Lambda uses only the Python standard library and boto3.
 - Never send `temperature` or `topP` to Bedrock.
 

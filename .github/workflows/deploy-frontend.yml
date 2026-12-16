@@ -1,0 +1,53 @@
+name: Deploy frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'public/**'
+      - 'bun.lock'
+      - 'next.config.mjs'
+      - 'package.json'
+      - 'tsconfig.json'
+      - 'scripts/deploy.ps1'
+      - '.github/workflows/deploy-frontend.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: suaraplan-frontend-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1487283296'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_DEFAULT_REGION: ap-southeast-5
+      STACK_NAME: my-partyrock-app-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - name: Authenticate to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ap-southeast-5
+          role-to-assume: arn:aws:iam::811136281774:role/my-partyrock-app-app-github-frontend
+          allowed-account-ids: '811136281774'
+          role-session-name: suaraplan-${{ github.run_id }}
+      - name: Publish and verify the frontend
+        shell: pwsh
+        run: ./scripts/deploy.ps1 -FrontendOnly -UseEnvironmentCredentials -WaitForInvalidation

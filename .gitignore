@@ -6,6 +6,7 @@ frontend/config.js
 samconfig.toml
 __pycache__/
 *.pyc
+.venv/
 
 # Never commit credentials or local env overrides (keep .env.schema tracked)
 .env
