@@ -1114,8 +1114,9 @@ def record_feedback(feedback, is_test):
             tag = call_tagger(feedback["proposal_id"], feedback["statement"])
         except Exception:  # noqa: BLE001 - still count the view without a tag
             logger.exception("Tagger call failed")
-    names = {"#stance": "s_" + feedback["stance"], "#lang": "l_" + feedback["language"]}
-    expression = "ADD total :one, #stance :one, #lang :one"
+    # Every attribute goes through a placeholder: "total" is a DynamoDB reserved word and fails as a bare name.
+    names = {"#total": "total", "#stance": "s_" + feedback["stance"], "#lang": "l_" + feedback["language"]}
+    expression = "ADD #total :one, #stance :one, #lang :one"
     if tag:
         names["#tag"] = "t_" + tag
         expression += ", #tag :one"

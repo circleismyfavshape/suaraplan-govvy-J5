@@ -4,6 +4,7 @@ Bedrock is stubbed, so these tests say nothing about how the model classifies.
 Run: py -3.13 -m unittest discover -s tests -v
 """
 import json
+import re
 import os
 import sys
 import unittest
@@ -473,6 +474,7 @@ class PulseTests(unittest.TestCase):
 
         class Table:
             def update_item(self, **kwargs):
+                assert_no_bare_reserved_words(test, kwargs["UpdateExpression"])
                 test.calls.append(kwargs)
 
             def scan(self):
@@ -736,6 +738,19 @@ def send_feedback(body, headers=None):
     return response["statusCode"], json.loads(response["body"])
 
 
+# DynamoDB rejects reserved words used as bare attribute names in an expression. The live table failed on "total"
+# while the stand-in tables accepted it, so check every name the app writes. Not the full list: the words this app could use.
+DYNAMO_RESERVED = {"total", "count", "language", "name", "status", "value", "data", "date", "timestamp", "update",
+                   "map", "comment", "level", "size", "source", "type", "user", "view"}
+
+
+def assert_no_bare_reserved_words(test, expression):
+    for word in re.findall(r"(?<![#:\w])([A-Za-z_]\w*)", expression):
+        if word.upper() in {"ADD", "SET", "REMOVE", "DELETE"}:
+            continue
+        test.assertNotIn(word.lower(), DYNAMO_RESERVED, "Use a #placeholder for %r in %r" % (word, expression))
+
+
 class FeedbackTests(unittest.TestCase):
     def setUp(self):
         self.calls, self.tagged = [], []
@@ -743,6 +758,7 @@ class FeedbackTests(unittest.TestCase):
 
         class Table:
             def update_item(self, **kwargs):
+                assert_no_bare_reserved_words(test, kwargs["UpdateExpression"])
                 test.calls.append(kwargs)
 
             def scan(self):
@@ -774,7 +790,8 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         call = self.calls[0]
         self.assertEqual(call["Key"], {"figure": "FEEDBACK#E1.3"})
-        self.assertEqual(call["ExpressionAttributeNames"], {"#stance": "s_concern", "#lang": "l_en", "#tag": "t_parking"})
+        self.assertEqual(call["ExpressionAttributeNames"], {"#total": "total", "#stance": "s_concern", "#lang": "l_en", "#tag": "t_parking"})
+        assert_no_bare_reserved_words(self, call["UpdateExpression"])
         stored = json.dumps(call, default=str)
         for word in ("Aisyah", "012", "playground"):
             self.assertNotIn(word, stored)

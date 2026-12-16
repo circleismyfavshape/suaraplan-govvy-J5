@@ -87,6 +87,10 @@ if os.environ.get("MOCK") == "1":
             self.items = {}
 
         def update_item(self, Key, UpdateExpression, ExpressionAttributeNames=None, ExpressionAttributeValues=None, **_):
+            # Like DynamoDB, refuse reserved words used as bare names, so a mistake shows up here and not only live.
+            for word in ("total", "count", "language", "name", "status", "value", "timestamp"):
+                if re.search(r"(?<![#:\w])%s\b" % word, UpdateExpression):
+                    raise ValueError("Invalid UpdateExpression: Attribute name is a reserved keyword; reserved keyword: " + word)
             item = self.items.setdefault(Key["figure"], {"figure": Key["figure"]})
             for part in UpdateExpression.split("ADD", 1)[1].split(" SET")[0].split(","):
                 name = part.split()[0]
