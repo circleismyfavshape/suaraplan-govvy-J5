@@ -1,9 +1,9 @@
 // Drive SuaraPlan in a real headless browser (Edge or Chrome) and record what it does.
-// No packages needed: Node 22+ and an installed browser.
+// Uses Bun or Node 22+ and an installed browser.
 //
-//   node tests/browser_check.mjs [site URL] [output folder] [--pdf]
+//   bun tests/browser_check.mjs [site URL] [output folder] [--pdf]
 //
-// Works against the deployed site or the local server (scripts/local_server.py).
+// Works against the deployed site or the local Next.js server.
 // Every /chat request gets the header "x-suaraplan-test: 1", so a run never adds to the
 // council view's counts. Writes results.md and screenshots to the output folder.
 // --pdf also opens the two official PDF links and screenshots where the viewer lands.
@@ -262,7 +262,7 @@ async function main() {
       secure: location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1',
       closed: document.querySelector('.closed-note').innerText,
       opening: document.querySelector('#thread .opening').innerText,
-      configured: !!(window.APP_CONFIG && window.APP_CONFIG.apiUrl),
+      configured: window.APP_CONFIG ? !!window.APP_CONFIG.apiUrl : !document.querySelector('script[src="/config.js"]'),
       bars: document.querySelectorAll('#wave .pg').length,
       mapBars: document.querySelectorAll('#wave .pg.map').length,
       footer: document.querySelector('footer').innerText,
@@ -282,7 +282,7 @@ async function main() {
     // ------------------------------------------------------------------ 3D map
     await cdp.eval("document.getElementById('explore').scrollIntoView({ behavior: 'instant', block: 'start' })");
     const mapState = async () => cdp.eval(`({
-      library: !!window.maplibregl, canvas: !!document.querySelector('#map canvas'),
+      library: !!document.querySelector("#map.maplibregl-map"), canvas: !!document.querySelector('#map canvas'),
       fallback: !document.getElementById('map-fallback').hidden,
       sections: document.querySelectorAll('#map .pin.section').length, pins: document.querySelectorAll('#map .pin').length,
       stop: document.getElementById('tour-count').textContent, title: (document.querySelector('#tour-body h3') || {}).textContent,

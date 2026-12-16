@@ -2,19 +2,46 @@
   "name": "suaraplan",
   "version": "1.0.0",
   "private": true,
-  "description": "SuaraPlan by Govvy — environment config and team workflow tooling via Varlock + Doppler",
+  "description": "SuaraPlan by Govvy - explore MBPJ's draft plan and ask questions in English or BM",
   "scripts": {
     "env:load": "varlock load",
     "env:audit": "varlock audit",
     "env:scan": "varlock scan",
-    "dev": "varlock run -- python3 scripts/local_server.py . 8765",
-    "dev:mock": "varlock run -- python3 scripts/local_server.py . 8766 mock",
-    "test": "python3 -m unittest discover -s tests -v",
+    "dev": "varlock run -- bun scripts/local.mjs dev",
+    "dev:mock": "bun scripts/local.mjs dev mock",
+    "dev:remote": "varlock run -- bun --bun next dev",
+    "build": "bun --bun next build",
+    "build:static": "STATIC_EXPORT=1 bun --bun next build",
+    "start": "bun --bun next start",
+    "start:mock": "bun scripts/local.mjs start mock",
+    "typecheck": "bun --bun next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:lambda": "python3 -m unittest discover -s tests -v",
+    "check": "bun run typecheck && bun run test && bun run test:lambda",
     "test:live": "varlock run -- python3 tests/live_acceptance.py .logs/live-results.md",
-    "test:browser": "varlock run -- node tests/browser_check.mjs"
+    "test:browser": "bun tests/browser_check.mjs http://localhost:8766/",
+    "test:browser:live": "varlock run -- bun tests/browser_check.mjs"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/dom-speech-recognition": "^0.0.12",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@varlock/doppler-plugin": "^2.0.2",
-    "varlock": "^1.26.0"
-  }
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "varlock": "^1.26.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/overpass": "^5.3.1",
+    "maplibre-gl": "5.6.0",
+    "next": "^16.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "packageManager": "bun@1.4.5"
 }

@@ -1,6 +1,8 @@
 # Redeploy notes
 
-`scripts/deploy.ps1` runs the validate, deploy, config, sync and invalidation steps below in order. Sign in first with `aws sso login --profile sandbox`.
+`scripts/deploy.ps1` builds the Next.js static export, then runs validation, deployment, configuration, sync and invalidation.
+Install dependencies with `bun install --frozen-lockfile`.
+Sign in first with `aws sso login --profile sandbox`.
 
 To redeploy in a new sandbox, paste Prompt 2 again (`kiro-prompts/2-deploy.md`). A new lease means a new Account ID, so update `sso_account_id` in `~/.aws/config` first.
 
@@ -51,15 +53,16 @@ sam validate --lint --template infra/template.yaml --region ap-southeast-5 --pro
 sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.amazon.nova-2-lite-v1:0
 ```
 
-Website. The key value is written straight into `frontend/config.js` and never printed:
+The deployment script runs `bun run build:static` before writing the API usage-plan key to `out/config.js`.
+The export uses API Gateway directly because S3 serves static files.
+Use the deployment script to generate the configuration before syncing.
 
 ```
-aws apigateway get-api-key --api-key <ApiKeyId> --include-value --query value --output text --profile sandbox --region ap-southeast-5
-aws s3 sync frontend/ s3://<FrontendBucketName>/ --delete --cache-control no-cache --profile sandbox --region ap-southeast-5
+aws s3 sync out/ s3://<FrontendBucketName>/ --delete --cache-control no-cache --profile sandbox --region ap-southeast-5
 aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/*" --profile sandbox --region ap-southeast-5
 ```
 
-`frontend/config.js` has this shape:
+`out/config.js` has this shape:
 
 ```
 window.APP_CONFIG = { apiUrl: "<ApiUrl>", apiKey: "<key value>" };
@@ -68,26 +71,28 @@ window.APP_CONFIG = { apiUrl: "<ApiUrl>", apiKey: "<key value>" };
 Tests:
 
 ```
-py -3.13 -m unittest discover -s tests
+bun run check
 py -3.13 tests/live_acceptance.py .logs/live-results.md
 py -3.13 tests/live_acceptance.py .logs/live-repeat.md 5
 ```
 
-The first command stubs Bedrock. The other two call the deployed API: one pass over the acceptance cases, then five passes to measure consistency.
+The first command runs local checks with stubbed services.
+The other two call the deployed API for acceptance and consistency checks.
 
 Before deploying a backend change, try it with the real model on this computer (needs `pip install boto3`):
 
 ```
-$env:AWS_PROFILE = "sandbox"; python scripts/local_server.py . 8765
+bun run dev
+# In a second terminal
 $env:SUARAPLAN_API_URL = "http://localhost:8765"; python tests/live_acceptance.py .logs/local-results.md
 Remove-Item Env:SUARAPLAN_API_URL   # so later runs test the deployed API again
-node tests/browser_check.mjs http://localhost:8765/ .logs/browser-local
+bun tests/browser_check.mjs http://localhost:8765/ .logs/browser-local
 ```
 
 After deploying, check the page itself in a headless browser:
 
 ```
-node tests/browser_check.mjs https://d3b0vix8fuzkad.cloudfront.net/ test-results/browser
+bun tests/browser_check.mjs https://d3b0vix8fuzkad.cloudfront.net/ test-results/browser
 ```
 
 Deploy from `main` only, after the change is merged. `scripts/deploy.ps1` uploads whatever is in the folder, so a deploy from an unmerged branch leaves the live site ahead of GitHub.
@@ -95,7 +100,7 @@ Deploy from `main` only, after the change is merged. `scripts/deploy.ps1` upload
 ## What to redeploy after a change
 
 - Backend or template changed: `sam validate --lint`, then `sam deploy` as above.
-- Only `frontend/` changed: `aws s3 sync`, then the CloudFront invalidation.
+- For website changes, run `scripts/deploy.ps1 -FrontendOnly` to rebuild, configure and sync the export and invalidate CloudFront.
 
 ## Clean up
 
@@ -107,4 +112,4 @@ sam delete --stack-name my-partyrock-app-app --region ap-southeast-5 --profile s
 
 ## The API key is not a password
 
-The key is in `frontend/config.js`, which every visitor's browser downloads. It only ties requests to the usage plan (2 requests per second, 1000 per day) to cap spend. Keep `config.js` out of git and off screen in the demo video.
+The key is in `out/config.js`, which every visitor's browser downloads. It only ties requests to the usage plan (2 requests per second, 1000 per day) to cap spend. Keep `config.js` out of git and off screen in the demo video.

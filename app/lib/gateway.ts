@@ -1,0 +1,30 @@
+// Keep the API key server-side. Never relay browser cookies, credentials or arbitrary paths.
+export async function forward(request: Request, endpoint: "chat" | "pulse") {
+  const base = process.env.SUARAPLAN_API_URL?.replace(/\/+$/, "");
+  if (!base) return Response.json({ error: "The plan API is not configured." }, { status: 503 });
+
+  const headers = new Headers();
+  if (process.env.SUARAPLAN_API_KEY) headers.set("x-api-key", process.env.SUARAPLAN_API_KEY);
+  if (request.headers.get("x-suaraplan-test") === "1") headers.set("x-suaraplan-test", "1");
+  if (endpoint === "chat") headers.set("content-type", "application/json");
+
+  try {
+    const response = await fetch(`${base}/${endpoint}`, {
+      method: endpoint === "chat" ? "POST" : "GET",
+      headers,
+      body: endpoint === "chat" ? await request.text() : undefined,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+    return Response.json(await response.json(), {
+      status: response.status,
+      headers: { "cache-control": "no-store" },
+    });
+  } catch {
+    return Response.json(
+      { error: "The plan service is unavailable. Please try again." },
+      { status: 502 },
+    );
+  }
+}

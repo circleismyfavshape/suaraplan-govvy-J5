@@ -121,7 +121,7 @@ def main(pdf_path):
     if hashlib.sha1(data).hexdigest() != PDF_SHA1:
         raise SystemExit("This is not the verified 2025 plan PDF (sha1 mismatch).")
     doc = fitz.open(stream=data, filetype="pdf")
-    images_dir = os.path.join(ROOT, "frontend", "images")
+    images_dir = os.path.join(ROOT, "public", "images")
     with open(os.path.join(ROOT, "backend", "chat", "proposals.json"), encoding="utf-8") as f:
         verified = {p["id"]: p for p in json.load(f)["proposals"]}
 
@@ -144,8 +144,8 @@ def main(pdf_path):
             stem = "%s_pdfpage%d" % (fig_id.replace(".", "-"), pdf_page)
             image = "images/%s_150dpi.jpg" % stem
             preview = "images/%s_preview.jpg" % stem
-            page.get_pixmap(dpi=150).save(os.path.join(ROOT, "frontend", image), jpg_quality=88)
-            page.get_pixmap(dpi=110).save(os.path.join(ROOT, "frontend", preview), jpg_quality=80)
+            page.get_pixmap(dpi=150).save(os.path.join(ROOT, "public", image), jpg_quality=88)
+            page.get_pixmap(dpi=110).save(os.path.join(ROOT, "public", preview), jpg_quality=80)
         figures.append({
             "id": fig_id,
             "theme": theme,
@@ -188,7 +188,7 @@ def main(pdf_path):
         "themes": THEMES,
         "figures": [{k: v for k, v in fig.items() if k != "map_text"} for fig in figures],
     }
-    with open(os.path.join(ROOT, "frontend", "plan.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "public", "plan.json"), "w", encoding="utf-8") as f:
         json.dump(site, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
     print("Wrote %d figures." % len(figures))

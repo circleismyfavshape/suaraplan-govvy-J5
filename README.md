@@ -145,11 +145,11 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 
 ### Website
 
-- One HTML file with plain JavaScript and CSS. No framework and no build step.
+- Next.js App Router with React, TypeScript and CSS, built and served by Bun.
 - **MapLibre GL JS 5.6** for the 3D map, with **OpenFreeMap** vector tiles (OpenMapTiles schema) and extruded buildings.
 - **Web Speech API** for voice input in English (`en-US`) and Bahasa Malaysia (`ms-MY`). The browser's speech service is the only thing that opens the microphone; the plan waveform follows its sound events. An earlier version also opened the microphone for a level meter, which could leave recognition hearing silence. Voice input needs a browser with a speech service: Chrome, Edge or Safari. Firefox has none, so the Speak button stays hidden there, and Brave and some other Chromium browsers report a network error.
 - Clipboard API, `<dialog>`, IntersectionObserver and `prefers-reduced-motion` support.
-- **Overpass** typeface from Google Fonts.
+- **Overpass** typeface bundled locally with Fontsource.
 
 ### Data
 
@@ -159,9 +159,9 @@ Replies follow the resident's language. Mixed messages get BM; anything with no 
 
 ### Development and testing
 
-- Python 3 with boto3, and `unittest` for the local tests.
+- Vitest and React Testing Library for the application, plus Python `unittest` for the Lambda.
 - `tests/live_acceptance.py` for acceptance runs against the deployed API.
-- `scripts/local_server.py`, which runs the real Lambda code locally, with an optional mock model.
+- `scripts/local.mjs` starts Next.js on Bun alongside the Python Lambda adapter with either Bedrock or a local mock.
 - AWS CLI v2, AWS SAM CLI, a PowerShell deploy script, Git and GitHub.
 - **Kiro** for spec-driven development, with project rules in `.kiro/steering/project.md`.
 
@@ -185,12 +185,15 @@ The full list is in `.kiro/steering/project.md`.
 
 ```text
 .env.schema                  Typed environment schema validated by Varlock (pulls shared dev config from Doppler)
-package.json                 Varlock + Doppler plugin tooling and helper scripts (`npm run dev`, `env:load`, etc.)
-frontend/index.html          The whole website: 3D tour, chat, answer cards, feedback draft, council view
-frontend/plan.json           The 18 map records plus words per page, for the plan waveform
-frontend/geo.json            Section boundaries, roads, stations and Beacon Hospital for the 3D map
-frontend/images/             Council map pages (PNG originals and JPEG previews)
-frontend/config.js           API address and key, generated at deploy time (git-ignored)
+package.json                 Bun scripts, Next.js, Vitest and Varlock tooling
+app/page.tsx                 Next.js home page
+app/components/              Tour, chat, answer cards, feedback draft and council view
+app/lib/                     Map integration, plan data helpers and API clients
+app/{chat,pulse}/route.ts    Next.js server routes for the Lambda API
+public/plan.json           The 18 map records plus words per page, for the plan waveform
+public/geo.json            Section boundaries, roads, stations and Beacon Hospital for the 3D map
+public/images/             Council map pages (PNG originals and JPEG previews)
+out/config.js           API address and key, generated at deploy time (git-ignored)
 backend/chat/app.py          The Lambda: Bedrock calls, validation, replies, counts
 backend/chat/figures.json    All 18 proposal maps, built from the PDF (do not edit by hand)
 backend/chat/proposals.json  Hand-verified road records for B1.3 and B1.5
@@ -204,65 +207,64 @@ partyrock/                   The original PartyRock widget definitions
 AWS cendi/                   Original PartyRock evidence (do not edit)
 ```
 
-### Environment configuration (Varlock + Doppler)
+### Run locally
 
-Shared team configuration and secrets are defined in `.env.schema` and loaded in memory by [Varlock](https://varlock.dev) via `@varlock/doppler-plugin` (pinned to the Doppler `dev` config). No plaintext `.env` files are committed.
+Use Bun 1.4.5, Python 3.11+ for the local Lambda adapter and Node.js 24.15+ or 26+ for Vitest and Varlock.
 
-1. **Install Varlock and the Doppler plugin** (requires Node.js 22+):
-
-   ```bash
-   npm install
-   ```
-
-2. **Connect Doppler (one-time per teammate):**
-   In the Doppler dashboard, open the project's `dev` config → **Access → Service Tokens**, generate a read-only token, and put it in a git-ignored `.env.local` file (or export `DOPPLER_TOKEN` in your shell):
-
-   ```env
-   DOPPLER_TOKEN=dp.st.dev.xxxx
-   ```
-
-   > If your Doppler project slug is not `my-partyrock-app`, update `DOPPLER_PROJECT` in `.env.schema` (or override it in `.env.local`).
-
-3. **Verify and run commands through Varlock:**
-
-   ```bash
-   npm run env:load      # Validate schema and resolve values from Doppler
-   npm run env:audit     # Check that code env references match .env.schema
-   npm run env:scan      # Scan the repo for accidentally leaked secrets
-   npm run dev           # Start local_server.py with Varlock-injected env
-   npm run dev:mock      # Start local_server.py in mock mode (works without Doppler or AWS)
-   npm run test:live     # Run live acceptance tests using Doppler SUARAPLAN_API_URL / SUARAPLAN_API_KEY
-   npm run test:browser  # Run headless browser checks against SUARAPLAN_SITE_URL
-   ```
-
-   When `DOPPLER_TOKEN` is omitted, Varlock skips Doppler and falls back to the non-sensitive defaults in `.env.schema` so offline/mock work and unit tests still run out of the box.
-
-### Run it locally
-
-Requires Python 3.11 or later.
-
-```
-pip install boto3
-python scripts/local_server.py . 8766 mock
+```sh
+bun install --frozen-lockfile
+bun run dev:mock
 ```
 
-Open http://localhost:8766. `mock` replaces only the Bedrock call with keyword rules, so the page, validation and replies can be tested without AWS. For the real model, sign in with `aws sso login --profile sandbox`, set `$env:AWS_PROFILE = "sandbox"` and leave out `mock`.
+Open [localhost:8766](http://localhost:8766).
+Mock mode uses the Lambda's normal validation and replies with a keyword classifier and in-memory counts.
+It needs no AWS or Doppler access.
+The 3D basemap still needs internet access.
+
+| Command | Purpose |
+| --- | --- |
+| `bun run dev` | Run Next.js and the local Lambda with Bedrock on [localhost:8765](http://localhost:8765). Install `boto3` and run `aws sso login --profile sandbox` first. |
+| `bun run dev:remote` | Use the configured API Gateway through the Next.js server on port 3000 without running Python. |
+| `bun run build` | Build the Next.js server and browser assets. |
+| `bun run start` | Serve that build on Bun with `SUARAPLAN_API_URL` and `SUARAPLAN_API_KEY` set in the server environment or `.env.local`. |
+| `bun run start:mock` | Serve the production build on port 8766 with the local mock. |
+| `bun run build:static` | Export the website to `out/` for the existing S3 deployment. |
+
+Use `PORT` to override the web port.
+Run `bun run build` again after a static export before starting the server.
+
+### Environment configuration
+
+Varlock validates `.env.schema` and uses the Doppler plugin to fetch the shared `dev` configuration.
+To opt in, put a read-only service token in the git-ignored `.env.local` as `DOPPLER_TOKEN` or export it in your shell.
+Without a token, Varlock uses schema defaults and local overrides.
+Use `bun run env:load`, `bun run env:audit` and `bun run env:scan` to check configuration and accidental secret exposure.
+
+The Bun server forwards only `POST /chat` and `GET /pulse` to the configured API and keeps the usage-plan key on the server.
+Set `SUARAPLAN_API_URL` to the upstream API Gateway stage URL, never the Next.js server itself.
+The local adapter uses a separate loopback port assigned by the OS.
+The static export omits the server routes and reads the existing browser-visible API Gateway configuration from `out/config.js`, created by the deployment script.
+Keep credentials out of `public/`.
 
 ### Tests
 
+```sh
+bun run test          # Vitest
+bun run test:watch    # Vitest watch mode
+bun run test:lambda   # Python regression tests
+bun run check         # Type checking, Vitest and Lambda tests
+bun run test:browser  # Run with dev:mock or start:mock on port 8766
 ```
-python -m unittest discover -s tests
-```
 
-The local tests stub Bedrock. They check validation, the catalogue, reply building, follow-ups and counting, not how the model classifies.
+Use `bun run test` to invoke Vitest.
+The shorter `bun test` selects Bun's own test runner.
+The browser suite uses Chrome or Edge and marks chat traffic with `x-suaraplan-test: 1` to exclude it from council counts.
 
-Three more checks use the real thing:
-
-| Check | What it does | Command |
-| --- | --- | --- |
-| `tests/live_acceptance.py` | Sends real questions to the deployed API: 24 in all: the 11 cases from the original PartyRock test plan, 7 for the other maps, and 6 for tunnel questions, bare answers, single-spot questions and follow-ups. Set `SUARAPLAN_API_URL=http://localhost:8765` to run it against `scripts/local_server.py` with the real model before deploying. | `python tests/live_acceptance.py test-results/live-api-results.md` |
-| `tests/browser_check.mjs` | Drives the site in headless Edge or Chrome: the 3D map and tour, the original acceptance cases A to G, other maps, follow-ups, the feedback draft and its copy to the clipboard, the map viewer and a phone-sized screen. Needs Node 22 and no packages. Its requests are marked as test traffic, so it never adds to the council counts. | `node tests/browser_check.mjs https://d3b0vix8fuzkad.cloudfront.net/ test-results/browser` |
-| `tests/verify_catalogue.py` | Reads the official PDF and confirms every caption, page and printed label in `figures.json`, that the plan has exactly these 18 maps, and that `plan.json` matches. Changes nothing. Needs `pip install pymupdf`. | `python tests/verify_catalogue.py "AWS cendi/source_dl/plan_official_current.pdf"` |
+| Additional check | Command |
+| --- | --- |
+| Live model acceptance cases using Varlock configuration | `bun run test:live` |
+| Browser checks against `SUARAPLAN_SITE_URL` | `bun run test:browser:live` |
+| Verify the catalogue against the official PDF with PyMuPDF installed | `python3 tests/verify_catalogue.py "AWS cendi/source_dl/plan_official_current.pdf"` |
 
 Results are in `test-results/`. The results saved there are from the deployed site on 8 December, when the acceptance run had 18 cases: 18 of 18 passed, and in the consistency run every case passed 3 of 3 times. An earlier run missed one: a question about the LRT Asia Jaya station went to the Seksyen 51A zoning map, because the zoning maps print the station names as labels. Validation now moves station questions to the station map (H1.2), and asks which map the resident means when they ask about zoning near a station.
 
@@ -273,7 +275,9 @@ aws sso login --profile sandbox
 powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
 ```
 
-Add `-FrontendOnly` when only `frontend/` changed. `REDEPLOY.md` lists the current stack outputs, every command the script runs, and how to redeploy in a new sandbox account.
+The script builds the Next.js static export, writes `out/config.js` and uploads `out/`.
+Add `-FrontendOnly` for website-only changes.
+`REDEPLOY.md` lists the current stack outputs, every command the script runs, and how to redeploy in a new sandbox account.
 
 Deploy from `main`, after the change is merged. The script uploads whatever is in the folder, so deploying from an unmerged branch leaves the live site ahead of GitHub, and the next deploy from `main` silently undoes it.
 
@@ -301,8 +305,8 @@ SuaraPlan started as an **Amazon PartyRock** app with two widgets, then was rebu
 
 | PartyRock widget | AWS version |
 | --- | --- |
-| Widget 1, Static Text "SuaraPlan" | Header of `frontend/index.html` |
-| Widget 2, Chat Box "Tanya SuaraPlan" | `frontend/index.html` chat, `POST /chat`, `backend/chat/app.py` |
+| Widget 1, Static Text "SuaraPlan" | `app/components/questions.tsx` hero |
+| Widget 2, Chat Box "Tanya SuaraPlan" | `app/components/resident-app.tsx` chat, `POST /chat`, `backend/chat/app.py` |
 
 The Lambda's system prompt is adapted from the Widget 2 prompt. It keeps the catalogue facts and the case rules, and replaces the free-text answer format with a structured outcome, because the code now writes the captions and links. The first version covered the two Seksyen 51A road maps; it was then extended to all 18 maps, a 3D tour of the plan, plain-English follow-ups and the council view.
 

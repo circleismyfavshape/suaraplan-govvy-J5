@@ -6,7 +6,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1                 # backend + website
 #   powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1 -FrontendOnly   # website only
 #
-# The API key value goes straight into frontend/config.js (git-ignored) and is never printed.
+# The API key value goes straight into out/config.js (git-ignored) and is never printed.
 param(
   [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
   [switch]$FrontendOnly
@@ -21,6 +21,9 @@ Set-Location $Root
 function Assert-Ok([string]$Step) {
   if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit code $LASTEXITCODE)." }
 }
+
+bun run build:static
+Assert-Ok "Next.js static export"
 
 aws sts get-caller-identity --profile $AwsProfile --region $Region --output text --query Account | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Not signed in. Run: aws sso login --profile $AwsProfile" }
@@ -44,10 +47,10 @@ $apiKey = aws apigateway get-api-key --api-key (Get-Output "ApiKeyId") --include
   --profile $AwsProfile --region $Region
 Assert-Ok "get-api-key"
 $config = 'window.APP_CONFIG = { apiUrl: "' + (Get-Output "ApiUrl") + '", apiKey: "' + $apiKey.Trim() + '" };'
-[IO.File]::WriteAllText((Join-Path $Root "frontend\config.js"), $config, (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $Root "out\config.js"), $config, (New-Object Text.UTF8Encoding $false))
 Remove-Variable apiKey, config
 
-aws s3 sync frontend/ ("s3://" + (Get-Output "FrontendBucketName") + "/") --delete --cache-control no-cache `
+aws s3 sync out/ ("s3://" + (Get-Output "FrontendBucketName") + "/") --delete --cache-control no-cache `
   --profile $AwsProfile --region $Region
 Assert-Ok "s3 sync"
 aws cloudfront create-invalidation --distribution-id (Get-Output "DistributionId") --paths "/*" `

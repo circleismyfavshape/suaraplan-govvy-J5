@@ -1,4 +1,4 @@
-# Generated at deploy time. Holds the API key value.
+# Ignore any legacy deployment config left over from the original static site.
 frontend/config.js
 
 # SAM and Python build output
@@ -16,7 +16,12 @@ __pycache__/
 *.pem
 .aws/
 
-# Node dependencies (Varlock + Doppler plugin)
+# Bun dependencies and Next.js build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
 node_modules/
 
 # Large source PDFs (kept locally as evidence)

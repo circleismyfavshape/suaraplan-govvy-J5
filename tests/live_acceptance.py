@@ -1,6 +1,6 @@
 """Run the test_plan.md cases against the deployed API, the way the browser calls it.
 
-Reads the API address and key from frontend/config.js (never prints the key).
+Reads the API address and key from the environment or out/config.js (never prints the key).
 Writes a results table to the path given as the first argument.
 Run: py -3.13 tests/live_acceptance.py .logs/live-results.md
 """
@@ -14,14 +14,14 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # SUARAPLAN_API_URL (and optional SUARAPLAN_API_KEY, e.g. injected via Varlock + Doppler)
-# points the run at either the deployed API or scripts/local_server.py (http://localhost:8765).
+# points the run at either the deployed API or Next.js (http://localhost:8765).
 if os.environ.get("SUARAPLAN_API_URL"):
     API_URL = os.environ["SUARAPLAN_API_URL"].rstrip("/")
     LOCAL = API_URL.startswith(("http://localhost", "http://127.0.0.1"))
     API_KEY = "" if LOCAL else os.environ.get("SUARAPLAN_API_KEY", "")
 else:
     LOCAL = False
-    with open(os.path.join(ROOT, "frontend", "config.js"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "out", "config.js"), encoding="utf-8") as f:
         _config = f.read()
     API_URL = re.search(r'apiUrl:\s*"([^"]+)"', _config).group(1).rstrip("/")
     API_KEY = re.search(r'apiKey:\s*"([^"]+)"', _config).group(1)

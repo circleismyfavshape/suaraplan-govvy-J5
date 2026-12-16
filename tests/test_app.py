@@ -41,7 +41,7 @@ class CatalogueTests(unittest.TestCase):
         for pid in app.ALLOWED_IDS:
             card = app._card(pid, "en")
             for key in ("image", "image_preview"):
-                self.assertTrue(os.path.isfile(os.path.join(ROOT, "frontend", card[key])), card[key])
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, "public", card[key])), card[key])
 
 
 class MatchTests(unittest.TestCase):
@@ -369,7 +369,7 @@ class FullPlanTests(unittest.TestCase):
             self.assertEqual(card["page_link"], app.FIGURES[pid]["page_link"])
             self.assertTrue(card["page_link"].endswith("#page=%d" % figure["pdf_page"]))
             for key in ("image", "image_preview"):
-                self.assertTrue(os.path.exists(os.path.join(ROOT, "frontend", card[key])), card[key])
+                self.assertTrue(os.path.exists(os.path.join(ROOT, "public", card[key])), card[key])
 
     def test_eighteen_maps_and_hand_verified_roads_agree(self):
         self.assertEqual(len(app.FIGURE_IDS), 18)

@@ -1,6 +1,6 @@
 """Check the map catalogue against the official PDF without rewriting anything.
 
-Reads backend/chat/figures.json and frontend/plan.json and confirms, from the PDF's own text layer:
+Reads backend/chat/figures.json and public/plan.json and confirms, from the PDF's own text layer:
 the file is the verified 2025 plan, every caption sits on its recorded page with its printed label,
 the catalogue lists every "Rajah <letter><n>.<n>|" map in the document, and plan.json matches.
 It also reports whether the words "tunnel" or "terowong" appear anywhere in the PDF.
@@ -28,7 +28,7 @@ def squash(text):
 def main(pdf_path, report_path=None):
     with open(os.path.join(ROOT, "backend", "chat", "figures.json"), encoding="utf-8") as f:
         catalogue = json.load(f)
-    with open(os.path.join(ROOT, "frontend", "plan.json"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "public", "plan.json"), encoding="utf-8") as f:
         site = json.load(f)
     data = open(pdf_path, "rb").read()
     doc = fitz.open(stream=data, filetype="pdf")
@@ -64,7 +64,7 @@ def main(pdf_path, report_path=None):
         if caption and build_catalogue.map_text(page, caption) != fig["map_text"]:
             issues.append("map_text differs from the page's text layer")
         for key in ("image_file", "image_preview"):
-            if not os.path.isfile(os.path.join(ROOT, "frontend", fig[key])):
+            if not os.path.isfile(os.path.join(ROOT, "public", fig[key])):
                 issues.append("missing %s" % fig[key])
         mirrored = next((f for f in site["figures"] if f["id"] == pid), None)
         if mirrored != {k: v for k, v in fig.items() if k != "map_text"}:

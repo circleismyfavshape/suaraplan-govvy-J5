@@ -1,28 +1,17 @@
-"""Local dev server for SuaraPlan: serves frontend/ and runs backend/chat/app.handler for POST /chat.
-
-Real model (needs a signed-in AWS session: aws sso login --profile sandbox):
-    $env:AWS_PROFILE = "sandbox"; python scripts/local_server.py . 8765
-UI testing without AWS (a keyword stand-in replaces only the Bedrock call):
-    python scripts/local_server.py . 8766 mock
-Then open http://localhost:<port>. Needs boto3 for the real model: pip install boto3
-"""
+"""Loopback-only adapter for the Lambda. scripts/local.mjs starts it alongside Next.js."""
 import http.server
 import json
 import re
 import os
 import sys
 
-REPO = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = int(sys.argv[2]) if len(sys.argv) > 2 else int(os.environ.get("LOCAL_SERVER_PORT", "8765"))
-if "mock" in sys.argv[3:]:
-    os.environ["MOCK"] = "1"
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("MODEL_ID", "global.amazon.nova-2-lite-v1:0")
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-southeast-5")
-os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost:%d" % PORT)
+
 sys.path.insert(0, os.path.join(REPO, "backend", "chat"))
 import app  # noqa: E402
 
-FRONTEND = os.path.join(REPO, "frontend")
 
 if os.environ.get("MOCK") == "1":
     # UI testing only: a keyword stand-in for Bedrock. Validation and replies still run through app.py.
@@ -36,7 +25,7 @@ if os.environ.get("MOCK") == "1":
         followup = any(w in last for w in ("explain", "simple", "understand", "what exactly", "what are they", "terangkan", "maksud", "faham", "how much", "bila"))
         shown_ids = [i for text in shown for i in re.findall(r"Rajah ([A-H]\d\.\d)\|", text)]
         shown_ids += [i.upper() for i in re.findall(r"peta ([a-h]\d\.\d)|map ([a-h]\d\.\d)", last) for i in i if i]
-        if followup and shown_ids:
+        if followup and shown_ids and shown_ids[-1] in app.FIGURES:
             pid = shown_ids[-1]
             f = app.FIGURES[pid]
             if pid == "E1.3":
@@ -106,24 +95,12 @@ if os.environ.get("MOCK") == "1":
     app.TABLE_NAME, app._table = "mock", _MemoryTable()
 
 
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *a, **kw):
-        super().__init__(*a, directory=FRONTEND, **kw)
-
+class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split("?")[0] == "/config.js":
-            # Same-origin API; the page appends "/chat".
-            body = b'window.APP_CONFIG = { apiUrl: window.location.origin, apiKey: "" };'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/javascript")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
         if self.path.split("?")[0] == "/pulse":
             self._reply(app.handler({"httpMethod": "GET"}, None))
             return
-        super().do_GET()
+        self.send_error(404)
 
     def _reply(self, result):
         out = result["body"].encode("utf-8")
@@ -143,7 +120,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._reply(app.handler({"httpMethod": "POST", "body": body, "headers": dict(self.headers)}, None))
 
 
-print("SuaraPlan local: http://localhost:%d  (%s)" % (
-    PORT, "MOCK model, UI testing only" if os.environ.get("MOCK") == "1"
-    else "Bedrock %s, profile %s" % (os.environ["MODEL_ID"], os.environ.get("AWS_PROFILE", "-"))), flush=True)
-http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    print(server.server_port, flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

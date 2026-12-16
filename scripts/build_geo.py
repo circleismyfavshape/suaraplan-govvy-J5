@@ -1,4 +1,4 @@
-"""Build frontend/geo.json: real locations for the places the plan itself names, for the 3D map.
+"""Build public/geo.json: real locations for the places the plan itself names, for the 3D map.
 
 Only places named in the plan's own text are placed: the three section boundaries, the roads listed in
 Figure B1.3 (PJ13-PJ18) and Figure E1.3, the two stations on Figure H1.2 and Beacon Hospital on
@@ -90,7 +90,7 @@ def main():
         print("place", label, lat, lon)
     out = {"type": "FeatureCollection", "attribution": "Locations: © OpenStreetMap contributors (ODbL), via Nominatim",
            "features": features}
-    with open(os.path.join(ROOT, "frontend", "geo.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "public", "geo.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print("Wrote %d features." % len(features))
 
