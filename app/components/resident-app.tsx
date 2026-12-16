@@ -18,6 +18,7 @@ import { Tour } from "./tour";
 import { Council, Waveform } from "./plan-view";
 import { Answer, Feedback, Sheet, Viewer } from "./answers";
 import { Composer } from "./composer";
+import { StreetCheckPrototype } from "./street-check.prototype";
 
 type Turn =
   | { kind: "user"; text: string }
@@ -167,6 +168,7 @@ export function ResidentApp() {
   return (
     <>
       <Hero send={askFromTop} />
+      {process.env.NODE_ENV !== "production" && <StreetCheckPrototype browse={browse} />}
       <Tour
         browse={browse}
         send={askFromTop}
