@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { getBriefing, getPulse, resetDemo } from "@/app/lib/api";
-import type { Briefing, Language, Pulse } from "@/app/lib/plan";
+import type { Briefing, FeedbackForm, Language, Pulse } from "@/app/lib/plan";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { BrandMark } from "../brand-mark";
@@ -50,31 +50,69 @@ function useRoute() {
 /* ------------------------------------------------------------------ data */
 
 type Source = "loading" | "live" | "counts" | "sample";
+const REFRESH_MS = 15000;
+
 /**
- * One request when the page opens: the briefing carries the counts and the feedback forms. Reloading the page
- * fetches them again. If the briefing fails the counts are tried alone, with template sentences; if neither loads,
- * clearly labelled sample data keeps the layout readable.
+ * The briefing carries the counts and the feedback forms in one request. It is fetched when the page opens and
+ * again every 15 seconds while the page is on screen, so new feedback appears without a reload. If the briefing
+ * fails the counts are tried alone, with template sentences. Once live data has loaded, a failed refresh keeps it;
+ * if nothing live ever loads, clearly labelled sample data keeps the layout readable.
  */
 function useCouncilData(language: Language, version: number) {
   const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number }>({ source: "loading", at: 0 });
+  const [tick, setTick] = useState(0);
+  const live = useRef(false);
+  useEffect(() => {
+    const refresh = () => document.visibilityState === "visible" && setTick(t => t + 1);
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => (clearInterval(timer), document.removeEventListener("visibilitychange", refresh));
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const sample = () => {
+      if (live.current) return;
       const pulse = samplePulse();
       setData({ pulse, briefing: templateBriefing(pulse, language), source: "sample", at: Date.now() });
     };
     getBriefing(language, controller.signal)
-      .then(briefing => (briefing.pulse?.live ? setData({ pulse: briefing.pulse, briefing, source: "live", at: Date.now() }) : sample()))
+      .then(briefing => {
+        if (!briefing.pulse?.live) return sample();
+        live.current = true;
+        setData({ pulse: briefing.pulse, briefing, source: "live", at: Date.now() });
+      })
       .catch(() => {
         if (controller.signal.aborted) return;
         getPulse(controller.signal).then(
-          pulse => (pulse.live ? setData({ pulse, briefing: templateBriefing(pulse, language), source: "counts", at: Date.now() }) : sample()),
+          pulse => {
+            if (!pulse.live) return sample();
+            live.current = true;
+            setData({ pulse, briefing: templateBriefing(pulse, language), source: "counts", at: Date.now() });
+          },
           () => !controller.signal.aborted && sample(),
         );
       });
     return () => controller.abort();
-  }, [language, version]);
+  }, [language, version, tick]);
   return data;
+}
+
+/** References of feedback that arrived after the page opened, so the officer can see what is new. */
+function useArrivals(forms: FeedbackForm[], loaded: boolean) {
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!loaded) return;
+    if (!seen.current) {
+      seen.current = new Set(forms.map(f => f.reference));
+      return;
+    }
+    const arrived = forms.filter(f => !seen.current!.has(f.reference)).map(f => f.reference);
+    if (!arrived.length) return;
+    arrived.forEach(ref => seen.current!.add(ref));
+    setFresh(prev => new Set([...prev, ...arrived]));
+  }, [forms, loaded]);
+  return fresh;
 }
 
 /* ------------------------------------------------------------------- app */
@@ -86,7 +124,8 @@ export function CouncilApp() {
   const data = useCouncilData(language, version);
   const [navOpen, setNavOpen] = useState(false);
   const issues = useMemo(() => (data.pulse ? buildIssues(data.pulse, data.briefing, language) : []), [data.pulse, data.briefing, language]);
-  const forms = data.pulse?.forms ?? [];
+  const forms = useMemo(() => data.pulse?.forms ?? [], [data.pulse]);
+  const fresh = useArrivals(forms, data.source !== "loading");
   const current = PAGES.find(p => p.page === route.page)!;
   useEffect(() => setNavOpen(false), [route.page]);
 
@@ -96,7 +135,7 @@ export function CouncilApp() {
     setVersion(v => v + 1);
   }
 
-  const props: PageProps = { issues, forms, pulse: data.pulse, briefing: data.briefing, language, go, route, loading: data.source === "loading", source: data.source };
+  const props: PageProps = { issues, forms, pulse: data.pulse, briefing: data.briefing, language, go, route, loading: data.source === "loading", source: data.source, fresh };
 
   return (
     <div className={styles.app}>
@@ -107,7 +146,7 @@ export function CouncilApp() {
           {PAGES.map(({ page, label }) => (
             <a key={page} href={`#/${page}`} aria-current={route.page === page ? "page" : undefined}>
               {label}
-              {page === "feedback" && forms.length > 0 && <span>{forms.length}</span>}
+              {page === "feedback" && forms.length > 0 && <span>{fresh.size ? `${fresh.size} new` : forms.length}</span>}
             </a>
           ))}
         </nav>
@@ -124,7 +163,7 @@ export function CouncilApp() {
           <button type="button" className={styles.menuButton} aria-label="Open menu" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
           <div>
             <h1>{current.title}</h1>
-            {data.at > 0 && <p>As of {clock(data.at)}. Reload the page to see new feedback.</p>}
+            {data.at > 0 && <p>Updated {clock(data.at)}{data.source === "live" || data.source === "counts" ? ". New feedback appears on its own." : ""}</p>}
           </div>
           <SegmentedControl label="Language of the summaries" options={[{ value: "en", label: "EN" }, { value: "ms", label: "BM" }]} value={language}
             onValueChange={value => setLanguage(value as Language)} />

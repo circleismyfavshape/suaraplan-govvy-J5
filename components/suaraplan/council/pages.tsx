@@ -18,6 +18,8 @@ export type PageProps = {
   route: { page: Page; open?: string };
   loading: boolean;
   source: string;
+  /** References of feedback that arrived after the page opened. */
+  fresh: Set<string>;
 };
 
 /* ---------------------------------------------------------------- pieces */

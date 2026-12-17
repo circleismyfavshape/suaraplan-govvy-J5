@@ -64,7 +64,7 @@ These are the features the demo is built around. Keep them working when you chan
 | **Ask in BM, English or a mix** | SuaraPlan picks one of the 18 maps and shows the council's map, caption, printed page and a link to that page of the PDF. Unclear questions get one short clarifying question instead of a guess. | `app/components/resident-app.tsx`, `answers.tsx` |
 | **Voice in both languages** | Tap **Speak** and talk in English or BM. The browser's own speech recognition is used first; where it's missing or refuses, the audio goes to Amazon Transcribe. | `app/components/composer.tsx`, `app/lib/transcribe.ts` |
 | **Plain-language follow-ups** | "Explain it more simply" or "how much will it cost?" gets 3 to 5 points taken from that map's own record, with the map and page kept beside the answer. | `POST /chat`, outcome `EXPLAIN` |
-| **Send feedback to the council** | **This is the one: give feedback on this map** opens a form with the document, map, page and link filled in. The resident picks support, concern or question, writes in their own words and taps **Send to the council**. They get a reference such as `SP-3F9A1C` and the topic it was filed under, and it shows up in the council view the next time an officer opens it. **The council hears you, never who you are:** only the resident's section goes with it, and phone numbers, MyKad numbers and emails typed into the words are removed before saving. The text can still be copied. | `app/components/answers.tsx`, `POST /feedback` |
+| **Send feedback to the council** | **This is the one: give feedback on this map** opens a form with the document, map, page and link filled in. The resident picks support, concern or question, writes in their own words and taps **Send to the council**. They get a reference such as `SP-3F9A1C` and the topic it was filed under, and it shows up in the council view within 15 seconds. **The council hears you, never who you are:** only the resident's section goes with it, and phone numbers, MyKad numbers and emails typed into the words are removed before saving. The text can still be copied. | `app/components/answers.tsx`, `POST /feedback` |
 
 ### For the council
 
@@ -78,7 +78,7 @@ These are the features the demo is built around. Keep them working when you chan
 | **AI summary** | Summary sentences are written by the model from the counts only, in English or BM, and labelled. If the AI is unavailable, template sentences from the same counts are used. |
 | **Reset demo** | Deletes every question count and piece of feedback, for everyone, after a confirmation, so a demo starts clean. |
 
-The council view loads once when it opens; reloading the page shows new feedback. The council view is at `/council` (`components/suaraplan/council/`).
+The council view fetches the briefing when it opens and again every 15 seconds while it is on screen, so new feedback appears without a reload; feedback that arrived while it was open is marked **New** and counted beside **Feedback** in the menu. The council view is at `/council` (`components/suaraplan/council/`).
 
 ### The landing page
 
@@ -163,7 +163,7 @@ The browser sends the map, the stance, the language, the resident's words and th
 
 ### The council view (`GET /briefing`, `POST /reset`)
 
-The briefing returns the counts and the newest 200 forms in one response. The council view fetches it once when it opens; reloading the page shows anything new. **Reset demo** calls `POST /reset`, which deletes every item in the table.
+The briefing returns the counts and the newest 200 forms in one response. The council view fetches it again every 15 seconds while it is on screen. **Reset demo** calls `POST /reset`, which deletes every item in the table.
 
 ### The council briefing (`GET /briefing?lang=en|ms`)
 

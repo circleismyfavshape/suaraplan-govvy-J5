@@ -109,6 +109,10 @@
 .letterText { max-width: 70ch; font-size: 1.0625rem; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
 .letterMeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); color: var(--text-secondary); font-size: var(--text-sm); }
 .letterMeta span[data-stance] { color: var(--foreground); font-weight: 600; }
+/* Feedback that arrived while the page was open: a mark in the margin, not a banner. */
+.letters li { position: relative; }
+.letters li[data-new]::before { content: ""; position: absolute; left: -16px; top: 2px; bottom: calc(var(--space-5) + 2px); width: 3px; border-radius: 2px; background: var(--question); }
+.newMark { color: var(--question); font-weight: 600; }
 
 /* Maps: the plan's own pages, quiet ones faded. */
 .mapGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-6) var(--space-5); }

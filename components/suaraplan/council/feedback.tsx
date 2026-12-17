@@ -12,7 +12,7 @@ import styles from "./council.module.css";
  * resident's words. It never carries a name, MyKad, phone number or address: those stay in the resident's browser,
  * and the Lambda removes numbers like them from the words before saving.
  */
-export function FeedbackPage({ forms, language, go, route, loading, pulse }: PageProps) {
+export function FeedbackPage({ forms, language, go, route, loading, pulse, fresh }: PageProps) {
   const [stance, setStance] = useState("all");
   const [section, setSection] = useState("all");
   const [topic, setTopic] = useState("all");
@@ -50,11 +50,11 @@ export function FeedbackPage({ forms, language, go, route, loading, pulse }: Pag
         </div>
       )}
       {!forms.length ? (
-        <p className={styles.leadNote}>No feedback yet. When a resident sends feedback from the app, it shows up here the next time you load the page.</p>
+        <p className={styles.leadNote}>No feedback yet. When a resident sends feedback from the app, it shows up here within 15 seconds.</p>
       ) : shown.length ? (
         <ol className={styles.letters}>
           {shown.map(form => (
-            <li key={form.reference}>
+            <li key={form.reference} data-new={fresh.has(form.reference) || undefined}>
               <p className={styles.letterText} lang={form.language}>{form.statement}</p>
               <p className={styles.letterMeta}>
                 <span data-stance={form.stance}><i aria-hidden="true" />{STANCE_LABEL[form.stance]}</span>
@@ -65,6 +65,7 @@ export function FeedbackPage({ forms, language, go, route, loading, pulse }: Pag
                 <span>filed under {tagLabel(form.tag, language, labels).toLowerCase()}</span>
                 <time dateTime={new Date(form.created * 1000).toISOString()} title={stamp(form.created * 1000)}>{ago(form.created * 1000)}</time>
                 <span className={styles.quiet}>{form.reference}</span>
+                {fresh.has(form.reference) && <span className={styles.newMark}>New since you opened this page</span>}
               </p>
             </li>
           ))}
