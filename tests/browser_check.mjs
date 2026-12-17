@@ -447,7 +447,7 @@ async function main() {
     record("Wifi with no section asks which map, with a not-sure choice", r.cards.length === 0 && r.options.length === 4, r.options.map((o) => o.label).join(" | "));
     await startOver(cdp);
     r = await say(cdp, "Is the Smart Tunnel still in the plan?");
-    record("Smart Tunnel: says only that the 2025 draft does not mention it", /The September 2025 draft does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.slice(0, 500));
+    record("Smart Tunnel: says only that the 2025 draft does not mention it", /The (?:September )?2025 draft(?: used in this demo)? does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.slice(0, 500));
 
     // --------------------------------------- opening a map from the waveform
     await startOver(cdp);
@@ -499,7 +499,9 @@ async function main() {
     // ------------------------------------------------------------ housekeeping
     await sleep(1500);
     const matchedAfter = await matchedCount();
-    record("This run did not add to the council view's counts", taggedCalls === chatCalls && matchedAfter === matchedBefore, `${taggedCalls} of ${chatCalls} chat requests tagged as test; matched ${matchedBefore} before, ${matchedAfter} after`);
+    record("Every chat request was marked as test traffic", chatCalls > 0 && taggedCalls === chatCalls, `${taggedCalls} of ${chatCalls} requests tagged`);
+    // The live total is shared with other visitors. The Lambda tests verify that tagged requests are excluded.
+    if (matchedAfter !== matchedBefore) notes.push(`The shared matched count changed from ${matchedBefore} to ${matchedAfter} during this run.`);
     const realErrors = consoleErrors.filter((e) => !/tiles\.openfreemap\.org|WebGL|GPU stall|swiftshader/i.test(e));
     record("No JavaScript errors in the console", realErrors.length === 0, [...new Set(realErrors)].join(" | ").slice(0, 600));
     const realFailures = [...new Set(failedRequests)].filter((f) => !/ERR_ABORTED/.test(f));
