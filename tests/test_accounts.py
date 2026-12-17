@@ -146,7 +146,7 @@ class Accounts(unittest.TestCase):
         self.assertEqual(self.call("session", cookie=cookie)["statusCode"], 401)
 
     def test_refresh_preserves_sessions_without_exposing_tokens(self):
-        for role, lifetime in (("resident", 30 * 86400), ("officer", 12 * 3600)):
+        for role, lifetime in (("resident", 30 * 86400), ("officer", 3600)):
             _, cookie = accounts.start_session({}, {"role": role}, "person@example.test")
             for flag in ("__Host-", "Secure", "SameSite=Strict", "HttpOnly", "Path=/", f"Max-Age={lifetime}"):
                 self.assertIn(flag, cookie)
