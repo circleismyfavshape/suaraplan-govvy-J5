@@ -83,6 +83,33 @@ class Accounts(unittest.TestCase):
         for cookie in (first, second):
             self.assertEqual(self.call("session", cookie=cookie)["statusCode"], 200)
 
+    def test_council_sign_in_never_mentions_email_verification(self):
+        class ClientError(Exception):
+            def __init__(self, error, operation):
+                super().__init__(f"An error occurred ({error['Error']['Code']}): {error['Error']['Message']}")
+                self.response = error
+
+        login = {"email": "officer@example.test", "password": "pw"}
+        wrong = ClientError({"Error": {"Code": "NotAuthorizedException", "Message": "Incorrect username or password."}}, "AdminInitiateAuth")
+        self.directory.admin_initiate_auth.side_effect = wrong
+        response = self.call("officer", login)
+        self.assertEqual(response["statusCode"], 401)
+        self.assertEqual(json.loads(response["body"])["error"], accounts.OFFICER_LOGIN)
+        self.assertNotIn("verif", accounts.OFFICER_LOGIN)
+
+        locked = ClientError({"Error": {"Code": "NotAuthorizedException", "Message": "Password attempts exceeded"}}, "AdminInitiateAuth")
+        self.directory.admin_initiate_auth.side_effect = locked
+        response = self.call("officer", login)
+        self.assertEqual(response["statusCode"], 429)
+        self.assertEqual(json.loads(response["body"])["error"], accounts.LOCKED)
+
+        self.directory.admin_initiate_auth.side_effect = None
+        self.directory.admin_initiate_auth.return_value = {"AuthenticationResult": {"AccessToken": "token"}}
+        self.directory.get_user.return_value = {"UserAttributes": [{"Name": "email", "Value": "officer@example.test"}]}
+        response = self.call("officer", login)
+        self.assertEqual(response["statusCode"], 200)
+        self.assertIn("__Host-suaraplan=", response["headers"]["Set-Cookie"])
+
     def test_only_wrong_passwords_count_towards_the_account_lock(self):
         login = {"email": "officer@example.test", "password": "pw"}
         with patch.object(accounts, "login", return_value=({"role": "officer"}, None)):

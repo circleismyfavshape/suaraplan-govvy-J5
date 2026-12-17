@@ -13,6 +13,9 @@ COOKIE = "__Host-suaraplan"
 SESSION_SECONDS = {"applicant": 900, "resident": 30 * 86400, "officer": 12 * 3600}
 SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A", "Other")
 GENERIC_LOGIN = "Check your email and password, or finish verifying your email."
+# Council accounts are created ready to use. There is nothing to verify, so only the password can be wrong.
+OFFICER_LOGIN = "Wrong email or password. Check for a missing or mistyped character."
+LOCKED = "Too many wrong passwords for this account. Wait 15 minutes and try again."
 INVALID_CODE = "The code is invalid or expired. Request a new code and try again."
 
 
@@ -64,7 +67,7 @@ def blocked(scope, key, count, seconds):
     window = int(time.time()) // seconds
     item = table().get_item(Key={"id": f"limit:{scope}:{window}:{digest(key)}"}, ConsistentRead=True).get("Item", {})
     if item.get("attempts", 0) >= count:
-        raise Denied(429, "Too many wrong passwords for this account. Wait 15 minutes and try again.")
+        raise Denied(429, LOCKED)
 
 
 def cookie_key(headers, name=COOKIE):
@@ -160,13 +163,14 @@ def login(role, email, password, headers):
         UserPoolId=pool, ClientId=args["ClientId"], AuthFlow="ADMIN_USER_PASSWORD_AUTH",
         AuthParameters={"USERNAME": email, "PASSWORD": password, "SECRET_HASH": args["SecretHash"]},
     )
+    failed = OFFICER_LOGIN if role == "officer" else GENERIC_LOGIN
     token = result.get("AuthenticationResult", {}).get("AccessToken")
     if not token:
-        raise Denied(401, GENERIC_LOGIN)
+        raise Denied(401, failed)
     attributes = directory().get_user(AccessToken=token)["UserAttributes"]
     user = {attr["Name"]: attr["Value"] for attr in attributes}
     if user["email"].lower() != email:
-        raise Denied(401, GENERIC_LOGIN)
+        raise Denied(401, failed)
     profile = {"role": role}
     if role == "resident":
         if user.get("email_verified") != "true":
@@ -264,6 +268,9 @@ def authenticate(action, data, ip, headers):
         raise
     except Exception as exc:
         reason = error_code(exc)
+        if reason == "NotAuthorizedException" and "attempts exceeded" in str(exc).lower():
+            # Cognito's own lock after repeated wrong passwords. It clears by itself.
+            raise Denied(429, LOCKED) from None
         if reason in ("LimitExceededException", "TooManyRequestsException", "TooManyFailedAttemptsException"):
             raise Denied(429, "Too many requests. Please try again later.") from None
         if reason in ("UsernameExistsException", "UserNotFoundException", "NotAuthorizedException",
@@ -273,7 +280,7 @@ def authenticate(action, data, ip, headers):
                 return {"ok": True}, None
             if action in ("confirm", "recover"):
                 raise Denied(400, INVALID_CODE) from None
-            raise Denied(401, GENERIC_LOGIN) from None
+            raise Denied(401, OFFICER_LOGIN if action == "officer" else GENERIC_LOGIN) from None
         if reason == "InvalidPasswordException":
             raise Denied(400, "Use a longer, unique password.") from None
         raise
