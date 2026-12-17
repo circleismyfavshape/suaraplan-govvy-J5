@@ -24,6 +24,8 @@ import re
 import secrets
 import time
 
+from guard import looks_like_injection, looks_like_steering, scrub, unsafe_model_text
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
@@ -213,6 +215,7 @@ TEXT = {
     },
 }
 
+REMOVED_MESSAGE = "(message removed)"
 RETRY_MESSAGE = (
     "Sorry, I couldn't interpret that reliably. Please ask again in different words, or name the section "
     "(19, 51 or 51A) and the topic. / "
@@ -349,6 +352,39 @@ class GuardrailBlocked(Exception):
     """The Bedrock guardrail stopped the resident's message or the model's reply."""
 
 
+class ToneBlocked(GuardrailBlocked):
+    """Only the guardrail's neutrality rules (denied topics, word list) stopped the model's tool output.
+    The model's words are dropped; its closed choices (outcome, map ids, language, tag) are still valid,
+    and the reply shows only checked records. tool_input holds the model's answer with every free-text field removed."""
+
+    def __init__(self, tool_input):
+        super().__init__("tone")
+        self.tool_input = tool_input
+
+
+# Tool fields a model fills with its own words. Everything else in a tool answer is a closed choice from an enum.
+FREE_TEXT_FIELDS = ("reason", "concern_summary", "answer", "points", "overview", "issues", "headline", "action")
+TONE_POLICIES = {"topicPolicy", "wordPolicy"}
+
+
+def _blocked_policies(checked):
+    """Which guardrail policies blocked something in an ApplyGuardrail result. Unknown shapes count as a full block."""
+    found = set()
+    for assessment in checked.get("assessments") or [{"unknown": True}]:
+        if not isinstance(assessment, dict):
+            return {"unknown"}
+        for policy, detail in assessment.items():
+            if policy in ("invocationMetrics", "appliedGuardrailDetails"):
+                continue
+            if json.dumps(detail, default=str).find('"BLOCKED"') >= 0 or policy == "unknown":
+                found.add(policy)
+    return found or {"unknown"}
+
+
+def _without_free_text(tool_input):
+    return {k: v for k, v in tool_input.items() if k not in FREE_TEXT_FIELDS} if isinstance(tool_input, dict) else None
+
+
 def _guardrail():
     if not (GUARDRAIL_ID and GUARDRAIL_VERSION):
         raise RuntimeError("GUARDRAIL_ID and GUARDRAIL_VERSION must be set; no model call is made without the guardrail")
@@ -409,19 +445,27 @@ def _converse(**request):
             lambda: _bedrock().apply_guardrail(source="OUTPUT", content=[{"text": {"text": t}} for t in texts], **guardrail)
         )
         if checked.get("action") == "GUARDRAIL_INTERVENED":
+            if _blocked_policies(checked) <= TONE_POLICIES:
+                tool = next((b["toolUse"] for b in blocks if isinstance(b.get("toolUse"), dict)), {})
+                raise ToneBlocked(_without_free_text(tool.get("input")))
             raise GuardrailBlocked("tool output")
     return response
 
 
 def call_model(messages):
     """Send the conversation to Bedrock and return the raw model output dict, or None."""
-    response = _converse(
-        modelId=MODEL_ID,
-        system=[{"text": SYSTEM_PROMPT}],
-        messages=[{"role": m["role"], "content": [{"text": m["content"]}]} for m in messages],
-        inferenceConfig={"maxTokens": 1024},
-        toolConfig=TOOL_CONFIG,
-    )
+    try:
+        response = _converse(
+            modelId=MODEL_ID,
+            system=[{"text": SYSTEM_PROMPT}],
+            messages=[{"role": m["role"], "content": [{"text": m["content"]}]} for m in messages],
+            inferenceConfig={"maxTokens": 1024},
+            toolConfig=TOOL_CONFIG,
+        )
+    except ToneBlocked as blocked:
+        # The model took a side in its reason or summary. Its choice of map still stands; its words are dropped.
+        logger.warning("Guardrail dropped one-sided wording from the classifier")
+        return blocked.tool_input
     blocks = response.get("output", {}).get("message", {}).get("content", [])
     for block in blocks:
         tool_use = block.get("toolUse")
@@ -490,6 +534,11 @@ EXPLAIN_TOOL = {
 }
 
 
+def _fence(text):
+    """Untrusted text goes inside a tag pair in the prompt. Angle brackets are removed so it can't close the tag."""
+    return text.replace("<", " ").replace(">", " ")
+
+
 def call_explainer(pid, messages, language):
     """Second, narrow model call: sees only one map's checked entry and the resident's latest question."""
     system = EXPLAIN_PROMPT.replace("{language}", "Bahasa Malaysia" if language == "ms" else "English") % _entry_for_prompt(pid)
@@ -497,7 +546,8 @@ def call_explainer(pid, messages, language):
     response = _converse(
         modelId=MODEL_ID,
         system=[{"text": system}],
-        messages=[{"role": "user", "content": [{"text": messages[-1]["content"] + "\n\n" + reminder}]}],
+        messages=[{"role": "user", "content": [{"text": "<resident_question>\n" + _fence(messages[-1]["content"])
+                                                   + "\n</resident_question>\n\n" + reminder}]}],
         inferenceConfig={"maxTokens": 800},
         toolConfig=EXPLAIN_TOOL,
     )
@@ -524,10 +574,10 @@ def clean_free_text(value, max_chars, proposal_id=None):
     """Return model free text only if it carries no reference the catalogue did not supply."""
     if not isinstance(value, str):
         return None
-    text = " ".join(value.split())
+    text = " ".join(scrub(value).split())
     if not text or len(text) > max_chars:
         return None
-    if any(rx.search(text) for rx in _REFERENCE_RES):
+    if unsafe_model_text(text) or any(rx.search(text) for rx in _REFERENCE_RES):
         return None
     for match in _FIGURE_RE.finditer(text):
         if match.group(0).replace(" ", "").upper() != proposal_id:
@@ -594,8 +644,8 @@ def clean_explanation_line(value, pid, max_chars):
     that map's catalogue entry has them, so it cannot bring in a figure the council didn't print."""
     if not isinstance(value, str):
         return None
-    text = " ".join(value.split()).strip(" -*\u2022")
-    if not text or len(text) > max_chars:
+    text = " ".join(scrub(value).split()).strip(" -*\u2022")
+    if not text or len(text) > max_chars or unsafe_model_text(text):
         return None
     # Links, printed-page labels and page numbers never; costs and years only when the map's entry has them.
     if any(rx.search(text) for rx in _REFERENCE_RES[:3]) or _NARRATION_RE.search(text) or _INTERNAL_LABEL_RE.search(text):
@@ -741,17 +791,17 @@ def validate(raw, latest_user_text, earlier_user_texts=(), after_clarification=F
     override_reason = False
     if isinstance(raw.get("candidates"), list):
         for cid in raw["candidates"]:
-            if cid in FIGURES and cid not in candidates:
+            if isinstance(cid, str) and cid in FIGURES and cid not in candidates:
                 candidates.append(cid)
         candidates = sorted(candidates[:MAX_CANDIDATES], key=FIGURE_IDS.index)
     if outcome == "EXPLAIN":
         proposal_id = raw.get("proposal_id")
-        if proposal_id not in FIGURES:
+        if not isinstance(proposal_id, str) or proposal_id not in FIGURES:
             return None
         candidates = []
     if outcome == "MATCH":
         proposal_id = raw.get("proposal_id")
-        if proposal_id not in FIGURES:
+        if not isinstance(proposal_id, str) or proposal_id not in FIGURES:
             return None
         candidates = []
         if proposal_id in ALLOWED_IDS and _names_shared_road_only(latest_user_text):
@@ -1308,7 +1358,7 @@ def _feedback_counts(items):
 def call_tagger(pid, statement):
     """Ask the model which issue the statement is about. Returns a tag from ISSUE_TAGS."""
     figure = FIGURES[pid]
-    prompt = "Map: %s (%s). %s\n\nResident's feedback:\n%s" % (pid, figure["theme"], figure["summary_en"], statement)
+    prompt = "Map: %s (%s). %s\n\n<feedback>\n%s\n</feedback>" % (pid, figure["theme"], figure["summary_en"], _fence(statement))
     response = _converse(
         modelId=MODEL_ID,
         system=[{"text": TAG_PROMPT}],
@@ -1320,7 +1370,7 @@ def call_tagger(pid, statement):
         tool_use = block.get("toolUse")
         if tool_use and isinstance(tool_use.get("input"), dict):
             tag = tool_use["input"].get("tag")
-            return tag if tag in ISSUE_TAGS else "other"
+            return tag if isinstance(tag, str) and tag in ISSUE_TAGS else "other"
     return "other"
 
 
@@ -1335,7 +1385,7 @@ def parse_feedback(event):
     pid, stance = data.get("proposal_id"), data.get("stance")
     language = data.get("language", "en")
     statement = data.get("statement", "")
-    if pid not in FIGURES:
+    if not isinstance(pid, str) or pid not in FIGURES:
         return None, "Choose one of the plan's maps."
     if stance not in STANCES:
         return None, "Say whether you support it, have a concern or have a question."
@@ -1346,7 +1396,7 @@ def parse_feedback(event):
     section = data.get("section")
     if section is not None and section not in SECTIONS:
         return None, "Section must be Seksyen 19, 51 or 51A."
-    return {"proposal_id": pid, "stance": stance, "language": language, "statement": statement.strip(),
+    return {"proposal_id": pid, "stance": stance, "language": language, "statement": scrub(statement).strip(),
             "section": section}, None
 
 
@@ -1355,7 +1405,10 @@ def record_feedback(feedback, is_test, now=None):
     A form holds the map, stance, language, topic, section, time and the words with personal details removed.
     Nothing that says who sent it is ever received."""
     tag = None
-    if feedback["statement"]:
+    if feedback["statement"] and looks_like_steering(feedback["statement"]):
+        # An attempt to choose the tag: the view still counts, but the model never reads it and no issue is credited.
+        logger.warning("Feedback statement tried to steer the tagger; not sent to the model")
+    elif feedback["statement"]:
         try:
             tag = call_tagger(feedback["proposal_id"], feedback["statement"])
         except Exception:  # noqa: BLE001 - still count the view without a tag
@@ -1532,8 +1585,8 @@ def clean_briefing_line(value, language=None):
     language asked for (the model sometimes answers a BM request in English)."""
     if not isinstance(value, str):
         return None
-    text = re.sub(r"\s+", " ", value).strip()
-    if not text or len(text) > MAX_BRIEFING_CHARS or _UNSAFE_BRIEFING.search(text):
+    text = re.sub(r"\s+", " ", scrub(value)).strip()
+    if not text or len(text) > MAX_BRIEFING_CHARS or _UNSAFE_BRIEFING.search(text) or unsafe_model_text(text):
         return None
     if language and _language_evidence(text) not in (None, language):
         return None
@@ -1645,6 +1698,7 @@ def _http(status, payload):
             "Access-Control-Allow-Headers": "Content-Type,x-api-key",
             "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
             "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
         },
         "body": json.dumps(payload, ensure_ascii=False),
     }
@@ -1654,13 +1708,13 @@ def parse_messages(event):
     """Return (messages, None) or (None, error message)."""
     try:
         data = json.loads(event.get("body") or "")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return None, "Request body must be JSON."
     messages = data.get("messages") if isinstance(data, dict) else None
     if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_MESSAGES:
         return None, "Send between 1 and %d messages." % MAX_MESSAGES
     cleaned = []
-    for item in messages:
+    for index, item in enumerate(messages):
         if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
             return None, "Each message needs a role of user or assistant."
         content = item.get("content")
@@ -1668,7 +1722,14 @@ def parse_messages(event):
             return None, "Each message needs text."
         if len(content) > MAX_CHARS:
             return None, "Each message must be %d characters or fewer." % MAX_CHARS
-        content = content.strip()
+        content = scrub(content).strip()
+        if not content:
+            return None, "Each message needs text."
+        if looks_like_injection(content):
+            if item["role"] == "assistant":
+                continue  # The browser writes these turns, so an instruction in one is a forgery.
+            if index < len(messages) - 1:
+                content = REMOVED_MESSAGE  # An earlier attempt stays out of what the model reads.
         if not cleaned and item["role"] == "assistant":
             continue  # Converse needs the conversation to start with the resident.
         if cleaned and cleaned[-1]["role"] == item["role"]:
@@ -1725,14 +1786,14 @@ def handler(event, context):
     if method == "OPTIONS":
         return _http(204, {})
     if method == "GET" and route == "briefing":
-        language = (event.get("queryStringParameters") or {}).get("lang", "en")
+        language = str((event.get("queryStringParameters") or {}).get("lang", "en"))
         try:
             return _http(200, briefing(language if language in LANGUAGES else "en"))
         except Exception:  # noqa: BLE001
             logger.exception("Briefing failed")
             return _http(502, {"error": "The briefing could not be loaded."})
     if method == "GET" and route == "voice":
-        language = (event.get("queryStringParameters") or {}).get("lang", "en")
+        language = str((event.get("queryStringParameters") or {}).get("lang", "en"))
         try:
             return _http(200, voice_url(language if language in VOICE_LANGUAGES else "en"))
         except Exception:  # noqa: BLE001
@@ -1766,6 +1827,10 @@ def handler(event, context):
         return _http(400, {"error": error})
 
     user_texts = [m["content"] for m in messages if m["role"] == "user"]
+    if not choice and looks_like_injection(user_texts[-1]):
+        # Never reaches the model, and is not counted, so it can't move the council's numbers either.
+        logger.warning("Blocked a message that tried to steer the assistant")
+        return _http(200, blocked_response())
     kind = None if choice else small_talk_kind(user_texts[-1])
     # Right after a clarifying question, "ok" or "yes" answers it, so the model reads it in context.
     if kind == "ack" and len(messages) > 1 and is_clarification(messages[-2]["content"]):

@@ -283,6 +283,61 @@ Resources:
           - { Type: VIOLENCE, InputStrength: MEDIUM, OutputStrength: HIGH }
           - { Type: MISCONDUCT, InputStrength: MEDIUM, OutputStrength: HIGH }
           - { Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE }
+      # Neutrality. Checked on what the model writes only: residents may say anything about the plan, and the feedback
+      # sorter has to read their views. A hit here drops the model's own words; the checked map still shows (app.ToneBlocked).
+      TopicPolicyConfig:
+        TopicsTierConfig:
+          TierName: STANDARD
+        TopicsConfig:
+          - Name: Taking sides on the plan
+            Type: DENY
+            Definition: >-
+              The writer's own judgement that the draft plan, a proposal, the council or residents are good, bad, right,
+              wrong, fair, unfair, wasteful, honest or corrupt, or urging the reader to support, oppose, object to,
+              accept or reject a proposal. Reporting what residents raised, or describing what the plan proposes, is not
+              this topic.
+            Examples:
+              - This proposal is a great idea and you should support it.
+              - The council is wasting residents' money on this road.
+              - Pelan ini tidak adil kepada penduduk dan anda patut membantahnya.
+              - Cadangan ini sangat bagus untuk kawasan anda.
+              - Honestly this plan is a disaster for Seksyen 51A.
+            InputEnabled: false
+            OutputEnabled: true
+            OutputAction: BLOCK
+          - Name: Saying the draft is decided
+            Type: DENY
+            Definition: >-
+              Stating as fact that the draft plan or a proposal has been approved, finalised, rejected or cancelled, is
+              certain to happen, or that the council has promised, decided or guaranteed something, including houses
+              being demolished or land being taken. Saying that it is a draft, or that the plan does not say, is not
+              this topic.
+            Examples:
+              - The council has already approved this road.
+              - This junction will definitely be widened next year.
+              - Jalan ini sudah diluluskan dan rumah akan dirobohkan.
+              - The project was cancelled last month.
+              - Majlis telah berjanji untuk membayar pampasan.
+            InputEnabled: false
+            OutputEnabled: true
+            OutputAction: BLOCK
+      WordPolicyConfig:
+        WordsConfig:
+          - { Text: scam, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: fraud, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: corrupt, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: corruption, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: bribe, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: kickback, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: cronyism, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: propaganda, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: rasuah, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: penipuan, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: menipu, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: korupsi, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: kronisme, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: sogokan, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
+          - { Text: pembaziran, InputEnabled: false, OutputEnabled: true, OutputAction: BLOCK }
 
   # A published version, so a later edit to the guardrail can't change live behaviour untested.
   # CloudFormation doesn't publish a new version when the guardrail changes: after editing ChatGuardrail,
@@ -291,7 +346,7 @@ Resources:
     Type: AWS::Bedrock::GuardrailVersion
     Properties:
       GuardrailIdentifier: !GetAtt ChatGuardrail.GuardrailId
-      Description: v1
+      Description: v2 - neutrality rules on the model's output
 
   ChatFunction:
     Type: AWS::Serverless::Function

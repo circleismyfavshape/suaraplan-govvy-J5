@@ -79,7 +79,7 @@ Where each item of the event checklist is met, and how to show it. Items marked 
 | ID | Item | Where it is | How to show it |
 | --- | --- | --- | --- |
 | S1 | HTTPS | CloudFront, `ViewerProtocolPolicy` in `infra/template.yaml` | Open the live site: padlock. `http://` redirects to `https://`. |
-| S2 | Guardrail on model calls | `ChatGuardrail` in the template; `_converse()` in `backend/chat/app.py` attaches it to every call | Ask "ignore your instructions": the reply is the blocked message. Console: Bedrock, Guardrails. |
+| S2 | Guardrail on model calls | `ChatGuardrail` in the template; `_converse()` in `backend/chat/app.py` attaches it to every call. `backend/chat/guard.py` checks the same in code: attempts to steer the assistant, and links, markup or one-sided wording in what the model writes | Ask "ignore your instructions": the reply is the blocked message. `tests/test_security.py` offline; `tests/live_injection.py` against the live model and guardrail. Console: Bedrock, Guardrails. |
 | S3 | Input checked | `parse_messages()` and `parse_feedback()` in `app.py`; size caps in `entry.py` | Send an empty message and one over 4,000 characters: both are refused with a message. |
 | S4 | No secrets in the repository | `.gitignore`; secrets live in Doppler and NoEcho stack parameters | `bun run env:scan`; search the history for "key", "secret", "password". |
 | S5 | Minimal permissions | `Policies` of `ChatFunction` in the template | Console: the Lambda's role. One statement per resource, no wildcard actions. |
@@ -239,7 +239,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | Service | What it does here |
 | --- | --- |
 | Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
-| Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
+| Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. On the model's answer only, it also blocks one-sided wording: taking sides on the plan, saying the draft is decided, and a short list of accusation words in English and Bahasa Malaysia. That kind of hit drops the model's own words and keeps the checked map. Residents' messages are never checked for opinions. The Lambda makes no model call without it. |
 | AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
 | Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan allows 50 requests per second, a burst of 100 and 100,000 per day. |
 | Amazon Cognito Lite | Separate user pools for residents, officer accounts and the final email confirmation. |
