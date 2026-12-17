@@ -163,7 +163,7 @@ export function ResidentApp() {
     if (!text || pending.current) return;
     history.current.push({ role: "user", content: text, auto });
     setTurns((old) => [...old, { kind: "user", text: shown || text }]);
-    setView("ask");
+    navigate("ask");
     void conversation.current?.scrollToBottom("instant");
     void request();
   };

@@ -54,17 +54,6 @@
 .profile b, .profile small { display: block; overflow-wrap: anywhere; }
 .profile b { font-size: var(--text-base); }
 .profile small { color: var(--text-secondary); font-size: var(--text-sm); }
-.avatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-subtle);
-  color: var(--accent);
-  font-weight: 650;
-}
 button.trigger { min-height: 44px; min-width: 44px; }
 .overlay { position: fixed; inset: 0; z-index: 40; background: color-mix(in oklab, var(--foreground) 36%, transparent); }
 .drawer {

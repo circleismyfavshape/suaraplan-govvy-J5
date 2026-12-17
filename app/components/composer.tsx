@@ -2,9 +2,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ArrowUp, Mic, Square } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import type { Send } from "../lib/plan";
 import { getVoiceUrl } from "../lib/api";
-import { startTranscribe } from "../lib/transcribe";
+import { startTranscribe, type VoiceSession } from "../lib/transcribe";
 
 const LISTENING = "Listening. Speak now.";
 const STOPPED = "Voice input stopped. Review the text or keep typing.";
@@ -15,8 +16,10 @@ const VOICE_ERRORS: Record<string, string> = {
   "audio-capture": "No microphone was found. Connect one, or type instead.",
 };
 const USE_FALLBACK = new Set(["network", "service-not-allowed", "language-not-supported"]);
-
-type Recording = { stop: () => void; cancel: () => void };
+const VOICE_LANGUAGES = [
+  { value: "en-US", label: "English" },
+  { value: "ms-MY", label: "BM" },
+];
 
 export function Composer({
   input, active, busy, send, text, setText,
@@ -32,7 +35,7 @@ export function Composer({
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState("");
   const composing = useRef(false);
-  const recording = useRef<Recording | null>(null);
+  const recording = useRef<VoiceSession | null>(null);
 
   function cancelVoice() {
     const session = recording.current;
@@ -43,10 +46,10 @@ export function Composer({
   useLayoutEffect(() => {
     const box = input.current;
     if (!box || !active) return;
-    function autosize() {
-      box!.style.height = "auto";
-      box!.style.height = box!.scrollHeight + "px";
-    }
+    const autosize = () => {
+      box.style.height = "auto";
+      box.style.height = box.scrollHeight + "px";
+    };
     autosize();
     window.addEventListener("resize", autosize);
     return () => window.removeEventListener("resize", autosize);
@@ -84,7 +87,7 @@ export function Composer({
       recording.current = null;
       setListening(false);
       setStatus(message);
-      box!.focus({ preventScroll: true });
+      box?.focus({ preventScroll: true });
     }
 
     function listenInCloud() {
@@ -92,20 +95,11 @@ export function Composer({
         finish(UNAVAILABLE);
         return;
       }
-      const controller = new AbortController();
-      recording.current = {
-        stop: () => {
-          cancelVoice();
-          finish();
-        },
-        cancel: () => controller.abort(),
-      };
-      void startTranscribe(
+      recording.current = startTranscribe(
         language === "ms-MY" ? "ms" : "en",
         getVoiceUrl,
         applyTranscript,
-        (error) => finish(error),
-        controller.signal,
+        finish,
       );
     }
 
@@ -117,7 +111,7 @@ export function Composer({
     }
 
     const speech = new Recognition();
-    const session: Recording = { stop: () => speech.stop(), cancel: () => speech.abort() };
+    const session: VoiceSession = { stop: () => speech.stop(), cancel: () => speech.abort() };
     recording.current = session;
     speech.lang = language;
     speech.interimResults = true;
@@ -202,16 +196,17 @@ export function Composer({
           >
             {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
           </Button>
-          <label className="visually-hidden" htmlFor="voice-language">Voice language</label>
-          <select
-            id="voice-language"
+          <SegmentedControl
+            className="voice-language"
+            label="Voice language (English or Bahasa Malaysia)"
+            options={VOICE_LANGUAGES}
             value={language}
-            disabled={listening}
-            onChange={(event) => setLanguage(event.currentTarget.value)}
-          >
-            <option value="en-US">English</option>
-            <option value="ms-MY">Bahasa Malaysia</option>
-          </select>
+            onValueChange={(next) => {
+              if (next === language) return;
+              recording.current?.stop();
+              setLanguage(next);
+            }}
+          />
           <Button className="send" id="send" size="sm" type="submit" disabled={busy || !text.trim()}>
             Send <ArrowUp size={16} aria-hidden="true" />
           </Button>

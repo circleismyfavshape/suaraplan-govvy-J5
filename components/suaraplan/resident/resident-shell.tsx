@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { GraduationCap, LogOut, Map, Menu, MessageSquare, X } from "lucide-react";
+import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { BrandMark } from "../brand-mark";
 import { profileStore, useProfile } from "./profile";
@@ -43,7 +44,7 @@ function Navigation({ view, navigate, close }: NavigationProps & { close?: () =>
       {profile && (
         <div className={styles.account}>
           <div className={styles.profile}>
-            <span className={styles.avatar} aria-hidden="true">{profile.firstName.slice(0, 1).toUpperCase()}</span>
+            <Avatar name={profile.firstName} aria-hidden="true" />
             <div><b>{profile.firstName}</b><small>{profile.section}</small></div>
           </div>
           <button type="button" aria-label="Sign out" title="Sign out" onClick={() => { profileStore.signOut(); window.location.assign("/"); }}>

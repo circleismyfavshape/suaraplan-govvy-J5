@@ -303,6 +303,7 @@ async function main() {
     record("Plan waveform: 164 pages, 18 of them maps", page.bars === 164 && page.mapBars === 18, `${page.bars} bars, ${page.mapBars} map bars`);
     for (const [width, sidebar] of [[1440, 232], [1280, 232], [1279, 64], [1024, 64], [1023, 0], [320, 0]]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 680, deviceScaleFactor: 1, mobile: width === 320 });
+      await cdp.eval("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
       const fit = await cdp.eval(`({
         sidebar: document.querySelector('.resident-workspace > aside').getBoundingClientRect().width,
         composer: document.querySelector('.composer').getBoundingClientRect().right,
@@ -446,7 +447,7 @@ async function main() {
     record("Wifi with no section asks which map, with a not-sure choice", r.cards.length === 0 && r.options.length === 4, r.options.map((o) => o.label).join(" | "));
     await startOver(cdp);
     r = await say(cdp, "Is the Smart Tunnel still in the plan?");
-    record("Smart Tunnel: says only that the 2025 draft does not mention it", /The September 2025 draft does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.split("\n").slice(0, 2).join(" "));
+    record("Smart Tunnel: says only that the 2025 draft does not mention it", /The September 2025 draft does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.slice(0, 500));
 
     // --------------------------------------- opening a map from the waveform
     await startOver(cdp);
