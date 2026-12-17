@@ -44,6 +44,8 @@ MAX_POINTS = 5
 
 ALLOWED_IDS = ("B1.3", "B1.5")  # the two hand-verified Seksyen 51A road maps
 MAX_CANDIDATES = 3
+# What each answer to the road question stands for: existing roads, new routes, or both to compare.
+ROAD_CHOICES = (("B1.3",), ("B1.5",), ALLOWED_IDS)
 OUTCOMES = (
     "MATCH",
     "CLARIFY",
@@ -689,8 +691,15 @@ def _names_shared_road_only(text):
 _TUNNEL_RE = re.compile(r"tunnel|terowong", re.IGNORECASE)
 
 
-def validate(raw, latest_user_text, earlier_user_texts=()):
-    """Check model output against the allowed states and proposal IDs. None means invalid."""
+def is_clarification(assistant_text):
+    """True when an assistant message asked the resident which map they meant."""
+    return any(TEXT[lang][key] in assistant_text for lang in LANGUAGES for key in ("question", "clarify_question"))
+
+
+def validate(raw, latest_user_text, earlier_user_texts=(), after_clarification=False):
+    """Check model output against the allowed states and proposal IDs. None means invalid.
+    After a clarification, which shows its candidate maps, the resident is answering it: a reply that
+    reads as a follow-up about one candidate is treated as choosing that map."""
     if _TUNNEL_RE.search(latest_user_text):
         # Any message about a tunnel gets the one checked statement, whatever the model returned.
         model_language = raw.get("language") if isinstance(raw, dict) else None
@@ -703,6 +712,8 @@ def validate(raw, latest_user_text, earlier_user_texts=()):
     if outcome not in OUTCOMES:
         return None
     language = detect_language(latest_user_text, raw.get("language"), earlier_user_texts)
+    if outcome == "EXPLAIN" and after_clarification:
+        outcome = "MATCH"
     proposal_id = None
     candidates = []
     override_reason = False
@@ -928,13 +939,17 @@ def build_response(result, user_texts):
         body["proposals"] = [_card(result["proposal_id"], lang, reason=result["reason"])]
         body["outro"] = [t["check"]]
     elif outcome == "CLARIFY" and result["candidates"]:
+        body["proposals"] = [_card(pid, lang) for pid in result["candidates"]]
         body["question"] = t["clarify_question"]
         body["options"] = [
-            {"label": _map_option(pid, lang), "send": _map_option(pid, lang)} for pid in result["candidates"]
-        ] + [{"label": t["not_sure"][0], "send": t["not_sure"][1]}]
+            {"label": _map_option(pid, lang), "send": _map_option(pid, lang), "choice": [pid]} for pid in result["candidates"]
+        ] + [{"label": t["not_sure"][0], "send": t["not_sure"][1], "choice": list(result["candidates"])}]
     elif outcome == "CLARIFY":
+        # Both road maps are shown as candidates so the resident can compare them before choosing.
+        body["proposals"] = [_card(pid, lang, with_difference=True) for pid in ALLOWED_IDS]
         body["question"] = t["question"]
-        body["options"] = [{"label": label, "send": send} for label, send in t["options"]]
+        body["options"] = [{"label": label, "send": send, "choice": list(choice)}
+                           for (label, send), choice in zip(t["options"], ROAD_CHOICES)]
     elif outcome == "BOTH" and result["candidates"]:
         body["intro"] = [t["several_intro"]]
         body["proposals"] = [_card(pid, lang) for pid in result["candidates"]]
@@ -1549,6 +1564,40 @@ def parse_messages(event):
     return cleaned, None
 
 
+def parse_choice(event):
+    """The maps a clarification button stands for: (None, None) when the message is typed, (ids, None)
+    for one to three distinct catalogue maps, or (None, error). Which maps were offered is not checked:
+    a forged choice gets no more than asking about those maps directly."""
+    data = json.loads(event.get("body") or "{}")
+    if "choice" not in data:
+        return None, None
+    choice = data["choice"]
+    if (not isinstance(choice, list) or not 1 <= len(choice) <= MAX_CANDIDATES
+            or not all(isinstance(pid, str) and pid in FIGURES for pid in choice) or len(set(choice)) != len(choice)):
+        return None, "Choose one of the maps offered."
+    return sorted(choice, key=FIGURE_IDS.index), None
+
+
+def resolve_choice(choice, raw, latest_user_text, earlier_user_texts=()):
+    """The result for a clarification button. The maps come from the button, never the model; the
+    model's reason or concern is kept only where it fits them."""
+    raw = raw if isinstance(raw, dict) else {}
+    language = detect_language(latest_user_text, raw.get("language"), earlier_user_texts)
+    result = {"outcome": "MATCH", "proposal_id": None, "candidates": [], "language": language,
+              "reason": None, "concern": None, "explanation": None}
+    if len(choice) == 1:
+        pid = choice[0]
+        result["proposal_id"] = pid
+        if raw.get("outcome") == "MATCH" and raw.get("proposal_id") == pid:
+            result["reason"] = clean_reason(raw.get("reason"), pid, language)
+    else:
+        result["outcome"] = "BOTH"
+        # The two Seksyen 51A road maps keep their own comparison, with what sets them apart.
+        result["candidates"] = [] if set(choice) == set(ALLOWED_IDS) else list(choice)
+        result["concern"] = clean_free_text(raw.get("concern_summary"), MAX_SUMMARY_CHARS)
+    return result
+
+
 def _route(event):
     return (event.get("resource") or event.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
 
@@ -1594,6 +1643,8 @@ def handler(event, context):
             logger.exception("Feedback could not be recorded")
             return _http(502, {"error": "Your view could not be counted. Please try again."})
     messages, error = parse_messages(event)
+    if not error:
+        choice, error = parse_choice(event)
     if error:
         return _http(400, {"error": error})
 
@@ -1610,7 +1661,11 @@ def handler(event, context):
             return _http(429, {"error": "The AI is busy. Please try again in a moment."})
         return _http(502, {"error": "The AI service could not answer. Please try again."})
 
-    result = validate(raw, user_texts[-1], user_texts[:-1])
+    if choice:
+        result = resolve_choice(choice, raw, user_texts[-1], user_texts[:-1])
+    else:
+        previous = messages[-2]["content"] if len(messages) > 1 else ""
+        result = validate(raw, user_texts[-1], user_texts[:-1], after_clarification=is_clarification(previous))
     if result is None:
         # Only the structured fields are logged. The model's free text restates the resident's message.
         # A field holding anything but an expected short code is logged as "other", never as its text.

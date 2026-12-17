@@ -84,6 +84,32 @@
   min-height: 44px;
 }
 
+.artifactSelect {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.artifactSelect label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.artifactSelect select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-field);
+  text-overflow: ellipsis;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .officialLink {
     transition: none;

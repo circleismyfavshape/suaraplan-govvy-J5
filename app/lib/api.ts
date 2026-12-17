@@ -181,8 +181,11 @@ export function chatWindow(messages: Message[]): Pick<Message, "role" | "content
   return window.map(({ role, content }) => ({ role, content }));
 }
 
-export const ask = (messages: Message[], signal?: AbortSignal) =>
-  request<Reply>("chat", { messages: chatWindow(messages) }, signal);
+/** A clarification button's maps travel with the answer they belong to, which is always the latest message. */
+export const ask = (messages: Message[], signal?: AbortSignal) => {
+  const choice = messages.at(-1)?.choice;
+  return request<Reply>("chat", { messages: chatWindow(messages), ...(choice ? { choice } : {}) }, signal);
+};
 /** Sends a resident's feedback to the council view. Their name, MyKad, phone and address are never part of it. */
 export const sendFeedback = (view: {
   proposal_id: string;

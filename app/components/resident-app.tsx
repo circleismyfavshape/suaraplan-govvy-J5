@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, Plus } from "lucide-react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
@@ -35,8 +35,14 @@ import {
   type Figure,
   type Send,
 } from "../lib/plan";
-import { resolveCardSource, type SourceReference } from "../lib/citations";
-import { activeArtifact, createArtifactState, transitionArtifacts } from "../lib/artifacts";
+import { adaptBrowse, adaptReply, resolveCardSource, type SourceReference } from "../lib/citations";
+import {
+  activeArtifact,
+  artifactEntries,
+  createArtifactState,
+  transitionArtifacts,
+  type ArtifactEntry,
+} from "../lib/artifacts";
 import { ResidentIntro, LocalMaps, Examples } from "./questions";
 import { Tour } from "./tour";
 import { PlanNotes, Waveform } from "./plan-view";
@@ -56,6 +62,28 @@ export function ResidentApp() {
   const [viewer, setViewer] = useState<Card>();
   const [artifacts, dispatchArtifact] = useReducer(transitionArtifacts, undefined, createArtifactState);
   const sourcePanel = activeArtifact(artifacts);
+  // Every map the conversation has referenced, for the panel's artifact selector.
+  const availableArtifacts = useMemo(
+    () =>
+      artifactEntries(
+        turns.flatMap((turn): ArtifactEntry[] => {
+          if (turn.kind === "browse") {
+            const proposal = adaptBrowse(turn.card, `browse-${turn.card.id}`, "en").proposal;
+            return proposal ? [{ source: proposal.source, card: proposal.card, language: "en", concern: "" }] : [];
+          }
+          if (turn.kind !== "answer") return [];
+          const adapted = adaptReply(turn.reply, `msg-${turn.id}`);
+          const language = turn.reply.language;
+          return [
+            ...(adapted.explain
+              ? [{ source: adapted.explain.source, card: adapted.explain.card, language, fromExplain: true, concern: turn.concern }]
+              : []),
+            ...adapted.proposals.map((p) => ({ source: p.source, card: p.card, language, concern: turn.concern })),
+          ];
+        }),
+      ),
+    [turns],
+  );
   const sourceOpener = useRef<HTMLElement | null>(null);
   const [pulse, setPulse] = useState<Pulse | null>();
   const [convState, dispatch] = useReducer(transitionConversation, undefined, createConversationState);
@@ -325,13 +353,13 @@ export function ResidentApp() {
     }
   }, []);
 
-  const send: Send = (raw, shown, auto, explicitOperation) => {
+  const send: Send = (raw, shown, auto, explicitOperation, choice) => {
     const cleaned = raw.trim();
     if (!cleaned || activeRequest.current) return false;
     dropAbandonedFailedUser();
     const operation = inferPendingOperation(history.current, cleaned, explicitOperation);
     const turnId = nextTurnId.current++;
-    history.current.push({ role: "user", content: cleaned, auto });
+    history.current.push({ role: "user", content: cleaned, auto, ...(choice ? { choice } : {}) });
     setTurns((old) => [...old, { id: turnId, kind: "user", text: shown || cleaned }]);
     navigate("ask");
     void conversation.current?.scrollToBottom("instant");
@@ -556,6 +584,8 @@ export function ResidentApp() {
       {sourcePanel && view === "ask" && (
         <SourcePanel
           state={sourcePanel}
+          entries={availableArtifacts}
+          onSwitch={(entry) => dispatchArtifact({ type: "switch", entry })}
           openerRef={sourceOpener}
           onTabChange={(view) => dispatchArtifact({ type: "view", view })}
           onZoomChange={(zoom) => dispatchArtifact({ type: "zoom", zoom })}

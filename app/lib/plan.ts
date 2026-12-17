@@ -74,6 +74,8 @@ export type Message = {
   opened?: boolean;
   asked?: boolean;
   followUp?: boolean;
+  /** The maps a clarification button stands for, sent with that answer so the service resolves it in code. */
+  choice?: string[];
 };
 export type Card = ReturnType<typeof cardFromPlan> & {
   plan_revision?: string;
@@ -93,7 +95,7 @@ export type Reply = {
   outro: string[];
   historical: string | null;
   question: string | null;
-  options: { label: string; send: string }[];
+  options: { label: string; send: string; choice?: string[] }[];
   explain: { label: string; answer: string; points: string[]; source: Card; note: string } | null;
 };
 export type Draft = { card: Card; language: Language; concern: string };
@@ -103,6 +105,7 @@ export type Send = (
   shown?: string,
   auto?: boolean,
   operation?: PendingOperation,
+  choice?: string[],
 ) => boolean | void;
 export type Browse = (figure: Figure) => void;
 

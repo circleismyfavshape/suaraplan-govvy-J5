@@ -171,6 +171,9 @@ async function say(cdp, text, { pressEnter = false } = {}) {
   await cdp.eval("document.getElementById('input').focus()");
   await cdp.send("Input.insertText", { text });
   if (pressEnter) {
+    // Switching views moves focus to the heading on the next frame, so give it back to the text box.
+    await sleep(100);
+    await cdp.eval("document.getElementById('input').focus()");
     const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: "\r" };
     await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
     await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
@@ -280,6 +283,17 @@ async function main() {
 
     // ---------------------------------------------------------------- page load
     await cdp.send("Page.navigate", { url: SITE + "ask" });
+    // The resident workspace sits behind sign-in. A run uses the resident demo, which holds no account.
+    await waitFor(cdp, "document.readyState === 'complete' && (!!document.querySelector('#wave') || [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Try the resident demo'))", "the workspace or the sign-in page");
+    if (!(await cdp.eval("!!document.querySelector('#wave')"))) {
+      // The button only works once the page has hydrated, so keep trying until the workspace opens.
+      for (let attempt = 0; attempt < 20 && !(await cdp.eval("location.pathname === '/ask' && !!document.querySelector('#wave')")); attempt++) {
+        await cdp.eval("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Try the resident demo')?.click()");
+        await sleep(1000);
+      }
+      // The demo lands on its practice run; the checks start from the plain workspace.
+      if (await cdp.eval("location.search.includes('welcome')")) await cdp.send("Page.navigate", { url: SITE + "ask" });
+    }
     await waitFor(cdp, "document.readyState === 'complete' && document.querySelectorAll('#wave .pg').length > 0", "the page and plan data to load");
     const page = await cdp.eval(`({
       title: document.title,
@@ -358,9 +372,26 @@ async function main() {
     // ----------------------------------- C: ambiguous, then a typed follow-up
     await startOver(cdp);
     r = await say(cdp, AMBIGUOUS);
-    record("C1: one question, no map shown", r.cards.length === 0 && !!r.question && !/Rajah|mbpj\.gov\.my|D-2[37]/.test(r.text), r.question);
+    record("C1: one question, with B1.3 then B1.5 shown as candidates", !!r.question && r.cards.length === 2 && r.cards[0].caption === MAPS["B1.3"].caption && r.cards[1].caption === MAPS["B1.5"].caption, r.question);
+    record("C1: each candidate says how it differs, and none is presented as the match", r.cards.length === 2 && r.cards.every((c) => c.why.some((w) => /^Bezanya:/.test(w)) && !c.why.some((w) => /^Kenapa peta ini:/.test(w))), r.cards.map((c) => c.why.join(" ")).join(" / "));
     record("C1: three choices, none preselected", r.options.length === 3 && r.options.every((o) => !o.disabled && o.pressed !== "true"), r.options.map((o) => o.label).join(" | "));
     await show(cdp, "#thread", "05-case-C-question.png");
+
+    // Opening and switching candidate maps makes no request and leaves the choices to answer.
+    const callsBeforeSwitch = chatCalls;
+    await cdp.eval(`(() => { const all = document.querySelectorAll(${JSON.stringify(REPLIES)}); all[all.length - 1].querySelector('.sheet [data-artifact-card]').click(); })()`);
+    const SELECTOR = "document.querySelector('[data-source-panel] select')";
+    await waitFor(cdp, `!!${SELECTOR}`, "the artifact selector", 5000);
+    const listed = await cdp.eval(`[...${SELECTOR}.options].map((o) => o.textContent)`);
+    record("Artifact selector lists both candidate maps by type and name", listed.length === 2 && /^Peta · B1\.3 · /.test(listed[0]) && /^Peta · B1\.5 · /.test(listed[1]), listed.join(" | "));
+    await cdp.eval(`(() => { const s = ${SELECTOR}; s.focus(); s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await waitFor(cdp, "/Rajah B1\\.5/.test(document.querySelector('[data-source-panel] [data-map-viewport] img')?.alt || '')", "the B1.5 artifact", 5000);
+    const switched = await cdp.eval(`({ focused: document.activeElement === ${SELECTOR}, value: ${SELECTOR}.value, choices: [...document.querySelectorAll('#thread .options button')].every((b) => !b.disabled) })`);
+    record("Switching to B1.5 keeps focus on the selector and the choices open", switched.focused && /B1\.5/.test(switched.value) && switched.choices, JSON.stringify(switched));
+    await sleep(500);
+    record("Opening and switching maps sends no chat request", chatCalls === callsBeforeSwitch, `${chatCalls - callsBeforeSwitch} extra`);
+    await screenshot(cdp, "05b-case-C-switch.png");
+    await cdp.eval("document.querySelector('[data-source-panel] button[aria-label=\"Tutup butiran sumber\"]').click()");
     r = await say(cdp, "Maksud saya jalan baru.");
     record("C2: resolves to B1.5 without retyping the location", r.cards.length === 1 && r.cards[0].caption === MAPS["B1.5"].caption, `${r.cards.length} card(s)`);
     checkCard("C2: B1.5 caption, D-27, page 72, link, map", r.cards[0], "B1.5", { malay: true });
@@ -417,6 +448,8 @@ async function main() {
     record("Start over clears the conversation and the draft", await cdp.eval(`!document.getElementById('draft') && document.querySelectorAll(${JSON.stringify(REPLIES)}).length === 0`));
     await say(cdp, AMBIGUOUS);
     r = await click(cdp, "[...document.querySelectorAll('#thread .options button')].pop()");
+    const chosen = await cdp.eval("({ bubble: [...document.querySelectorAll('#thread .msg.user')].pop()?.textContent, pressed: [...document.querySelectorAll('#thread .options button')].map((b) => b.getAttribute('aria-pressed')) })");
+    record("D: the resident's bubble shows the chosen label, which stays marked", chosen.bubble === "Tak pasti" && chosen.pressed.join() === "false,false,true", JSON.stringify(chosen));
     record("D: both maps, B1.3 first", r.cards.length === 2 && r.cards[0].caption === MAPS["B1.3"].caption && r.cards[1].caption === MAPS["B1.5"].caption, `${r.cards.length} card(s)`);
     checkCard("D: B1.3 card", r.cards[0], "B1.3", { malay: true });
     checkCard("D: B1.5 card", r.cards[1], "B1.5", { malay: true });
@@ -449,7 +482,7 @@ async function main() {
 
     await startOver(cdp);
     r = await say(cdp, "Ada wifi awam percuma ke nanti?");
-    record("Wifi with no section asks which map, with a not-sure choice", r.cards.length === 0 && r.options.length === 4, r.options.map((o) => o.label).join(" | "));
+    record("Wifi with no section asks which map, showing each candidate, with a not-sure choice", r.cards.length === 3 && r.options.length === 4, r.options.map((o) => o.label).join(" | "));
     await startOver(cdp);
     r = await say(cdp, "Is the Smart Tunnel still in the plan?");
     record("Smart Tunnel: says only that the 2025 draft does not mention it", /The (?:September )?2025 draft(?: used in this demo)? does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.slice(0, 500));

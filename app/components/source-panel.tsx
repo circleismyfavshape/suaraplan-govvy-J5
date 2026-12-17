@@ -7,7 +7,13 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { isOfficialUrl } from "@/components/suaraplan/plan-records";
-import type { ArtifactView, ArtifactZoom, MapArtifact } from "../lib/artifacts";
+import {
+  artifactEntryLabel,
+  type ArtifactEntry,
+  type ArtifactView,
+  type ArtifactZoom,
+  type MapArtifact,
+} from "../lib/artifacts";
 import type { Draft } from "../lib/plan";
 import { MapViewer } from "./map-viewer";
 import styles from "./source-panel.module.css";
@@ -16,6 +22,9 @@ export type SourcePanelTab = ArtifactView;
 
 export type SourcePanelProps = {
   state: MapArtifact;
+  /** Every artifact this conversation has referenced, for the selector. */
+  entries?: ArtifactEntry[];
+  onSwitch?: (entry: ArtifactEntry) => void;
   openerRef: RefObject<HTMLElement | null>;
   onTabChange: (tab: SourcePanelTab) => void;
   onZoomChange: (zoom: ArtifactZoom) => void;
@@ -35,6 +44,7 @@ const COPY = {
     closeLabelDesktop: "Close source details",
     closeLabelMobile: "Back to chat — close source details",
     viewLabel: "Source view",
+    artifactLabel: "Artifact",
     scopeLead: "Map-level evidence:",
     scopeBody:
       "This reference points to the whole council map page, not a highlighted spot on the map.",
@@ -62,6 +72,7 @@ const COPY = {
     closeLabelDesktop: "Tutup butiran sumber",
     closeLabelMobile: "Kembali — tutup butiran sumber",
     viewLabel: "Paparan sumber",
+    artifactLabel: "Artifak",
     scopeLead: "Bukti tahap peta:",
     scopeBody:
       "Rujukan ini merujuk keseluruhan halaman peta majlis, bukan titik khusus pada peta.",
@@ -103,15 +114,23 @@ function useIsNarrowViewport() {
 
 function PanelContent({
   state,
+  entries = [],
+  onSwitch,
+  selectorRef,
   titleId,
   narrow,
   onTabChange,
   onZoomChange,
   onClose,
   onDraft,
-}: Omit<SourcePanelProps, "openerRef"> & { titleId: string; narrow: boolean }) {
+}: Omit<SourcePanelProps, "openerRef"> & {
+  titleId: string;
+  narrow: boolean;
+  selectorRef: RefObject<HTMLSelectElement | null>;
+}) {
   const { source, card, language, view: tab, zoom, fromExplain, concern } = state;
   const t = COPY[language];
+  const selectorId = useId();
 
   const officialHref = isOfficialUrl(source.pageLink) ? source.pageLink : null;
   const heading = tab === "map" ? t.mapHeading : t.detailsHeading;
@@ -170,6 +189,26 @@ function PanelContent({
             )}
           </Button>
         </div>
+        {onSwitch && entries.length > 1 && (
+          <div className={styles.artifactSelect}>
+            <label htmlFor={selectorId}>{t.artifactLabel}</label>
+            <select
+              id={selectorId}
+              ref={selectorRef}
+              value={source.key}
+              onChange={(event) => {
+                const entry = entries.find((candidate) => candidate.source.key === event.target.value);
+                if (entry && entry.source.key !== source.key) onSwitch(entry);
+              }}
+            >
+              {entries.map((entry) => (
+                <option key={entry.source.key} value={entry.source.key} lang={entry.language}>
+                  {artifactEntryLabel(entry)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <SegmentedControl
           className={styles.viewSwitch}
           label={t.viewLabel}
@@ -272,13 +311,36 @@ function PanelContent({
   );
 }
 
-export function SourcePanel({ state, openerRef, onTabChange, onZoomChange, onClose, onDraft }: SourcePanelProps) {
+export function SourcePanel({
+  state,
+  entries,
+  onSwitch,
+  openerRef,
+  onTabChange,
+  onZoomChange,
+  onClose,
+  onDraft,
+}: SourcePanelProps) {
   const narrow = useIsNarrowViewport();
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
+  const selectorRef = useRef<HTMLSelectElement>(null);
+  const switchedBySelector = useRef(false);
+  const switchArtifact = onSwitch
+    ? (entry: ArtifactEntry) => {
+        switchedBySelector.current = true;
+        onSwitch(entry);
+      }
+    : undefined;
 
   // Move focus to the desktop panel when opened or switched to a different source — not on tab switches.
+  // A switch made with the selector keeps focus on the selector, so the resident can keep comparing.
   useEffect(() => {
+    if (switchedBySelector.current) {
+      switchedBySelector.current = false;
+      selectorRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (narrow) return;
     panelRef.current?.focus({ preventScroll: true });
   }, [narrow, state.id]);
@@ -318,6 +380,9 @@ export function SourcePanel({ state, openerRef, onTabChange, onZoomChange, onClo
             <PanelContent
               key={state.id}
               state={state}
+              entries={entries}
+              onSwitch={switchArtifact}
+              selectorRef={selectorRef}
               titleId={titleId}
               narrow
               onTabChange={onTabChange}
@@ -343,6 +408,9 @@ export function SourcePanel({ state, openerRef, onTabChange, onZoomChange, onClo
       <PanelContent
         key={state.id}
         state={state}
+        entries={entries}
+        onSwitch={switchArtifact}
+        selectorRef={selectorRef}
         titleId={titleId}
         narrow={false}
         onTabChange={onTabChange}
