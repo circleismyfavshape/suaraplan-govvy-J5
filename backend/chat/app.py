@@ -30,6 +30,9 @@ logger.setLevel(logging.INFO)
 MODEL_ID = os.environ.get("MODEL_ID", "")
 ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "")
 TABLE_NAME = os.environ.get("TABLE_NAME", "")
+# The Bedrock guardrail applied to every model call. Without both, no model call is made.
+GUARDRAIL_ID = os.environ.get("GUARDRAIL_ID", "")
+GUARDRAIL_VERSION = os.environ.get("GUARDRAIL_VERSION", "")
 
 MAX_MESSAGES = 10
 MAX_CHARS = 4000
@@ -206,6 +209,11 @@ RETRY_MESSAGE = (
     "atau nyatakan seksyen (19, 51 atau 51A) dan topiknya."
 )
 
+BLOCKED_MESSAGE = (
+    "Sorry, I can't help with that message. Please ask about MBPJ's draft plan for Seksyen 19, 51 or 51A. / "
+    "Maaf, saya tidak dapat membantu dengan mesej itu. Sila tanya tentang draf pelan MBPJ untuk Seksyen 19, 51 atau 51A."
+)
+
 # ------------------------------------------------------------- model prompt
 
 
@@ -324,9 +332,49 @@ def _bedrock():
     return _client
 
 
+class GuardrailBlocked(Exception):
+    """The Bedrock guardrail stopped the resident's message or the model's reply."""
+
+
+def _guardrail():
+    if not (GUARDRAIL_ID and GUARDRAIL_VERSION):
+        raise RuntimeError("GUARDRAIL_ID and GUARDRAIL_VERSION must be set; no model call is made without the guardrail")
+    return {"guardrailIdentifier": GUARDRAIL_ID, "guardrailVersion": GUARDRAIL_VERSION}
+
+
+def _strings(value):
+    """Every non-empty string inside a tool call's arguments."""
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def _converse(**request):
+    """Every model call goes through here, so the guardrail is attached to all of them.
+
+    guardrailConfig checks the messages sent to the model and any plain text it writes back. Bedrock does not check
+    tool-call arguments, and every answer in this app comes back as one, so their strings are checked as output with
+    ApplyGuardrail. Raises GuardrailBlocked when either check intervenes."""
+    guardrail = _guardrail()
+    response = _bedrock().converse(guardrailConfig=dict(guardrail, trace="disabled"), **request)
+    if response.get("stopReason") == "guardrail_intervened":
+        raise GuardrailBlocked("conversation")
+    blocks = response.get("output", {}).get("message", {}).get("content", [])
+    texts = [s for block in blocks for s in _strings((block.get("toolUse") or {}).get("input"))]
+    if texts:
+        checked = _bedrock().apply_guardrail(source="OUTPUT", content=[{"text": {"text": t}} for t in texts], **guardrail)
+        if checked.get("action") == "GUARDRAIL_INTERVENED":
+            raise GuardrailBlocked("tool output")
+    return response
+
+
 def call_model(messages):
     """Send the conversation to Bedrock and return the raw model output dict, or None."""
-    response = _bedrock().converse(
+    response = _converse(
         modelId=MODEL_ID,
         system=[{"text": SYSTEM_PROMPT}],
         messages=[{"role": m["role"], "content": [{"text": m["content"]}]} for m in messages],
@@ -422,7 +470,7 @@ def call_explainer(pid, messages, language):
     """Second, narrow model call: sees only one map's checked entry and the resident's latest question."""
     system = EXPLAIN_PROMPT.replace("{language}", "Bahasa Malaysia" if language == "ms" else "English") % _entry_for_prompt(pid)
     reminder = "Jawab dalam Bahasa Malaysia." if language == "ms" else "Answer in English."
-    response = _bedrock().converse(
+    response = _converse(
         modelId=MODEL_ID,
         system=[{"text": system}],
         messages=[{"role": "user", "content": [{"text": messages[-1]["content"] + "\n\n" + reminder}]}],
@@ -926,6 +974,13 @@ def retry_response():
     return body
 
 
+def blocked_response():
+    """The guardrail stopped the message or the reply. Nothing from the model is shown."""
+    body = dict(retry_response(), outcome="BLOCKED", intro=[BLOCKED_MESSAGE])
+    body["text"] = BLOCKED_MESSAGE
+    return body
+
+
 # ------------------------------------------------------------------ handler
 
 
@@ -1101,7 +1156,7 @@ def call_tagger(pid, statement):
     """Ask the model which issue the statement is about. Returns a tag from ISSUE_TAGS."""
     figure = FIGURES[pid]
     prompt = "Map: %s (%s). %s\n\nResident's feedback:\n%s" % (pid, figure["theme"], figure["summary_en"], statement)
-    response = _bedrock().converse(
+    response = _converse(
         modelId=MODEL_ID,
         system=[{"text": TAG_PROMPT}],
         messages=[{"role": "user", "content": [{"text": prompt}]}],
@@ -1346,7 +1401,7 @@ def call_briefer(issues, language):
         "share": {s: round(i["stance"][s] / i["total"], 2) for s in STANCES},
         "issues": [_tag_label(t["tag"], language) for t in i["tags"][:3]],
     } for i in issues]
-    response = _bedrock().converse(
+    response = _converse(
         modelId=MODEL_ID,
         system=[{"text": BRIEFING_PROMPT.replace("{language}", "Bahasa Malaysia" if language == "ms" else "English")}],
         messages=[{"role": "user", "content": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
@@ -1530,6 +1585,9 @@ def handler(event, context):
     user_texts = [m["content"] for m in messages if m["role"] == "user"]
     try:
         raw = call_model(messages)
+    except GuardrailBlocked as blocked:
+        logger.warning("Guardrail blocked the chat (%s)", blocked)
+        return _http(200, blocked_response())
     except Exception as exc:  # noqa: BLE001 - details go to the log, not the resident
         logger.exception("Bedrock call failed")
         code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")

@@ -180,13 +180,14 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | Service | What it does here |
 | --- | --- |
 | Amazon Bedrock | Runs Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`, a global cross-Region inference profile) through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
+| Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
 | AWS Lambda | One Python 3.13 function (`backend/chat/app.py`, 512 MB, 25 s timeout). Uses only the standard library and boto3. |
 | Amazon API Gateway | REST API with `POST /chat`, `POST /feedback`, `POST /reset`, `GET /pulse`, `GET /briefing` and `GET /voice`. Needs an API key. A usage plan limits it to 5 requests a second (burst 10) and 10,000 a day, which leaves room for the council view's live refresh. CORS only allows the CloudFront site. |
 | Amazon DynamoDB | On-demand table of counts per map (by stance, language and topic) and the feedback forms residents send, which expire after 90 days through TTL. It never stores a name, MyKad, phone number, address or chat message. |
 | Amazon Transcribe | Streaming speech-to-text for the voice fallback, in `en-US` or `ms-MY`, in `ap-southeast-1`. |
 | Amazon S3 and CloudFront | A private bucket holds the static site, plan data and map images; CloudFront serves it over HTTPS through Origin Access Control. |
 | AWS SAM and CloudFormation | `infra/template.yaml` defines the application stack; `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |
-| AWS IAM | The Lambda's role can only invoke the chosen model, update and scan its own table, and sign Transcribe streaming links. GitHub Actions uses OIDC; developers use IAM Identity Center sign-in. |
+| AWS IAM | The Lambda's role can only invoke the chosen model, apply its own guardrail, read and write its own table, and sign Transcribe streaming links. GitHub Actions uses OIDC; developers use IAM Identity Center sign-in. |
 | Amazon CloudWatch Logs | Lambda logs, kept for 14 days. They record outcomes, never resident messages. |
 
 ### Website
@@ -305,10 +306,10 @@ Sign in to the `sandbox` profile and confirm the account first ([AWS CLI setup](
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 python -m pip install boto3
-TABLE_NAME= bun run dev          # PowerShell: $env:TABLE_NAME = ''; bun run dev
+TABLE_NAME= GUARDRAIL_ID=<id> GUARDRAIL_VERSION=<version> bun run dev
 ```
 
-An empty `TABLE_NAME` keeps local questions out of the shared counts.
+An empty `TABLE_NAME` keeps local questions out of the shared counts. The guardrail's ID and version are the stack's `GuardrailId` and `GuardrailVersion` outputs; without them the Lambda makes no model call. In PowerShell, set each with `$env:NAME = '...'` first.
 
 ### Tests
 

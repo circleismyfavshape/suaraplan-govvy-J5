@@ -14,6 +14,9 @@ sys.path.insert(0, os.path.join(ROOT, "backend", "chat"))
 
 import app  # noqa: E402
 
+# Some tests replace call_model; the guardrail tests need the real one.
+REAL_CALL_MODEL = app.call_model
+
 B13_LINK = "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=68"
 B15_LINK = "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=72"
 B13_CAPTION = "Rajah B1.3| Cadangan Penambahbaikan Jalan dan Simpang dengan rizab 20 meter serta 30 meter di Seksyen 51A"
@@ -941,6 +944,68 @@ class FeedbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeBedrock:
+    """Records what reaches Bedrock and answers with a canned reply and guardrail verdict."""
+
+    def __init__(self, reply, verdict="NONE"):
+        self.reply, self.verdict, self.calls = reply, verdict, []
+
+    def converse(self, **request):
+        self.calls.append(("converse", request))
+        return self.reply
+
+    def apply_guardrail(self, **request):
+        self.calls.append(("apply_guardrail", request))
+        return {"action": self.verdict}
+
+
+def tool_reply(**args):
+    return {"stopReason": "tool_use", "output": {"message": {"content": [{"toolUse": {"name": "answer", "input": args}}]}}}
+
+
+class GuardrailTests(unittest.TestCase):
+    def setUp(self):
+        self.saved = (app._bedrock, app.call_model, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION)
+        app.call_model = REAL_CALL_MODEL
+        app.GUARDRAIL_ID, app.GUARDRAIL_VERSION = "gr-test", "1"
+
+    def tearDown(self):
+        app._bedrock, app.call_model, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION = self.saved
+
+    def use(self, fake):
+        app._bedrock = lambda: fake
+        return fake
+
+    def test_no_model_call_is_made_without_the_guardrail(self):
+        fake = self.use(FakeBedrock(tool_reply(outcome="MATCH")))
+        app.GUARDRAIL_ID = ""
+        with self.assertRaises(RuntimeError):
+            app._converse(modelId="m", messages=[])
+        self.assertEqual(fake.calls, [])
+
+    def test_every_call_carries_the_guardrail_and_tool_output_is_checked(self):
+        fake = self.use(FakeBedrock(tool_reply(outcome="MATCH", intro=["One line."])))
+        app._converse(modelId="m", messages=[])
+        kind, request = fake.calls[0]
+        self.assertEqual((kind, request["guardrailConfig"]["guardrailIdentifier"]), ("converse", "gr-test"))
+        kind, request = fake.calls[1]
+        self.assertEqual((kind, request["source"]), ("apply_guardrail", "OUTPUT"))
+        self.assertEqual([c["text"]["text"] for c in request["content"]], ["MATCH", "One line."])
+
+    def test_a_blocked_message_gets_the_blocked_reply_and_nothing_from_the_model(self):
+        self.use(FakeBedrock({"stopReason": "guardrail_intervened", "output": {"message": {"content": []}}}))
+        response = app.handler({"httpMethod": "POST", "body": json.dumps({"messages": user("something harmful")})}, None)
+        body = json.loads(response["body"])
+        self.assertEqual((response["statusCode"], body["outcome"], body["text"]), (200, "BLOCKED", app.BLOCKED_MESSAGE))
+        self.assertEqual(body["proposals"], [])
+
+    def test_a_blocked_tool_answer_is_not_shown(self):
+        self.use(FakeBedrock(tool_reply(outcome="MATCH", proposal_id="E1.3", intro=["bad words"]), verdict="GUARDRAIL_INTERVENED"))
+        body = json.loads(app.handler({"httpMethod": "POST", "body": json.dumps({"messages": user("playground")})}, None)["body"])
+        self.assertEqual(body["outcome"], "BLOCKED")
+        self.assertNotIn("bad words", json.dumps(body))
 
 
 class VoiceTests(unittest.TestCase):

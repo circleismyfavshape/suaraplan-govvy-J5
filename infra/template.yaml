@@ -154,6 +154,33 @@ Resources:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
       RetentionInDays: 14
 
+  # Checked on every model call: the resident's message going in and the model's reply coming out.
+  ChatGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-guardrail'
+      Description: Blocks harmful content and prompt attacks in residents' messages and in the model's replies.
+      BlockedInputMessaging: "Sorry, I can't help with that message. / Maaf, saya tidak dapat membantu dengan mesej itu."
+      BlockedOutputsMessaging: "Sorry, I can't give that answer. / Maaf, saya tidak dapat memberikan jawapan itu."
+      CrossRegionConfig:
+        GuardrailProfileArn: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+      ContentPolicyConfig:
+        ContentFiltersTierConfig:
+          TierName: STANDARD
+        FiltersConfig:
+          - { Type: HATE, InputStrength: HIGH, OutputStrength: HIGH }
+          - { Type: SEXUAL, InputStrength: HIGH, OutputStrength: HIGH }
+          - { Type: INSULTS, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: VIOLENCE, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: MISCONDUCT, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE }
+
+  ChatGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt ChatGuardrail.GuardrailId
+      Description: v1
+
   ChatFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -170,6 +197,8 @@ Resources:
           MODEL_ID: !Ref ModelId
           ALLOWED_ORIGIN: !Sub 'https://${Distribution.DomainName}'
           TABLE_NAME: !Ref PulseTable
+          GUARDRAIL_ID: !GetAtt ChatGuardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt ChatGuardrailVersion.Version
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -184,6 +213,12 @@ Resources:
                 - !Sub
                   - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
+            - Sid: ApplyTheChatGuardrailOnly
+              Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource:
+                - !GetAtt ChatGuardrail.GuardrailArn
+                - !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
             - Sid: CountsAndFeedbackForms
               Effect: Allow
               Action:
@@ -250,3 +285,8 @@ Outputs:
   ApiKeyId:
     Description: ID of the API key (not its value)
     Value: !Ref SuaraPlanApiApiKey
+  GuardrailId:
+    Description: Bedrock guardrail the chat Lambda applies to every model call
+    Value: !GetAtt ChatGuardrail.GuardrailId
+  GuardrailVersion:
+    Value: !GetAtt ChatGuardrailVersion.Version
