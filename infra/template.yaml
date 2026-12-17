@@ -432,6 +432,35 @@ Resources:
       AlarmActions:
         - !Ref AlertTopic
 
+  # The Lambda catches most failures (a model that cannot answer, a table that cannot be read, a main model that is
+  # refused while the fallback answers) and replies with a clear message, so they never reach the Errors metric
+  # above. Each one still writes an [ERROR] line to the log. This counts those lines.
+  ChatLoggedErrors:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ChatLogGroup
+      FilterPattern: '"[ERROR]"'
+      MetricTransformations:
+        - MetricNamespace: SuaraPlan
+          MetricName: !Sub '${AWS::StackName}-logged-errors'
+          MetricValue: '1'
+
+  ChatLoggedErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-logged-errors'
+      AlarmDescription: The chat Lambda logged at least one handled error in 5 minutes. Residents saw an error message, or the main model is refused and the fallback is answering.
+      Namespace: SuaraPlan
+      MetricName: !Sub '${AWS::StackName}-logged-errors'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
 
 Outputs:
   FrontendUrl:
