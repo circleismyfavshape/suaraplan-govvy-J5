@@ -18,11 +18,11 @@
 - The consultation closed on 27 October 2025. The app labels it as a historical example.
 - The 2025 draft does not mention a Smart Tunnel. Its silence does not establish that a project was cancelled.
 - Scope is the 18 proposal maps of this one plan. B1.3 and B1.5 keep their tested road rules.
-- The only database is one DynamoDB table. It holds counts per map (questions, and feedback by stance, language and tag) and the feedback forms residents choose to send. Never store a chat message or anything that identifies a resident.
+- The feedback table (`PulseTable` in `infra/template.yaml`) holds counts per map (questions, and feedback by stance, language and tag) and the feedback forms residents choose to send. Never store a chat message or anything that identifies a resident in it. Accounts, sessions and MyKad review records live in the separate stack `infra/accounts.yaml` and never join that table.
 - Questions (`POST /chat`) are counted, never kept: only the map and the language.
 - Feedback (`POST /feedback`) adds to the `FEEDBACK#<map>` counts and, when the resident wrote something, saves one `FORM#<time>#<reference>` item: map, stance, language, one tag from `ISSUE_TAGS`, the resident's section, the time and the words after `redact()` removes phone numbers, MyKad numbers, emails and other long digit runs. A form expires after 90 days through the table's TTL. The words are never logged.
 - Officers see a form's words and section, never who sent it. The browser never sends a name, MyKad, phone, address or photo with feedback.
-- `POST /reset` deletes every item in the table. It backs the council view's "Reset demo" button and is open to anyone with the site's API key.
+- There is no public reset endpoint, no demo mode and no sample dashboard. `backend/chat/entry.py` denies every route that it does not list, and checks the session's role on each private one.
 - The council briefing (`GET /briefing`) ranks issues in code. The model writes only plain sentences, which are dropped if they contain a number, a page or a link.
-- No real accounts, submission to MBPJ or GIS routing. Resident sign-up (`/join`) is a browser-only simulation: never send, store or log the MyKad number, address, phone or photos; only a first name, section and verified flag stay in localStorage.
+- No submission to MBPJ and no GIS routing. Residents have real accounts in Amazon Cognito and pass a manual MyKad photo review before they reach the app; `docs/accounts.md` is the reference. Never log a MyKad photo, a phone number, an email, a password, a code or a cookie. Officers sign in at `/council/sign-in` with accounts an administrator creates.
 - Voice input uses the browser first, then Amazon Transcribe streaming in ap-southeast-1 through a 60-second link from GET /voice. Never proxy or store audio or transcripts.
