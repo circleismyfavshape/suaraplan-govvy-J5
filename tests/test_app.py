@@ -1073,3 +1073,120 @@ class VoiceTests(unittest.TestCase):
             app.voice_url = original
         self.assertEqual(response["statusCode"], 503)
         self.assertNotIn("credentials", response["body"])
+
+
+class BusyModelTests(unittest.TestCase):
+    """A busy or slow model is retried a limited number of times, then the resident sees a clear message."""
+
+    class Busy(Exception):
+        def __init__(self, code="ThrottlingException"):
+            self.response = {"Error": {"Code": code}}
+
+    def setUp(self):
+        self._old = (app.time.sleep, app._deadline)
+        self.slept = []
+        app.time.sleep = self.slept.append
+        app.start_request()
+
+    def tearDown(self):
+        app.time.sleep, app._deadline = self._old
+
+    def test_retries_after_1_2_and_4_seconds_then_succeeds(self):
+        calls = []
+
+        def flaky():
+            calls.append(1)
+            if len(calls) < 4:
+                raise self.Busy()
+            return "ok"
+
+        app._deadline = app.time.monotonic() + 60
+        self.assertEqual(app._with_retry(flaky), "ok")
+        self.assertEqual(self.slept, [1, 2, 4])
+
+    def test_gives_up_after_three_retries(self):
+        calls = []
+
+        def always_busy():
+            calls.append(1)
+            raise self.Busy()
+
+        app._deadline = app.time.monotonic() + 60
+        with self.assertRaises(self.Busy):
+            app._with_retry(always_busy)
+        self.assertEqual(len(calls), 4)
+
+    def test_does_not_retry_other_errors_or_quota_errors(self):
+        for exc in (RuntimeError("bug"), self.Busy("ValidationException"), self.Busy("ServiceQuotaExceededException")):
+            self.slept.clear()
+            app._deadline = app.time.monotonic() + 60
+
+            def fail(exc=exc):
+                raise exc
+
+            with self.assertRaises(type(exc)):
+                app._with_retry(fail)
+            self.assertEqual(self.slept, [])
+
+    def test_stops_retrying_when_the_time_budget_is_used_up(self):
+        app._deadline = app.time.monotonic() + 3
+
+        def always_busy():
+            raise self.Busy()
+
+        with self.assertRaises(self.Busy):
+            app._with_retry(always_busy)
+        self.assertEqual(self.slept, [])
+
+    def test_slow_or_busy_model_shows_the_busy_message(self):
+        class ReadTimeoutError(Exception):
+            pass
+
+        for exc in (self.Busy(), ReadTimeoutError("timed out")):
+            app.call_model = lambda _m, exc=exc: (_ for _ in ()).throw(exc)
+            response = app.handler({"httpMethod": "POST", "body": json.dumps({"messages": user("jalan baru")})}, None)
+            self.assertEqual(response["statusCode"], 429)
+            self.assertIn("The AI is busy. Please try again", response["body"])
+
+
+class FallbackModelTests(unittest.TestCase):
+    """When the main model fails, the fallback model answers once."""
+
+    class Fake:
+        def __init__(self, fail_for):
+            self.fail_for, self.seen = fail_for, []
+
+        def converse(self, **kw):
+            self.seen.append(kw["modelId"])
+            if kw["modelId"] in self.fail_for:
+                raise RuntimeError("main model down")
+            return {"output": {"message": {"content": []}}, "stopReason": "end_turn"}
+
+    def setUp(self):
+        self._old = (app._client, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION, app.FALLBACK_MODEL_ID)
+        app.GUARDRAIL_ID, app.GUARDRAIL_VERSION, app.FALLBACK_MODEL_ID = "g", "1", "fallback-model"
+        app.start_request()
+
+    def tearDown(self):
+        app._client, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION, app.FALLBACK_MODEL_ID = self._old
+
+    def test_the_fallback_answers_when_the_main_model_fails(self):
+        app._client = self.Fake({"main-model"})
+        app._converse(modelId="main-model", messages=[])
+        self.assertEqual(app._client.seen, ["main-model", "fallback-model"])
+
+    def test_the_main_model_is_used_when_it_works(self):
+        app._client = self.Fake(set())
+        app._converse(modelId="main-model", messages=[])
+        self.assertEqual(app._client.seen, ["main-model"])
+
+    def test_no_fallback_when_none_is_set_or_both_fail(self):
+        app.FALLBACK_MODEL_ID = ""
+        app._client = self.Fake({"main-model"})
+        with self.assertRaises(RuntimeError):
+            app._converse(modelId="main-model", messages=[])
+        app.FALLBACK_MODEL_ID = "fallback-model"
+        app._client = self.Fake({"main-model", "fallback-model"})
+        with self.assertRaises(RuntimeError):
+            app._converse(modelId="main-model", messages=[])
+        self.assertEqual(app._client.seen, ["main-model", "fallback-model"])

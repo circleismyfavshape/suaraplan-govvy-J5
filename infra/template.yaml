@@ -19,8 +19,36 @@ Parameters:
     AllowedPattern: '[a-zA-Z0-9]{40,100}'
   ModelId:
     Type: String
-    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
+    Default: global.anthropic.claude-haiku-5-5
     Description: Bedrock model or inference profile ID used by the chat Lambda. Must start with "global.".
+  FallbackModelId:
+    Type: String
+    Default: global.amazon.nova-2-lite-v1:0
+    Description: Model the Lambda uses once if the main model is busy, slow or failing. Must start with "global.".
+  # Team addresses for the error alarm (the budget is in infra/budget.yaml). Kept out of the repository: scripts/deploy.ps1 passes
+  # them from the ALERT_EMAILS environment variable (comma-separated, up to five). Empty means no alert is sent.
+  AlertEmail1:
+    Type: String
+    Default: ''
+  AlertEmail2:
+    Type: String
+    Default: ''
+  AlertEmail3:
+    Type: String
+    Default: ''
+  AlertEmail4:
+    Type: String
+    Default: ''
+  AlertEmail5:
+    Type: String
+    Default: ''
+
+Conditions:
+  HasAlertEmail1: !Not [!Equals [!Ref AlertEmail1, '']]
+  HasAlertEmail2: !Not [!Equals [!Ref AlertEmail2, '']]
+  HasAlertEmail3: !Not [!Equals [!Ref AlertEmail3, '']]
+  HasAlertEmail4: !Not [!Equals [!Ref AlertEmail4, '']]
+  HasAlertEmail5: !Not [!Equals [!Ref AlertEmail5, '']]
 
 Globals:
   Api:
@@ -214,7 +242,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
-      RetentionInDays: 14
+      RetentionInDays: 7
 
   # Checked on every model call: the resident's message going in and the model's reply coming out.
   ChatGuardrail:
@@ -237,6 +265,9 @@ Resources:
           - { Type: MISCONDUCT, InputStrength: MEDIUM, OutputStrength: HIGH }
           - { Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE }
 
+  # A published version, so a later edit to the guardrail can't change live behaviour untested.
+  # CloudFormation doesn't publish a new version when the guardrail changes: after editing ChatGuardrail,
+  # change this Description (for example to "v2") to publish one.
   ChatGuardrailVersion:
     Type: AWS::Bedrock::GuardrailVersion
     Properties:
@@ -257,6 +288,7 @@ Resources:
       Environment:
         Variables:
           MODEL_ID: !Ref ModelId
+          FALLBACK_MODEL_ID: !Ref FallbackModelId
           ALLOWED_ORIGIN: !Ref SiteOrigin
           REVIEW_KEY_HASH: !Ref ReviewKeyHash
           REVIEW_TABLE: !ImportValue SuaraPlan-Reviews
@@ -319,12 +351,21 @@ Resources:
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}'
+                - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}'
+                - !Sub
+                  - 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BaseModelId}'
+                  - BaseModelId: !Select [1, !Split ['global.', !Ref FallbackModelId]]
+                - !Sub
+                  - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
+                  - BaseModelId: !Select [1, !Split ['global.', !Ref FallbackModelId]]
                 - !Sub
                   - 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
                 - !Sub
                   - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
+            # Converse with guardrailConfig and ApplyGuardrail both need this. A cross-Region guardrail
+            # also needs it on the guardrail profile in each destination Region, hence the Region wildcard.
             - Sid: ApplyTheChatGuardrailOnly
               Effect: Allow
               Action: bedrock:ApplyGuardrail
@@ -350,6 +391,39 @@ Resources:
             RestApiId: !Ref SuaraPlanApi
             Path: /api/{proxy+}
             Method: ANY
+
+  # Emails the team when the chat Lambda throws an error. Each address must click "Confirm subscription"
+  # in the first email AWS sends, or no alert reaches it.
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${AWS::StackName}-alerts'
+      Subscription:
+        - !If [HasAlertEmail1, {Protocol: email, Endpoint: !Ref AlertEmail1}, !Ref 'AWS::NoValue']
+        - !If [HasAlertEmail2, {Protocol: email, Endpoint: !Ref AlertEmail2}, !Ref 'AWS::NoValue']
+        - !If [HasAlertEmail3, {Protocol: email, Endpoint: !Ref AlertEmail3}, !Ref 'AWS::NoValue']
+        - !If [HasAlertEmail4, {Protocol: email, Endpoint: !Ref AlertEmail4}, !Ref 'AWS::NoValue']
+        - !If [HasAlertEmail5, {Protocol: email, Endpoint: !Ref AlertEmail5}, !Ref 'AWS::NoValue']
+
+  ChatErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-errors'
+      AlarmDescription: The chat Lambda reported at least one error in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ChatFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
 
 Outputs:
   FrontendUrl:

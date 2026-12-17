@@ -16,6 +16,7 @@ __pycache__/
 .varlock/
 *.pem
 .aws/
+checklist-components.md
 
 # Bun dependencies and Next.js build output
 .next/
@@ -30,3 +31,5 @@ AWS cendi/source_dl/*.pdf
 
 # Local command logs
 .logs/
+checklist-evidence.md
+evidence/
