@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
 import {
   Conversation,
@@ -12,7 +12,8 @@ import {
 } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/arc/button/button";
 import { ResidentMenu, ResidentSidebar, type ResidentView } from "@/components/suaraplan/resident/resident-shell";
-import { ask, getPulse, mapInContext, NETWORK_ERROR_MESSAGE } from "../lib/api";
+import { useProfile } from "@/components/suaraplan/resident/profile";
+import { ask, getPulse, mapInContext, NETWORK_ERROR_MESSAGE, selectedMapContext } from "../lib/api";
 import {
   DELAYED_COPY,
   DELAYED_MS,
@@ -37,7 +38,7 @@ import {
 } from "../lib/plan";
 import { resolveCardSource, type SourceReference } from "../lib/citations";
 import { activeArtifact, createArtifactState, transitionArtifacts } from "../lib/artifacts";
-import { ResidentIntro, LocalMaps, Examples } from "./questions";
+import { ResidentIntro, LocalMaps, Examples, defaultMapSection, type MapSection } from "./questions";
 import { Tour } from "./tour";
 import { PlanNotes, Waveform } from "./plan-view";
 import { Answer, Feedback, Sheet, Viewer } from "./answers";
@@ -46,6 +47,11 @@ import { Composer } from "./composer";
 
 export function ResidentApp() {
   const [view, setView] = useState<ResidentView>("ask");
+  const profile = useProfile();
+  const [mapSection, setMapSection] = useState<MapSection>(() => defaultMapSection(profile?.section));
+  // The proposal the resident opened from Explore. It goes with their next typed question until they remove or replace it.
+  const [selected, setSelected] = useState<Figure>();
+  const askScroll = useRef<{ top: number; atBottom: boolean } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [composerKey, setComposerKey] = useState(0);
   const workspace = useRef<HTMLDivElement>(null);
@@ -161,6 +167,19 @@ export function ResidentApp() {
     if (turn.kind === "browse" && item.id !== "draft") item.focus({ preventScroll: true });
   }, [turns, draft]);
 
+  useEffect(() => {
+    // Some browsers drop a hidden scroll container's offset, so the reading position is put back on return.
+    const context = conversation.current;
+    const viewport = context?.scrollRef.current;
+    const saved = askScroll.current;
+    if (view !== "ask" || !saved || !context || !viewport) return;
+    askScroll.current = null;
+    if (saved.atBottom) return;
+    // Becoming visible resizes the list; without this, stick-to-bottom would jump past the turn being read.
+    context.stopScroll();
+    viewport.scrollTop = saved.top;
+  }, [view]);
+
   const dropAbandonedFailedUser = useCallback(() => {
     if (hasTrailingFailedUser.current && history.current.at(-1)?.role === "user") {
       history.current.pop();
@@ -172,18 +191,11 @@ export function ResidentApp() {
     if (activeRequest.current) return;
     dropAbandonedFailedUser();
     const card = cardFromPlan(figure);
-    history.current.push(
-      {
-        role: "user",
-        content: `Show me map ${figure.id} (page ${figure.pdf_page}).`,
-        auto: true,
-        opened: true,
-      },
-      { role: "assistant", content: figure.caption_ms_exact + "\n" + figure.summary_en },
-    );
     dispatch({ type: "clearError" });
     const id = nextTurnId.current++;
     setTurns((old) => [...old, { id, kind: "browse", card }]);
+    setSelected(figure);
+    askScroll.current = null;
     setView("ask");
     void conversation.current?.scrollToBottom("instant");
   }, [dropAbandonedFailedUser]);
@@ -260,6 +272,9 @@ export function ResidentApp() {
         });
         setTurns((old) => [...old, { id: answerId, kind: "answer", reply, concern }]);
       }
+      // A reply about other maps means the resident's question moved on from the selected one.
+      const replyMaps = reply.explain ? [reply.explain.source.id] : reply.proposals.map((card) => card.id);
+      if (replyMaps.length) setSelected((current) => (current && !replyMaps.includes(current.id) ? undefined : current));
       dispatch({ type: "complete", requestId });
       setRevision((value) => value + 1);
     } catch (error) {
@@ -331,6 +346,8 @@ export function ResidentApp() {
     dropAbandonedFailedUser();
     const operation = inferPendingOperation(history.current, cleaned, explicitOperation);
     const turnId = nextTurnId.current++;
+    // Buttons the page writes (follow-ups, choices) name their own map or answer SuaraPlan's question.
+    if (!auto) history.current.push(...selectedMapContext(history.current, selected));
     history.current.push({ role: "user", content: cleaned, auto });
     setTurns((old) => [...old, { id: turnId, kind: "user", text: shown || cleaned }]);
     navigate("ask");
@@ -338,8 +355,24 @@ export function ResidentApp() {
     void startRequest(turnId, operation);
     return true;
   };
+  function askAbout(figure: Figure | undefined, question: string) {
+    if (figure) setSelected(figure);
+    // Words the resident already typed are theirs; the stop's question only fills an empty composer.
+    if (!text.trim()) setText(question);
+    askScroll.current = null;
+    setView("ask");
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+  function clearSelection() {
+    setSelected(undefined);
+    input.current?.focus({ preventScroll: true });
+  }
   function navigate(next: ResidentView) {
     if (view === next) return;
+    const context = conversation.current;
+    if (view === "ask" && context?.scrollRef.current) {
+      askScroll.current = { top: context.scrollRef.current.scrollTop, atBottom: context.isAtBottom };
+    }
     if (next !== "ask") {
       dispatchArtifact({ type: "close" });
       sourceOpener.current = null;
@@ -390,6 +423,7 @@ export function ResidentApp() {
     dispatch({ type: "reset" });
     setDraft(undefined);
     setViewer(undefined);
+    setSelected(undefined);
     dispatchArtifact({ type: "reset" });
     sourceOpener.current = null;
     setTurns([]);
@@ -427,6 +461,7 @@ export function ResidentApp() {
     Boolean(draft) ||
     Boolean(viewer) ||
     Boolean(sourcePanel) ||
+    Boolean(selected) ||
     busy;
   const navigation = { view, navigate };
   const panelVisible = Boolean(sourcePanel && view === "ask");
@@ -520,7 +555,18 @@ export function ResidentApp() {
             </ConversationContent>
             {turns.length > 0 && <ConversationScrollButton />}
           </Conversation>
-          {mapContext?.outsideWindow && (
+          {selected ? (
+            <div className="context-chip" role="group" aria-label="Selected proposal">
+              <span className="context-chip-text">
+                <small>Asking about</small>
+                <span className="context-chip-title">{selected.summary_en}</span>
+                <b>Rajah {selected.id}</b>
+              </span>
+              <button type="button" aria-label={`Remove Rajah ${selected.id} from the next question`} title="Remove" onClick={clearSelection}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          ) : mapContext?.outsideWindow && (
             <p className="map-context" role="note">
               {contextLanguage === "ms"
                 ? `Menyoal tentang peta ${mapContext.id} dari awal perbualan ini.`
@@ -536,10 +582,10 @@ export function ResidentApp() {
             <a className="button plan-maps-link" href="#proposal-maps">Browse proposal maps</a>
             <PlanNotes />
           </div>
-          <LocalMaps browse={browse} />
+          <LocalMaps browse={browse} section={mapSection} setSection={setMapSection} />
           <Tour
             browse={browse}
-            send={send}
+            askAbout={askAbout}
             focus={() => {
               setView("ask");
               requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));

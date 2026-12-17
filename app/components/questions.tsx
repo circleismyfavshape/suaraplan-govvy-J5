@@ -1,5 +1,6 @@
 import type { Browse } from "../lib/plan";
 import { plan, colour, themeName } from "../lib/plan";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { useProfile, type Section } from "@/components/suaraplan/resident/profile";
 
 export function ResidentIntro() {
@@ -24,17 +25,39 @@ export function ResidentIntro() {
   );
 }
 
-export function LocalMaps({ browse }: { browse: Browse }) {
-  const section = useProfile()?.section ?? "Seksyen 19";
-  const mine = plan.figures.filter((f) => f.area === section);
-  const shared = plan.figures.filter((f) => f.area.startsWith("Kawasan"));
+export type MapSection = Exclude<Section, "Other"> | "all";
+const MAP_SECTIONS: { value: MapSection; label: string }[] = [
+  { value: "Seksyen 19", label: "Seksyen 19" },
+  { value: "Seksyen 51", label: "Seksyen 51" },
+  { value: "Seksyen 51A", label: "Seksyen 51A" },
+  { value: "all", label: "All maps" },
+];
+export const defaultMapSection = (section?: Section): MapSection =>
+  section === "Other" ? "all" : section ?? "Seksyen 19";
+
+export function LocalMaps({ browse, section, setSection }: {
+  browse: Browse;
+  section: MapSection;
+  setSection: (section: MapSection) => void;
+}) {
+  const place = section === "all" ? "the plan area" : section;
+  const maps = section === "all"
+    ? plan.figures
+    : plan.figures.filter((f) => f.area === section).concat(plan.figures.filter((f) => f.area.startsWith("Kawasan")));
   return (
     <section className="resident-maps" id="proposal-maps" aria-labelledby="proposal-maps-title">
       <div className="wrap">
-        <h2 className="section-title" id="proposal-maps-title">Proposal maps for {section}</h2>
-        <p className="section-lede">Open a map to see its proposal and the original page.</p>
-        <div className="r-maps" aria-label={`Maps for ${section}`}>
-          {mine.concat(shared).map((f) => (
+        <h2 className="section-title" id="proposal-maps-title">Proposal maps for {place}</h2>
+        <p className="section-lede">Open a map to see its proposal and the original page, then ask about it.</p>
+        <SegmentedControl
+          className="r-sections"
+          label="Section"
+          options={MAP_SECTIONS}
+          value={section}
+          onValueChange={(value) => setSection(value as MapSection)}
+        />
+        <div className="r-maps" aria-label={`Maps for ${place}`}>
+          {maps.map((f) => (
             <button key={f.id} type="button" className="r-map" style={colour(f.theme)} onClick={() => browse(f)}>
               <img src={"/" + f.image_preview} alt="" loading="lazy" />
               <span className="r-map-meta">
@@ -42,7 +65,9 @@ export function LocalMaps({ browse }: { browse: Browse }) {
                 {themeName(f.theme)} <small>Rajah {f.id}, page {f.pdf_page}</small>
               </span>
               <b>{f.summary_en}</b>
-              {f.area !== section && <small className="r-map-area">Whole plan area</small>}
+              {f.area !== section && (
+                <small className="r-map-area">{f.area.startsWith("Kawasan") ? "Whole plan area" : f.area}</small>
+              )}
             </button>
           ))}
         </div>

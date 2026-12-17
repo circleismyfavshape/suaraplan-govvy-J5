@@ -1,4 +1,4 @@
-import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
+import type { Briefing, FeedbackResult, Figure, Language, Message, Pulse, Reply, Stance } from "./plan";
 
 type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
   "upload" | "activate" | "reissue" | "reviews" | "document" | "decision" |
@@ -163,6 +163,31 @@ export function mapInContext(messages: Message[]): { id: string; outsideWindow: 
   if (index < 0) return null;
   const id = messages[index].content.match(MAP_REFERENCE)![1].toUpperCase();
   return { id, outsideWindow: index < messages.length - WINDOW };
+}
+
+/** The question and answer the page writes when a resident opens a map, so the classifier can see which map it is. */
+export function openedMapMessages(figure: Figure): Message[] {
+  return [
+    { role: "user", content: `Show me map ${figure.id} (page ${figure.pdf_page}).`, auto: true, opened: true },
+    { role: "assistant", content: figure.caption_ms_exact + "\n" + figure.summary_en },
+  ];
+}
+
+/**
+ * The context a typed question needs for the proposal the resident selected: the opened-map pair,
+ * unless an assistant message the service will still see already shows that map. Leaving it out
+ * then keeps a clarification and its answer next to each other.
+ */
+export function selectedMapContext(messages: Message[], figure: Figure | undefined): Message[] {
+  if (!figure) return [];
+  const shown = messages
+    .slice(-(WINDOW - 2))
+    .some(
+      (m) =>
+        m.role === "assistant" &&
+        [...m.content.matchAll(new RegExp(MAP_REFERENCE, "gi"))].some((match) => match[1].toUpperCase() === figure.id),
+    );
+  return shown ? [] : openedMapMessages(figure);
 }
 
 /**
