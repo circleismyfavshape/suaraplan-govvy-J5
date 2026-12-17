@@ -105,7 +105,7 @@ These are the promises the product makes. The UI states them, so the code must k
 | Captions, page labels, PDF pages, map images | Read from the council's PDF by `scripts/build_catalogue.py`, which checks the file's SHA-1 before using it. Never edited by hand. |
 | Road items, costs and phases (B1.3, B1.5) | Hand-verified against the PDF; `backend/chat/proposals.json` is a byte-for-byte copy of the original evidence file. |
 | 3D map shapes | OpenStreetMap data through Nominatim (`scripts/build_geo.py`). Only places the plan names are drawn. Station areas are 400 m and 800 m circles, as in map H1.2. B1.5's new routes are not drawn because they don't exist yet. |
-| Which map fits | Chosen by Amazon Nova 2 Lite, then validated in code against the allowed outcomes and the 18 map IDs. |
+| Which map fits | Chosen by Claude Haiku 5.5 (Amazon Nova 2 Lite as fallback), then validated in code against the allowed outcomes and the 18 map IDs. |
 | Plain-English explanations | Written by the model from that one map's checked entry. A line is kept only if every number, road number, item code, cost and year in it appears in that entry. These are pattern checks: they catch the phrasings we have seen, not every possible one. |
 | Topic of a view | Picked from the resident's sentence by the model, from a fixed list of topics. The sentence itself is never stored or logged. |
 | Council counts and AI summary | Real counts from the live site. Test traffic carries `x-suaraplan-test: 1` and is not counted. The summary is written from the counts only. |
@@ -120,7 +120,7 @@ flowchart LR
     R[Resident's browser] -->|website| CF[Amazon CloudFront + private S3 bucket]
     R -->|POST /chat, POST /feedback,<br/>GET /pulse, GET /briefing, GET /voice| AG[Amazon API Gateway<br/>API key + usage plan]
     AG --> L[AWS Lambda<br/>Python 3.13]
-    L -->|Converse API, tool use| B[Amazon Bedrock<br/>Amazon Nova 2 Lite]
+    L -->|Converse API, tool use| B[Amazon Bedrock<br/>Claude Haiku 5.5, fallback Nova 2 Lite]
     L --> C[(Checked catalogue<br/>figures.json, proposals.json)]
     L <-->|counts only| D[(Amazon DynamoDB)]
     R -.->|voice fallback, signed 60 s link| T[Amazon Transcribe<br/>ap-southeast-1]
@@ -165,7 +165,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 
 | Service | What it does here |
 | --- | --- |
-| Amazon Bedrock | Runs Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`, a global cross-Region inference profile) through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
+| Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
 | AWS Lambda | One Python 3.13 function (`backend/chat/app.py`, 512 MB, 25 s timeout). Uses only the standard library and boto3. |
 | Amazon API Gateway | REST API with `POST /chat`, `POST /feedback`, `GET /pulse`, `GET /briefing` and `GET /voice`. Needs an API key. A usage plan limits it to 2 requests a second (burst 5) and 1,000 a day. CORS only allows the CloudFront site. |
 | Amazon DynamoDB | On-demand table of counts per map, split by stance, language and topic. It never stores names or message text. |
@@ -326,6 +326,37 @@ The saved results in `test-results/` are from the deployed site on 8 December: 1
 - **Don't run a local website deploy while the workflow is running.** Two builds uploading at once can leave pages pointing at each other's files. Wait for the workflow to finish, or use `-FrontendOnly` only when nothing is in flight.
 
 The upload order is deliberate: new assets first, then every page whatever its size, and only then are old files deleted. See [REDEPLOY.md](REDEPLOY.md) for the sandbox configuration.
+
+#### Alerts
+
+The stack emails the team when the chat Lambda reports an error (a CloudWatch alarm sending to an SNS topic) and, through a separate stack, when the month's cost passes 50% or 75% of USD 20 or is forecast to pass it (an AWS Budget, `infra/budget.yaml`, deployed in `us-east-1` because Budgets is not available in `ap-southeast-5`). Set the addresses in the shell before a full deploy; they are never stored in the repository:
+
+```powershell
+$env:ALERT_EMAILS = "one@example.com,two@example.com"   # up to five, comma-separated
+```
+
+Deploy the budget stack once with `sam deploy --template-file infra/budget.yaml --stack-name my-partyrock-app-budget --region us-east-1 --profile sandbox --resolve-s3 --parameter-overrides AlertEmail1=<address> AlertEmail2=<address>`.
+
+After the first deploy each person must click **Confirm subscription** in the email from AWS Notifications. Until they do, no alert reaches them.
+
+#### Rolling back
+
+The deployed stack is whatever `infra/template.yaml` and `backend/chat/` held at the last deploy, so rolling back means redeploying an earlier commit.
+
+1. After a deploy you have checked, tag it: `git tag known-good-YYYYMMDD` (use the deploy date).
+2. To go back, check out that tag in a clean working tree: `git checkout known-good-YYYYMMDD`.
+3. Run the full deploy (`scripts/deploy.ps1`). CloudFormation restores the tagged resources, the Lambda code and the website files.
+4. Return to your branch with `git checkout checklist` (or `main`).
+
+Resources defined in the template come back with the tag. A change made by hand in the AWS console does not, so make changes in the template. The DynamoDB counts table is not restored by a rollback: it holds only counts, and stays as it is.
+
+#### Sandbox credentials
+
+The deploy uses temporary IAM Identity Center sign-in (`aws sso login --profile sandbox`). No IAM users or access keys exist for this project. The sandbox access is removed on **31 December 2026**; after that date the stack and any sign-in to it should be treated as closed.
+
+#### Model
+
+Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's own rules most closely in our five-input test and answers in about a second. Fallback: `global.amazon.nova-2-lite-v1:0`, used once when the main model is busy, slow or failing after its retries. Set by the `ModelId` and `FallbackModelId` parameters in `infra/template.yaml`, passed by `scripts/deploy.ps1`. Test results and limits: [docs/model-choice.md](docs/model-choice.md).
 
 ### Rebuilding the data
 
