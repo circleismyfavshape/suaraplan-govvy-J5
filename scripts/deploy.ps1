@@ -56,8 +56,17 @@ $config = 'window.APP_CONFIG = { apiUrl: "' + (Get-Output "ApiUrl") + '", apiKey
 [IO.File]::WriteAllText((Join-Path $ExportDir "config.js"), $config, (New-Object Text.UTF8Encoding $false))
 Remove-Variable apiKey, config
 
-aws s3 sync out/ ("s3://" + (Get-Output "FrontendBucketName") + "/") --delete --cache-control no-cache @AwsArgs
-Assert-Ok "s3 sync"
+$bucket = "s3://" + (Get-Output "FrontendBucketName") + "/"
+# s3 sync skips a file whose size is unchanged and whose copy in the bucket is newer. Rebuilt pages often keep their
+# size (asset names are fixed-length hashes), so a plain sync can leave old pages pointing at deleted stylesheets.
+# Order: new assets first, then every page and payload regardless of size, and only then remove the old assets.
+aws s3 sync out/ $bucket --cache-control no-cache @AwsArgs
+Assert-Ok "s3 sync (new files)"
+aws s3 cp out/ $bucket --recursive --exclude "*" --include "*.html" --include "*.txt" --include "*.json" --include "config.js" `
+  --cache-control no-cache @AwsArgs
+Assert-Ok "s3 upload (pages)"
+aws s3 sync out/ $bucket --delete --cache-control no-cache @AwsArgs
+Assert-Ok "s3 sync (remove old files)"
 $distributionId = Get-Output "DistributionId"
 $invalidationId = aws cloudfront create-invalidation --distribution-id $distributionId --paths "/*" `
   @AwsArgs --output text --query Invalidation.Id
