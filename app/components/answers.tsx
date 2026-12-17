@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { sendFeedback } from "../lib/api";
-import { colour, type Card, type Draft, type Language, type Reply, type Send, type Stance } from "../lib/plan";
+import { colour, type Card, type Draft, type FeedbackResult, type Language, type Reply, type Send, type Stance } from "../lib/plan";
+import { useProfile } from "@/components/suaraplan/resident/profile";
 import { copyText, DRAFT_TEXT, draftRows, draftText, WORDS } from "../lib/words";
 
 type Actions = { send: Send; view: (card: Card) => void; draft: (value: Draft) => void };
@@ -267,19 +268,43 @@ export function Answer({
   );
 }
 
+const STANCES: Stance[] = ["concern", "question", "support"];
+
+/**
+ * The feedback form for one map. It goes to the council view with the resident's section, never their name, MyKad,
+ * phone or address; the Lambda also removes numbers like those from the words before saving them. Sent once per form.
+ */
 export function Feedback({ card, language, concern }: Draft) {
   const t = DRAFT_TEXT[language];
+  const profile = useProfile();
+  const [stance, setStance] = useState<Stance>();
   const [statement, setStatement] = useState(concern);
-  const [status, setStatus] = useState("");
-  const preview = draftText(card, t, statement);
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const [result, setResult] = useState<FeedbackResult>();
+  const [copyLabel, setCopyLabel] = useState(t.copy);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     field.current?.focus({ preventScroll: true });
   }, []);
+  const ready = Boolean(stance && statement.trim());
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!stance || !ready) return;
+    setState("sending");
+    try {
+      const sent = await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim(), section: profile?.section });
+      setResult(sent);
+      setState("sent");
+    } catch {
+      setState("failed");
+    }
+  }
+
   return (
-    <section className="msg draft" id="draft" lang={language}>
+    <form className="msg draft" id="draft" lang={language} onSubmit={send}>
       <h2>{t.heading}</h2>
-      <p className="hint">{t.closed}</p>
+      <p className="hint">{t.privacy}</p>
       <dl>
         {draftRows(card, t).map(([name, value]) => (
           <Fragment key={name}>
@@ -288,78 +313,63 @@ export function Feedback({ card, language, concern }: Draft) {
           </Fragment>
         ))}
       </dl>
-      <label htmlFor="draft-statement">{t.label}</label>
-      <textarea
-        id="draft-statement"
-        ref={field}
-        maxLength={4000}
-        defaultValue={concern}
-        onInput={(e) => {
-          setStatement(e.currentTarget.value);
-          setStatus("");
-        }}
-      />
-      <p className="hint">{concern && t.prefilled}</p>
-      <p className="field">{t.preview}</p>
-      <pre>{preview}</pre>
-      <button
-        className="button primary"
-        disabled={!statement.trim()}
-        onClick={() =>
-          copyText(preview).then(
-            () => setStatus(t.copied),
-            () => setStatus(t.failed),
-          )
-        }
-      >
-        {t.copy}
-      </button>
-      <p className="hint" role="status">
-        {statement.trim() ? status : t.empty}
+      <fieldset className="stance-field" disabled={state === "sending" || state === "sent"}>
+        <legend>{t.stance}</legend>
+        <div className="stance-choices">
+          {STANCES.map((value) => (
+            <label key={value} className={stance === value ? "chosen" : undefined}>
+              <input type="radio" name="stance" value={value} checked={stance === value} onChange={() => setStance(value)} />
+              {t.stances[value]}
+            </label>
+          ))}
+        </div>
+        <label htmlFor="draft-statement">{t.label}</label>
+        <textarea
+          id="draft-statement"
+          ref={field}
+          maxLength={4000}
+          defaultValue={concern}
+          onInput={(e) => setStatement(e.currentTarget.value)}
+        />
+        {concern && <p className="hint">{t.prefilled}</p>}
+      </fieldset>
+      {state === "sent" && result ? (
+        <p className="sent" role="status">
+          {result.reference ? (
+            <>
+              {t.sent} <b>{result.reference}</b>.{" "}
+              {result.tag_label && result.tag !== "other" && <>{t.filed} {result.tag_label}. </>}
+              {t.shown}
+            </>
+          ) : (
+            t.preview
+          )}
+        </p>
+      ) : (
+        <div className="draft-actions">
+          <button className="button primary" type="submit" disabled={!ready || state === "sending"}>
+            {state === "sending" ? t.sending : t.send}
+          </button>
+          <button
+            className="link-button"
+            type="button"
+            disabled={!statement.trim()}
+            onClick={() =>
+              copyText(draftText(card, t, statement)).then(
+                () => setCopyLabel(t.copied),
+                () => setCopyLabel(t.nocopy),
+              )
+            }
+          >
+            {copyLabel}
+          </button>
+        </div>
+      )}
+      <p className="hint" role={state === "failed" ? "alert" : undefined}>
+        {state === "failed" ? t.failed : state === "idle" && !ready ? t.needs : ""}
       </p>
-      <CountView id={card.id} language={language} statement={statement} />
-    </section>
-  );
-}
-
-const STANCES: Stance[] = ["concern", "question", "support"];
-
-/** Adds the resident's stance on this map to the council's anonymous counts. Once per draft. */
-function CountView({ id, language, statement }: { id: string; language: Language; statement: string }) {
-  const t = DRAFT_TEXT[language].count;
-  const [stance, setStance] = useState<Stance>();
-  const [state, setState] = useState<"idle" | "sending" | "done" | "failed">("idle");
-  const [message, setMessage] = useState("");
-  async function send() {
-    if (!stance) return;
-    setState("sending");
-    try {
-      const result = await sendFeedback({ proposal_id: id, stance, language, statement: statement.trim() });
-      setState("done");
-      const topic = result.tag_label && result.tag !== "other" ? " " + t.topic + result.tag_label + "." : "";
-      setMessage(result.recorded ? t.done + topic : t.preview);
-    } catch {
-      setState("failed");
-      setMessage(t.failed);
-    }
-  }
-  return (
-    <fieldset className="count-view" disabled={state === "sending" || state === "done"}>
-      <legend>{t.heading}</legend>
-      <p className="hint">{t.note}</p>
-      <div className="stance-choices">
-        {STANCES.map((value) => (
-          <label key={value} className={stance === value ? "chosen" : undefined}>
-            <input type="radio" name="stance" value={value} checked={stance === value} onChange={() => setStance(value)} />
-            {t.stances[value]}
-          </label>
-        ))}
-      </div>
-      <button className="button" disabled={!stance} onClick={send}>
-        {state === "sending" ? t.sending : t.send}
-      </button>
-      <p className="hint" role="status">{message}</p>
-    </fieldset>
+      <p className="fine">{t.historical}</p>
+    </form>
   );
 }
 

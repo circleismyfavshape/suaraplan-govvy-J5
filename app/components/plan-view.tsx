@@ -149,7 +149,7 @@ export function Council({ pulse, browse }: Props) {
         <h2 id="council-title">Council view</h2>
         <p className="sub">
           Where residents are speaking up. A question is counted once, against the map it lands on.
-          No names and no message text are kept.
+          Questions are counted, never kept.
         </p>
         <ol className="pulse-list" id="pulse-list">
           {ranked.map((f) => (

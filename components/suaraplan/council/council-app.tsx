@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, FileText, Inbox, LayoutDashboard, Map as MapIcon, Menu, RefreshCw, RotateCcw, Search, ShieldCheck, X } from "lucide-react";
-import { getBriefing, getPulse } from "@/app/lib/api";
-import type { Briefing, Language, Pulse } from "@/app/lib/plan";
+import { Activity, FileText, Inbox, LayoutDashboard, Map as MapIcon, Menu, MessageSquareText, RefreshCw, RotateCcw, Search, ShieldCheck, X } from "lucide-react";
+import { getBriefing, getPulse, resetDemo } from "@/app/lib/api";
+import type { Briefing, FeedbackForm, Language, Pulse } from "@/app/lib/plan";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { BrandMark } from "../brand-mark";
@@ -13,11 +13,13 @@ import { samplePulse, templateBriefing } from "./sample-data";
 import { ago, buildIssues, useWorkflow } from "./model";
 import { ActivityPage, HomePage, IssuesPage, MapsPage, ReportPage } from "./pages";
 import { IssuePanel } from "./issue-panel";
+import { FeedbackPage, NewFeedbackToast } from "./feedback";
 import styles from "./council.module.css";
 
-export type Page = "home" | "issues" | "maps" | "activity" | "report";
+export type Page = "home" | "feedback" | "issues" | "maps" | "activity" | "report";
 const PAGES: Array<{ page: Page; label: string; icon: typeof Inbox; hint: string }> = [
   { page: "home", label: "Overview", icon: LayoutDashboard, hint: "What needs attention" },
+  { page: "feedback", label: "Feedback", icon: MessageSquareText, hint: "What residents sent, newest first" },
   { page: "issues", label: "Issues", icon: Inbox, hint: "Maps residents are raising, by status" },
   { page: "maps", label: "Maps", icon: MapIcon, hint: "All 18 proposal maps" },
   { page: "activity", label: "Activity", icon: Activity, hint: "Status changes and notes" },
@@ -50,28 +52,44 @@ function useRoute() {
 /* ------------------------------------------------------------------ data */
 
 type Source = "loading" | "live" | "counts" | "sample";
+const REFRESH_MS = 15000;
 /**
- * One request: the briefing carries the counts. If the briefing fails the counts are tried alone, with template
- * sentences. If neither loads, clearly labelled sample data keeps the layout usable.
+ * One request: the briefing carries the counts and the feedback forms. It is fetched again every 15 seconds while the
+ * page is visible, so new feedback shows up without a reload. If the briefing fails the counts are tried alone, with
+ * template sentences. If nothing has ever loaded, clearly labelled sample data keeps the layout usable; a failed
+ * refresh keeps the last live data instead.
  */
 function useCouncilData(language: Language) {
   const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number }>({ source: "loading", at: 0 });
   const [tick, setTick] = useState(0);
+  const live = useRef(false);
+  useEffect(() => {
+    const refresh = () => document.visibilityState === "visible" && setTick(t => t + 1);
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => (clearInterval(timer), document.removeEventListener("visibilitychange", refresh));
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const sample = () => {
+      if (live.current) return;
       const pulse = samplePulse();
       setData({ pulse, briefing: templateBriefing(pulse, language), source: "sample", at: Date.now() });
     };
     getBriefing(language, controller.signal)
       .then(briefing => {
-        if (briefing.pulse?.live) setData({ pulse: briefing.pulse, briefing, source: "live", at: Date.now() });
-        else sample();
+        if (!briefing.pulse?.live) return sample();
+        live.current = true;
+        setData({ pulse: briefing.pulse, briefing, source: "live", at: Date.now() });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         getPulse(controller.signal).then(
-          pulse => (pulse.live && pulse.feedback_total !== undefined ? setData({ pulse, briefing: templateBriefing(pulse, language), source: "counts", at: Date.now() }) : sample()),
+          pulse => {
+            if (!pulse.live || pulse.feedback_total === undefined) return sample();
+            live.current = true;
+            setData({ pulse, briefing: templateBriefing(pulse, language), source: "counts", at: Date.now() });
+          },
           () => !controller.signal.aborted && sample(),
         );
       });
@@ -91,6 +109,8 @@ export function CouncilApp() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const issues = useMemo(() => (data.pulse ? buildIssues(data.pulse, data.briefing, work.workflow, language) : []), [data.pulse, data.briefing, work.workflow, language]);
+  const forms = useMemo(() => data.pulse?.forms ?? [], [data.pulse]);
+  const { fresh, toast, clearToast, markRead } = useArrivals(forms, data.source !== "loading");
   const open = issues.filter(i => i.status !== "responded").length;
   const current = PAGES.find(p => p.page === route.page)!;
 
@@ -105,8 +125,18 @@ export function CouncilApp() {
     return () => removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => setNavOpen(false), [route.page]);
+  useEffect(() => {
+    if (route.page === "feedback") markRead();
+  }, [route.page, forms, markRead]);
 
-  const props = { issues, pulse: data.pulse, briefing: data.briefing, language, work, go, route, loading: data.source === "loading" };
+  async function reset() {
+    await resetDemo();
+    work.reset();
+    go("home");
+    data.refresh();
+  }
+
+  const props = { issues, forms, fresh, pulse: data.pulse, briefing: data.briefing, language, work, go, route, loading: data.source === "loading" };
 
   return (
     <div className={styles.app}>
@@ -129,13 +159,14 @@ export function CouncilApp() {
             <a key={page} href={`#/${page}`} aria-current={route.page === page ? "page" : undefined}>
               <Icon size={16} aria-hidden="true" />{label}
               {page === "issues" && open > 0 && <span className={styles.count}>{open}</span>}
+              {page === "feedback" && fresh.size > 0 && <span className={styles.count} data-new>{fresh.size} new</span>}
             </a>
           ))}
         </nav>
         <div className={styles.sideFoot}>
           <p><ShieldCheck size={14} aria-hidden="true" /><span><b>Public view, no sign-in.</b> Statuses and notes are saved in this browser only.</span></p>
           <p className={styles.sideMuted}>Consultation closed 27 Oct 2025. Shown as a historical example.</p>
-          <ResetDemo saved={work.saved} onReset={() => (work.reset(), go("home"))} />
+          <ResetDemo onReset={reset} />
         </div>
       </aside>
       {navOpen && <button type="button" className={styles.scrim} aria-label="Close menu" onClick={() => setNavOpen(false)} />}
@@ -163,6 +194,7 @@ export function CouncilApp() {
             <motion.div key={route.page} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               transition={{ duration: motionTokens.duration.standard, ease: [...motionTokens.ease.standard] }}>
               {route.page === "home" && <HomePage {...props} />}
+              {route.page === "feedback" && <FeedbackPage {...props} />}
               {route.page === "issues" && <IssuesPage {...props} />}
               {route.page === "maps" && <MapsPage {...props} />}
               {route.page === "activity" && <ActivityPage {...props} />}
@@ -174,33 +206,65 @@ export function CouncilApp() {
 
       <IssuePanel id={route.open} {...props} onClose={() => go(route.page)} />
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} go={go} page={route.page} />
+      <NewFeedbackToast form={toast} onClose={clearToast} onOpen={() => (clearToast(), go("feedback"))} />
     </div>
   );
 }
 
-/** Clears this browser's statuses, teams and notes so a demo starts clean. Asks once before clearing. */
-function ResetDemo({ saved, onReset }: { saved: number; onReset: () => void }) {
-  const [asking, setAsking] = useState(false);
-  const [done, setDone] = useState(false);
+/**
+ * Marks feedback that arrived while the view was open, and raises one notice for the newest. Forms already there
+ * when the view first loads are not new.
+ */
+function useArrivals(forms: FeedbackForm[], loaded: boolean) {
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<FeedbackForm>();
   useEffect(() => {
-    if (!done) return;
-    const timer = setTimeout(() => setDone(false), 2500);
+    if (!loaded) return;
+    if (!seen.current) {
+      seen.current = new Set(forms.map(f => f.reference));
+      return;
+    }
+    const arrived = forms.filter(f => !seen.current!.has(f.reference));
+    if (!arrived.length) return;
+    arrived.forEach(f => seen.current!.add(f.reference));
+    setFresh(current => new Set([...current, ...arrived.map(f => f.reference)]));
+    setToast(arrived[0]);
+  }, [forms, loaded]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(undefined), 8000);
     return () => clearTimeout(timer);
-  }, [done]);
-  if (asking) {
+  }, [toast]);
+  const markRead = useCallback(() => setFresh(current => (current.size ? new Set() : current)), []);
+  return { fresh, toast, clearToast: () => setToast(undefined), markRead };
+}
+
+/** Deletes every question count, feedback form, status and note, for everyone, so a demo starts clean. Asks first. */
+function ResetDemo({ onReset }: { onReset: () => Promise<void> }) {
+  const [state, setState] = useState<"idle" | "asking" | "working" | "done" | "failed">("idle");
+  useEffect(() => {
+    if (state !== "done" && state !== "failed") return;
+    const timer = setTimeout(() => setState("idle"), 3000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  if (state === "asking" || state === "working") {
     return (
       <div className={styles.reset} role="group" aria-label="Reset demo">
-        <p>Clear every status, team and note saved in this browser? Residents&apos; counts are not affected.</p>
+        <p>Delete every question count, feedback form, status and note, for everyone? This can&apos;t be undone.</p>
         <div>
-          <button type="button" className={styles.resetConfirm} onClick={() => (onReset(), setAsking(false), setDone(true))}>Reset demo</button>
-          <button type="button" className={styles.resetCancel} onClick={() => setAsking(false)}>Cancel</button>
+          <button type="button" className={styles.resetConfirm} disabled={state === "working"}
+            onClick={() => (setState("working"), onReset().then(() => setState("done"), () => setState("failed")))}>
+            {state === "working" ? "Resetting..." : "Delete everything"}
+          </button>
+          <button type="button" className={styles.resetCancel} disabled={state === "working"} onClick={() => setState("idle")}>Cancel</button>
         </div>
       </div>
     );
   }
   return (
-    <button type="button" className={styles.resetButton} onClick={() => setAsking(true)} disabled={!saved && !done}>
-      <RotateCcw size={14} aria-hidden="true" />{done ? "Demo reset" : saved ? "Reset demo" : "Nothing to reset"}
+    <button type="button" className={styles.resetButton} onClick={() => setState("asking")}>
+      <RotateCcw size={14} aria-hidden="true" />{state === "done" ? "Demo reset" : state === "failed" ? "Reset failed, try again" : "Reset demo"}
     </button>
   );
 }

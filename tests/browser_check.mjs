@@ -191,7 +191,6 @@ async function startOver(cdp) {
   await sleep(300);
 }
 
-const sameText = (a, b) => String(a).replace(/\r\n/g, "\n") === String(b).replace(/\r\n/g, "\n"); // the Windows clipboard returns CRLF
 
 function checkCard(name, card, id, { malay = false } = {}) {
   const expected = MAPS[id];
@@ -336,10 +335,11 @@ async function main() {
     const readDraft = `(async () => ({
       rows: [...document.querySelectorAll('#draft dt')].map((dt) => dt.textContent + ' = ' + dt.nextElementSibling.textContent),
       statement: document.getElementById('draft-statement').value,
-      preview: document.querySelector('#draft pre').textContent,
-      copyLabel: document.querySelector('#draft button.primary').textContent,
-      copyDisabled: document.querySelector('#draft button.primary').disabled,
-      status: document.querySelector('#draft [role=status]').textContent,
+      sendLabel: document.querySelector('#draft button.primary')?.textContent ?? '',
+      sendDisabled: document.querySelector('#draft button.primary')?.disabled ?? true,
+      copyLabel: document.querySelector('#draft .draft-actions .link-button')?.textContent ?? '',
+      copyDisabled: document.querySelector('#draft .draft-actions .link-button')?.disabled ?? true,
+      sent: document.querySelector('#draft .sent')?.textContent ?? '',
       text: document.getElementById('draft').innerText,
       clipboard: await navigator.clipboard.readText().catch((e) => 'CLIPBOARD READ FAILED: ' + e.message),
     }))()`;
@@ -347,26 +347,32 @@ async function main() {
     record("G: draft opens only after confirming a map", !draftBefore && d.rows.length === 5, d.rows.join(" ; "));
     record("G: draft starts from the resident's own concern, not the clarification answer", d.statement === AMBIGUOUS, d.statement);
     record("G: draft says the consultation is closed", /ditutup pada 27 Okt 2025|closed on 27 Oct 2025/.test(d.text));
-    record("G: the only action is Copy draft", /^(Salin draf|Copy draft)$/.test(d.copyLabel) && !/hantar|submit/i.test(d.copyLabel), d.copyLabel);
+    record("G: the form sends to the council, and can still be copied", /^(Hantar kepada majlis|Send to the council)$/.test(d.sendLabel) && /^(Salin teks|Copy the text)$/.test(d.copyLabel), `${d.sendLabel} / ${d.copyLabel}`);
+    record("G: it can't be sent before a stance is chosen", d.sendDisabled);
+    record("G: the form says officers never see who sent it", /never see your name, MyKad|tidak sekali-kali melihat nama, MyKad/.test(d.text));
     const setStatement = (text) => `(() => { const box = document.getElementById('draft-statement'); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })); })()`;
     const question = "Where would pedestrians cross under these changes?";
     await cdp.eval(setStatement(question));
-    await cdp.eval("document.querySelector('#draft button.primary').click()");
-    await sleep(500);
     const edited = question + " I walk there with my children every day.";
     await cdp.eval(setStatement(edited));
-    await cdp.eval("document.querySelector('#draft button.primary').click()");
+    await cdp.eval("document.querySelector('#draft .draft-actions .link-button').click()");
     await sleep(600);
     d = await cdp.eval(readDraft);
-    record("G: copy reports success", /disalin|copied/i.test(d.status), d.status);
-    record("G: copied text equals the preview", sameText(d.clipboard, d.preview), sameText(d.clipboard, d.preview) ? `${d.preview.length} characters` : d.clipboard.slice(0, 140));
+    record("G: copy reports success", /^(Disalin|Copied)$/.test(d.copyLabel), d.copyLabel);
     record("G: copied text keeps the verified reference", d.clipboard.includes(MAPS["B1.5"].caption) && d.clipboard.includes("D-27") && d.clipboard.includes(`${PDF}#page=72`) && d.clipboard.includes("Seksyen 51A"));
     record("G: copied text ends with the resident's final wording, unchanged", d.clipboard.trimEnd().endsWith(edited));
     writeFileSync(join(OUT, "copied-draft.txt"), d.clipboard);
-    await show(cdp, "#draft", "06-case-G-draft.png");
+    await cdp.eval("document.querySelector('#draft input[value=question]').click()");
     await cdp.eval(setStatement("   "));
     d = await cdp.eval(readDraft);
-    record("G: an empty statement cannot be copied", d.copyDisabled, d.status);
+    record("G: an empty statement cannot be sent or copied", d.sendDisabled && d.copyDisabled);
+    await cdp.eval(setStatement(edited));
+    await cdp.eval("document.querySelector('#draft button.primary').click()");
+    await waitFor(cdp, "!!document.querySelector('#draft .sent')", "the sent confirmation", 8000);
+    d = await cdp.eval(readDraft);
+    // This run's requests are marked as tests, so the form is answered but not saved.
+    record("G: a test run's form is answered but not saved", /isn't saving|tidak menyimpan/.test(d.sent), d.sent);
+    await show(cdp, "#draft", "06-case-G-draft.png");
 
     // ------------------------------------ D: ambiguous, then the Not sure choice
     await startOver(cdp);
@@ -427,7 +433,7 @@ async function main() {
     await cdp.eval("document.querySelector('#thread .sheet .sheet-actions button').click()");
     await waitFor(cdp, "!!document.getElementById('draft')", "the draft form", 5000);
     d = await cdp.eval(readDraft);
-    record("Draft from a map the resident only opened is not prefilled with words they never wrote", d.statement === "" && d.copyDisabled, d.statement === "" ? "empty, waiting for the resident" : "prefilled with: " + d.statement);
+    record("Draft from a map the resident only opened is not prefilled with words they never wrote", d.statement === "" && d.sendDisabled, d.statement === "" ? "empty, waiting for the resident" : "prefilled with: " + d.statement);
 
     // ------------------- the draft follows the question that led to each map
     await startOver(cdp);

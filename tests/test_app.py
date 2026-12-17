@@ -753,7 +753,7 @@ def assert_no_bare_reserved_words(test, expression):
 
 class FeedbackTests(unittest.TestCase):
     def setUp(self):
-        self.calls, self.tagged = [], []
+        self.calls, self.tagged, self.forms, self.deleted = [], [], [], []
         test = self
 
         class Table:
@@ -761,7 +761,13 @@ class FeedbackTests(unittest.TestCase):
                 assert_no_bare_reserved_words(test, kwargs["UpdateExpression"])
                 test.calls.append(kwargs)
 
-            def scan(self):
+            def put_item(self, Item):
+                test.forms.append(Item)
+
+            def delete_item(self, Key):
+                test.deleted.append(Key["figure"])
+
+            def scan(self, **_):
                 return {"Items": [
                     {"figure": "E1.3", "asks": 5, "en": 5},
                     {"figure": "FEEDBACK#E1.3", "total": 6, "s_concern": 4, "s_question": 2, "t_parking": 3, "t_green": 1, "l_en": 6,
@@ -769,6 +775,15 @@ class FeedbackTests(unittest.TestCase):
                     {"figure": "FEEDBACK#B1.3", "total": 6, "s_concern": 5, "s_support": 1, "t_traffic": 5, "l_ms": 6},
                     {"figure": "FEEDBACK#C1.1", "total": 2, "s_support": 2, "l_en": 2},
                     {"figure": "FEEDBACK#NOPE", "total": 9},
+                    {"figure": "FORM#0001765000000000#SP-AAAAAA", "reference": "SP-AAAAAA", "proposal_id": "E1.3",
+                     "stance": "concern", "language": "en", "tag": "parking", "section": "Seksyen 19",
+                     "statement": "Older form", "created": 1765000000, "expires": 4102444800},
+                    {"figure": "FORM#0001765000500000#SP-BBBBBB", "reference": "SP-BBBBBB", "proposal_id": "B1.3",
+                     "stance": "question", "language": "ms", "tag": "traffic", "section": "Seksyen 51A",
+                     "statement": "Newer form", "created": 1765000500, "expires": 4102444800},
+                    {"figure": "FORM#0001700000000000#SP-CCCCCC", "reference": "SP-CCCCCC", "proposal_id": "B1.3",
+                     "stance": "concern", "language": "en", "tag": "other", "section": "", "statement": "Expired",
+                     "created": 1700000000, "expires": 1700000001},
                 ]}
 
         def tagger(pid, statement):
@@ -796,6 +811,42 @@ class FeedbackTests(unittest.TestCase):
         for word in ("Aisyah", "012", "playground"):
             self.assertNotIn(word, stored)
 
+    def test_a_sent_form_keeps_the_words_without_personal_details(self):
+        status, body = send_feedback({"proposal_id": "E1.3", "stance": "concern", "language": "en", "section": "Seksyen 19",
+                                      "statement": "No parking near the playground. Call 012-345 6789, IC 900101-14-5678, a@b.my"})
+        self.assertEqual(status, 200)
+        self.assertRegex(body["reference"], r"^SP-[0-9A-F]{6}$")
+        (form,) = self.forms
+        self.assertTrue(form["figure"].startswith("FORM#") and form["figure"].endswith(body["reference"]))
+        self.assertEqual(form["statement"], "No parking near the playground. Call [removed], IC [removed], [removed]")
+        self.assertEqual((form["proposal_id"], form["stance"], form["tag"], form["section"]), ("E1.3", "concern", "parking", "Seksyen 19"))
+        self.assertEqual(form["expires"] - form["created"], 90 * 86400)
+        self.assertEqual(set(form), {"figure", "reference", "proposal_id", "stance", "language", "tag", "section",
+                                     "statement", "created", "expires"})
+
+    def test_redaction_keeps_the_plan_s_own_numbers(self):
+        text = "Jalan 19/9 and 51A/223 cost RM 68,000,000 from 2026, PJS 2 at 1130"
+        self.assertEqual(app.redact(text), text)
+        self.assertEqual(app.redact("+60 12-345 6789 or 0123456789"), "[removed] or [removed]")
+
+    def test_a_view_without_words_sends_no_form(self):
+        send_feedback({"proposal_id": "B1.3", "stance": "support", "language": "ms"})
+        self.assertEqual(self.forms, [])
+
+    def test_an_unknown_section_is_refused(self):
+        self.assertEqual(send_feedback({"proposal_id": "E1.3", "stance": "concern", "section": "Seksyen 99"})[0], 400)
+
+    def test_pulse_lists_forms_newest_first_and_drops_expired_ones(self):
+        body = json.loads(app.handler({"httpMethod": "GET", "resource": "/pulse"}, None)["body"])
+        self.assertEqual([f["reference"] for f in body["forms"]], ["SP-BBBBBB", "SP-AAAAAA"])
+        self.assertEqual(body["forms"][0]["section"], "Seksyen 51A")
+
+    def test_reset_deletes_every_item(self):
+        response = app.handler({"httpMethod": "POST", "resource": "/reset", "body": ""}, None)
+        self.assertEqual(json.loads(response["body"]), {"removed": 8})
+        self.assertIn("FORM#0001765000000000#SP-AAAAAA", self.deleted)
+        self.assertIn("E1.3", self.deleted)
+
     def test_a_view_without_words_is_counted_without_a_tag_or_a_model_call(self):
         status, body = send_feedback({"proposal_id": "B1.3", "stance": "support", "language": "ms"})
         self.assertEqual((status, body["tag"]), (200, None))
@@ -811,7 +862,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_test_traffic_is_not_counted(self):
         status, body = send_feedback({"proposal_id": "E1.3", "stance": "concern", "statement": "x"}, {"X-SuaraPlan-Test": "1"})
-        self.assertEqual((status, body["recorded"], self.calls), (200, False, []))
+        self.assertEqual((status, body["recorded"], self.calls, self.forms), (200, False, [], []))
 
     def test_bad_feedback_is_refused(self):
         for body in ({"proposal_id": "Z9.9", "stance": "concern"}, {"proposal_id": "E1.3", "stance": "angry"},

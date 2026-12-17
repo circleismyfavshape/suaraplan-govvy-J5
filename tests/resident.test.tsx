@@ -53,9 +53,9 @@ it("shows the checked pages and opens a local map without sending a question", (
   expect(screen.getByRole("link", { name: /official PDF/ }).getAttribute("href")).toBe(
     byId["E1.3"].page_link,
   );
-  fireEvent.click(screen.getByText(/prepare a feedback draft/));
-  expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe("");
-  expect((screen.getByText("Copy draft") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText(/give feedback on this map/));
+  expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe("");
+  expect((screen.getByText("Send to the council") as HTMLButtonElement).disabled).toBe(true);
   expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(0);
   fireEvent.click(screen.getByText(/Start over/));
   expect(container.querySelector(".sheet, #draft, .hit")).toBeNull();
@@ -68,14 +68,12 @@ it("lets a resident retry without duplicating their question, then edit a local 
   fireEvent.input(screen.getByLabelText("Your concern"), { target: { value: question } });
   fireEvent.click(screen.getByText("Send"));
   fireEvent.click(await screen.findByText("Try again"));
-  fireEvent.click(await screen.findByText(/prepare a feedback draft/));
+  fireEvent.click(await screen.findByText(/give feedback on this map/));
   expect(screen.getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
-  const draft = screen.getByLabelText(/Your observation/);
+  const draft = screen.getByLabelText(/Your feedback, in your own words/);
   expect((draft as HTMLTextAreaElement).value).toBe(question);
   fireEvent.input(draft, { target: { value: "My revised question" } });
-  expect(screen.getByText(/My revised question/, { selector: "pre" }).textContent).toContain(
-    map.caption,
-  );
+  expect((draft as HTMLTextAreaElement).value).toBe("My revised question");
   expect(
     network.mock.calls
       .filter(([url]) => url === "/chat")
@@ -118,12 +116,12 @@ it("keeps the original concern across clarification and explanation, stopping at
 it("keeps an edited draft when the resident asks a follow-up", async () => {
   render(<ResidentApp />);
   fireEvent.click(screen.getByText("Widening Jalan 51A/225"));
-  fireEvent.click(await screen.findByText(/prepare a feedback draft/));
-  const field = screen.getByLabelText(/Your observation/) as HTMLTextAreaElement;
+  fireEvent.click(await screen.findByText(/give feedback on this map/));
+  const field = screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement;
   fireEvent.input(field, { target: { value: "Keep this observation" } });
   fireEvent.click(screen.getByText("Explain in simple English"));
   await waitFor(() => expect(screen.getAllByText(map.caption)).toHaveLength(2));
-  expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe(
+  expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe(
     "Keep this observation",
   );
 });
@@ -134,6 +132,32 @@ it("offers a retry if the upstream reply is incomplete", async () => {
   fireEvent.click(screen.getByText("Widening Jalan 51A/225"));
   expect(await screen.findByText(/incomplete reply/)).toBeTruthy();
   expect(screen.getByText("Try again")).toBeTruthy();
+});
+
+it("sends feedback with the section only, then shows the reference", async () => {
+  localStorage.setItem(
+    "suaraplan.resident.v1",
+    JSON.stringify({ firstName: "Aisyah", section: "Seksyen 51A", verifiedAt: 1, practiced: true }),
+  );
+  render(<ResidentApp />);
+  fireEvent.click(screen.getByText("Widening Jalan 51A/225"));
+  fireEvent.click(await screen.findByText(/give feedback on this map/));
+  fireEvent.click(screen.getByLabelText("I have a concern"));
+  fireEvent.input(screen.getByLabelText(/Your feedback, in your own words/), { target: { value: "Too much traffic" } });
+  network.mockResolvedValueOnce(
+    Response.json({ recorded: true, tag: "traffic", tag_label: "Traffic and congestion", reference: "SP-1A2B3C" }),
+  );
+  fireEvent.click(screen.getByText("Send to the council"));
+  expect(await screen.findByText("SP-1A2B3C")).toBeTruthy();
+  const [, init] = network.mock.calls.find(([url]) => url === "/feedback")!;
+  expect(JSON.parse(String(init?.body))).toEqual({
+    proposal_id: map.id,
+    stance: "concern",
+    language: "en",
+    statement: "Too much traffic",
+    section: "Seksyen 51A",
+  });
+  localStorage.clear();
 });
 
 it("ranks the council view by question count and opens a map without counting it again", async () => {

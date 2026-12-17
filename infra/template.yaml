@@ -123,18 +123,24 @@ Resources:
         AddApiKeyRequiredToCorsPreflight: false
         UsagePlan:
           CreateUsagePlan: PER_API
+          # The council view refreshes every 15 seconds while it is open, so the daily quota leaves room for it.
           Throttle:
-            RateLimit: 2
-            BurstLimit: 5
+            RateLimit: 5
+            BurstLimit: 10
           Quota:
-            Limit: 1000
+            Limit: 10000
             Period: DAY
 
-  # Counts of questions and residents' views per plan map (the council view). Counts only: no message text is stored.
+  # Counts of questions and views per plan map, and the feedback forms residents send to the council view.
+  # A form holds the map, stance, topic, section, time and the resident's words with personal details removed;
+  # nothing that identifies the resident is ever sent. Forms delete themselves after 90 days through the TTL.
   PulseTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: expires
+        Enabled: true
       AttributeDefinitions:
         - AttributeName: figure
           AttributeType: S
@@ -178,10 +184,12 @@ Resources:
                 - !Sub
                   - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
-            - Sid: CountQuestionsPerMap
+            - Sid: CountsAndFeedbackForms
               Effect: Allow
               Action:
                 - dynamodb:UpdateItem
+                - dynamodb:PutItem
+                - dynamodb:DeleteItem
                 - dynamodb:Scan
               Resource: !GetAtt PulseTable.Arn
             # Lets the function sign 60-second voice links. The browser streams to Transcribe; nothing is stored.
@@ -220,6 +228,13 @@ Resources:
             RestApiId: !Ref SuaraPlanApi
             Path: /voice
             Method: GET
+        # The council view's "Reset demo": deletes every count and form. Open to anyone, like the council view.
+        Reset:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SuaraPlanApi
+            Path: /reset
+            Method: POST
 
 Outputs:
   FrontendUrl:

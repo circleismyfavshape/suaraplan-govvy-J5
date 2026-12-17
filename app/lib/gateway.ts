@@ -1,6 +1,6 @@
 // Keep the API key server-side. Never relay browser cookies, credentials or arbitrary paths.
-export async function forward(request: Request, endpoint: "chat" | "pulse" | "feedback" | "briefing" | "voice") {
-  const post = endpoint === "chat" || endpoint === "feedback";
+export async function forward(request: Request, endpoint: "chat" | "pulse" | "feedback" | "briefing" | "voice" | "reset") {
+  const post = endpoint === "chat" || endpoint === "feedback" || endpoint === "reset";
   // Only the briefing and voice links take a query, and only a language.
   const lang = new URL(request.url).searchParams.get("lang");
   const query = (endpoint === "briefing" || endpoint === "voice") && (lang === "en" || lang === "ms") ? `?lang=${lang}` : "";

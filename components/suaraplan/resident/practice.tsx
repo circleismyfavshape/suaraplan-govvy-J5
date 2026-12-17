@@ -42,15 +42,15 @@ const SCENES: Scene[] = [
     stage: ExplainStage,
   },
   {
-    title: "Add your view",
-    body: "Say if you support it, have a concern, or have a question. Add a sentence if you like.",
-    look: ["Your words are never stored.", "Only the topic is counted, like Parking +1."],
+    title: "Send your feedback",
+    body: "Say if you support it, have a concern or have a question, then say why in your own words.",
+    look: ["The council reads your words and sees your section.", "Never your name, MyKad, phone number or address."],
     stage: ViewStage,
   },
   {
     title: "The council sees it",
-    body: "MBPJ's planning team sees how many residents raise each issue on each map, ranked, with a suggested next step.",
-    look: ["No names and no messages reach the council, only counts.", "In this demo the consultation is a historical example."],
+    body: "MBPJ's planning team sees which issues residents raise most on each map, with a suggested next step, and reads each resident's feedback.",
+    look: ["Your feedback shows up in the council view as soon as you send it.", "In this demo the consultation is a historical example."],
     stage: CouncilStage,
   },
 ];
@@ -242,17 +242,16 @@ function ViewStage({ reduced }: { reduced: boolean }) {
   const typed = useTyped(step >= 2 ? "Parking dekat taman ni dah penuh waktu petang." : "", reduced, 0, 30);
   return (
     <div className={styles.viewCard}>
-      <h4>Your view on Rajah {record.id}</h4>
+      <h4>Feedback on Rajah {record.id}</h4>
       <div className={styles.stances}>
         {["Support", "Concern", "Question"].map(s => <span key={s} data-on={(s === "Concern" && step >= 1) || undefined}>{s}</span>)}
       </div>
-      <div className={styles.sentence}>{typed || <span className={styles.placeholder}>Add a sentence (optional)</span>}</div>
-      <span className={styles.addButton} data-pressed={step >= 3 || undefined}>Add my view</span>
+      <div className={styles.sentence}>{typed || <span className={styles.placeholder}>Your feedback, in your own words</span>}</div>
+      <span className={styles.addButton} data-pressed={step >= 3 || undefined}>Send to the council</span>
       <AnimatePresence>
         {step >= 4 && (
           <motion.div className={styles.counted} initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={motionTokens.spring.smooth}>
-            <span className={styles.redacted}>Parking dekat taman ni dah penuh waktu petang.</span>
-            <span className={styles.chip}>Counted: <b>Parking +1</b></span>
+            <span className={styles.chip}>Sent as <b>a resident of Seksyen 19</b>, filed under <b>Parking</b></span>
           </motion.div>
         )}
       </AnimatePresence>

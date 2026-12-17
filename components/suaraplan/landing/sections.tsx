@@ -150,10 +150,10 @@ function VoiceCard() {
   );
 }
 
-/** A resident's message, then everything that identifies them blacked out until only the count is left. */
-const SPOKEN: Array<{ text: string; keep?: boolean }> = [
-  { text: "I'm" }, { text: "Aisyah," }, { text: "I" }, { text: "live" }, { text: "on" }, { text: "Jalan 19/7." },
-  { text: "The" }, { text: "traffic", keep: true }, { text: "at" }, { text: "the" }, { text: "junction" }, { text: "worries" }, { text: "me." },
+/** A resident's feedback: what identifies them is blacked out, what they said goes to the council. */
+const SPOKEN: Array<{ text: string; hide?: boolean; topic?: boolean }> = [
+  { text: "I'm", hide: true }, { text: "Aisyah,", hide: true }, { text: "012-345", hide: true }, { text: "6789.", hide: true },
+  { text: "The" }, { text: "traffic", topic: true }, { text: "at" }, { text: "the" }, { text: "junction" }, { text: "worries" }, { text: "me." },
 ];
 
 function PrivacyCard() {
@@ -161,23 +161,24 @@ function PrivacyCard() {
   const inView = useInView(ref, { amount: 0.6, once: true });
   const reduced = useReducedMotion();
   const on = inView || reduced;
+  let hidden = 0;
   return (
     <div ref={ref} className={styles.card}>
       <header>
-        <h3>Your words are never kept.</h3>
-        <p>Only the topic is counted.</p>
+        <h3>The council hears you, never who you are.</h3>
+        <p>Your name, MyKad, phone and address stay with you.</p>
       </header>
-      <p className={styles.redact} aria-label="A resident's message is reduced to one anonymous count: traffic, plus one.">
+      <p className={styles.redact} aria-label="A resident's feedback reaches the council without their name or phone number.">
         {SPOKEN.map((word, index) => (
-          <span key={index} className={word.keep ? styles.keep : styles.gone} data-on={on || undefined}
-            style={{ "--d": `${reduced ? 0 : 0.6 + index * 0.14}s` } as CSSProperties} aria-hidden="true">
+          <span key={index} className={word.hide ? styles.gone : word.topic ? styles.keep : undefined} data-on={on || undefined}
+            style={{ "--d": `${reduced ? 0 : 0.6 + (word.hide ? hidden++ : 0) * 0.2}s` } as CSSProperties} aria-hidden="true">
             {word.text}
           </span>
         ))}
       </p>
       <motion.span className={styles.counted} initial={false} animate={on ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.96 }}
-        transition={{ delay: reduced ? 0 : 2.8, ...motionTokens.spring.smooth }} aria-hidden="true">
-        Traffic <b>+1</b>
+        transition={{ delay: reduced ? 0 : 2.2, ...motionTokens.spring.smooth }} aria-hidden="true">
+        A resident of Seksyen 19 <b>Traffic</b>
       </motion.span>
     </div>
   );
@@ -259,7 +260,7 @@ export function CouncilReveal() {
 
   return (
     <section ref={ref} id="council" className={`${styles.section} ${styles.council}`} aria-labelledby="council-title">
-      <Head id="council-title" title="For the planning team, the whole picture." lede="Every question and view is counted against its map. The council view ranks what residents raise and suggests a next step. No names, no words." center />
+      <Head id="council-title" title="For the planning team, the whole picture." lede="Feedback arrives live, filed against its map and topic. The council view ranks what residents raise most, suggests a next step and shows every resident's feedback, without who sent it." center />
       <div className={styles.frameStage}>
         <motion.div ref={frame} className={styles.frame} style={vars({ "--rx": rotate, "--s": scale, "--y": y })} aria-label="Preview of the council view with sample numbers" role="img">
           <div className={styles.chrome}><i /><i /><i /><span>Council view</span><Badge size="sm">Sample numbers</Badge></div>
@@ -270,7 +271,7 @@ export function CouncilReveal() {
             </aside>
             <div className={styles.appMain}>
               <div className={styles.kpis}>
-                <div><small>Views from residents</small><b><Count to={32} on={on} /></b></div>
+                <div><small>Feedback from residents</small><b><Count to={32} on={on} /></b></div>
                 <div><small>Concerns</small><b><Count to={50} on={on} suffix="%" /></b></div>
                 <div><small>Open issues</small><b><Count to={5} on={on} /></b></div>
               </div>

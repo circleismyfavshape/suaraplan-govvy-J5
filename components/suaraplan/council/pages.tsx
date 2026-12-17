@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, ExternalLink, Printer, Sparkles } from "lucide-react";
-import type { Briefing, Language, Pulse, Stance } from "@/app/lib/plan";
+import type { Briefing, FeedbackForm, Language, Pulse, Stance } from "@/app/lib/plan";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
@@ -16,10 +16,14 @@ import {
   type Issue, type Status, type useWorkflow,
 } from "./model";
 import type { Page } from "./council-app";
+import { LatestFeedback } from "./feedback";
 import styles from "./council.module.css";
 
 export type PageProps = {
   issues: Issue[];
+  forms: FeedbackForm[];
+  /** References of forms that arrived while the view was open. */
+  fresh: Set<string>;
   pulse?: Pulse;
   briefing?: Briefing;
   language: Language;
@@ -36,7 +40,7 @@ export function StatusPill({ status }: { status: Status }) {
 }
 
 export function StanceBar({ stance, total, wide = false }: { stance: Record<Stance, number>; total: number; wide?: boolean }) {
-  if (!total) return <span className={styles.dim}>No views</span>;
+  if (!total) return <span className={styles.dim}>No feedback</span>;
   return (
     <span className={`${styles.stanceBar} ${wide ? styles.stanceWide : ""}`} role="img" aria-label={STANCES.map(s => `${STANCE_LABEL[s]} ${stance[s]}`).join(", ")}>
       {STANCES.map(s => stance[s] > 0 && <i key={s} data-stance={s} style={{ flexGrow: stance[s] }} />)}
@@ -47,7 +51,7 @@ export function StanceBar({ stance, total, wide = false }: { stance: Record<Stan
 /** "10 concerns, 2 support": the words that go with a stance bar, so nobody has to decode the colours. */
 export function stanceWords(stance: Record<Stance, number>) {
   const parts = STANCES.filter(s => stance[s] > 0).map(s => `${stance[s]} ${s === "concern" ? (stance[s] === 1 ? "concern" : "concerns") : s === "question" ? (stance[s] === 1 ? "question" : "questions") : "support"}`);
-  return parts.join(", ") || "No views yet";
+  return parts.join(", ") || "No feedback yet";
 }
 
 function Panel({ title, action, children, className = "" }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
@@ -78,7 +82,8 @@ function totals(pulse?: Pulse) {
 
 /* ---------------------------------------------------------------- overview */
 
-export function HomePage({ issues, pulse, briefing, go, route, loading, language }: PageProps) {
+export function HomePage(props: PageProps) {
+  const { issues, pulse, briefing, go, route, loading, language } = props;
   const t = totals(pulse);
   const open = issues.filter(i => i.status !== "responded");
   const attention = open.filter(i => i.views).slice(0, 4);
@@ -99,8 +104,8 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
   return (
     <div className={styles.stack}>
       <div className={styles.kpis}>
-        <Kpi index={0} label="Views from residents" value={<AnimatedCounter value={t.views} />} note="Concern, question or support, added to a feedback draft" />
-        <Kpi index={1} label="Concerns" value={<AnimatedCounter value={share(t.stance.concern, t.views)} suffix="%" />} note={`${t.stance.concern} of ${t.views} views`} />
+        <Kpi index={0} label="Feedback from residents" value={<AnimatedCounter value={t.views} />} note="Each with a stance: concern, question or support" onClick={() => go("feedback")} />
+        <Kpi index={1} label="Concerns" value={<AnimatedCounter value={share(t.stance.concern, t.views)} suffix="%" />} note={`${t.stance.concern} of ${t.views} sent`} />
         <Kpi index={2} label="Questions asked" value={<AnimatedCounter value={t.asks} />} note={t.outside ? `Plus ${t.outside} the plan doesn't cover` : "Each one matched to a map"} />
         <Kpi index={3} label="Open issues" value={<AnimatedCounter value={open.length} />} note={issues.length - open.length ? `${issues.length - open.length} responded` : "None responded yet"} onClick={() => go("issues")} />
       </div>
@@ -139,11 +144,12 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
                 </motion.li>
               ))}
             </ol>
-          ) : <Empty>Nothing open with residents&apos; views. New issues appear here as views come in.</Empty>}
+          ) : <Empty>Nothing needs attention yet. Issues appear here as residents send feedback.</Empty>}
           <button type="button" className={styles.panelLink} onClick={() => go("issues")}>See all {issues.length} issues <ArrowRight size={14} aria-hidden="true" /></button>
         </Panel>
 
         <div className={styles.sideStack}>
+          <LatestFeedback {...props} />
           <Panel title="Where activity is">
             <ul className={styles.bars}>
               {bySection.map(s => (
@@ -152,7 +158,7 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
                 </li>
               ))}
             </ul>
-            <p className={styles.dim}>Questions and views per section.</p>
+            <p className={styles.dim}>Questions and feedback per map&apos;s section.</p>
           </Panel>
           <Panel title="Language residents use">
             <div className={styles.split} role="img" aria-label={`Bahasa Melayu ${t.ms}, English ${t.en}`}>
@@ -162,7 +168,7 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
               <li data-lang="ms"><i />Bahasa Melayu<b>{share(t.ms, t.ms + t.en)}%</b></li>
               <li data-lang="en"><i />English<b>{share(t.en, t.ms + t.en)}%</b></li>
             </ul>
-            <p className={styles.dim}>Write the next public notice in the language most residents use.</p>
+            <p className={styles.dim}>{t.ms + t.en ? "Write the next public notice in the language most residents use." : "Shown once residents ask or send feedback."}</p>
           </Panel>
         </div>
       </div>
@@ -171,7 +177,7 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
         <Panel title="By theme">
           <div className={styles.tableScroll}>
           <table className={styles.table}>
-            <thead><tr><th>Theme</th><th className={styles.num}>Questions</th><th className={styles.num}>Views</th><th>Stance</th><th className={styles.num}>Open</th></tr></thead>
+            <thead><tr><th>Theme</th><th className={styles.num}>Questions</th><th className={styles.num}>Feedback</th><th>Stance</th><th className={styles.num}>Open</th></tr></thead>
             <tbody>
               {byTheme.map(row => (
                 <tr key={row.theme}>
@@ -186,7 +192,7 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
           </table>
           </div>
         </Panel>
-        <Panel title="Issues raised">
+        <Panel title="What residents raise most">
           {ranked.length ? (
             <ul className={styles.bars}>
               {ranked.slice(0, 7).map(([tag, n]) => (
@@ -195,8 +201,8 @@ export function HomePage({ issues, pulse, briefing, go, route, loading, language
                 </li>
               ))}
             </ul>
-          ) : <Empty>No views yet.</Empty>}
-          <p className={styles.dim}>The AI sorts each view into one issue from a fixed list of {Object.keys(ISSUE_TAGS).length}.</p>
+          ) : <Empty>No feedback yet.</Empty>}
+          <p className={styles.dim}>The AI files each piece of feedback under one topic from a fixed list of {Object.keys(ISSUE_TAGS).length}.</p>
         </Panel>
       </div>
 
@@ -218,11 +224,11 @@ export function DataNotes() {
     <section className={styles.notes} aria-labelledby="notes-title">
       <h2 id="notes-title">How to read these numbers</h2>
       <ul>
-        <li><b>Signals, not votes.</b> Resident sign-up is simulated in this demo and counts are not tied to it, so one person can ask several times or add a view to several drafts.</li>
+        <li><b>Who sent it is never shown.</b> Feedback arrives with the resident&apos;s section, never their name, MyKad, phone number or address. Numbers like those typed into the words are removed, and forms are deleted after 90 days.</li>
+        <li><b>Signals, not votes.</b> Resident sign-up is simulated in this demo and feedback is not tied to one person, so one resident can send feedback more than once.</li>
         <li><b>The AI can pick the wrong map.</b> Validation stops invented references, but a question can still be counted against a map that doesn&apos;t fit.</li>
-        <li><b>Nothing residents wrote is kept.</b> Only the map, the stance, the language and the issue tag are counted.</li>
+        <li><b>Questions are counted, not kept.</b> Only the map and the language of a question are counted. Only feedback a resident chooses to send is kept.</li>
         <li><b>One plan, closed consultation.</b> This covers the 18 maps of one MBPJ draft, whose consultation closed on 27 Oct 2025.</li>
-        <li><b>Shared daily limit.</b> Every visitor shares 1,000 requests a day, so counts stop growing once it is reached.</li>
       </ul>
     </section>
   );
@@ -267,11 +273,11 @@ export function IssuesPage({ issues, go, route, language, pulse, loading }: Page
       </div>
 
       {loading ? <div className={styles.skeleton} /> : !issues.length ? (
-        <Empty>No issues yet. A map becomes an issue when a resident asks about it or adds a view.</Empty>
+        <Empty>No issues yet. A map becomes an issue when a resident asks about it or sends feedback on it.</Empty>
       ) : view === "list" ? (
         <div className={styles.listCard}>
           <div className={`${styles.listRow} ${styles.listHeader}`} aria-hidden="true">
-            <span>Map</span><span className={styles.num}>Views</span><span>Where residents stand</span>
+            <span>Map</span><span className={styles.num}>Feedback</span><span>Where residents stand</span>
             <span>Top issue</span><span>Team</span><span>Updated</span>
           </div>
           {STATUSES.map(group => {
@@ -286,7 +292,7 @@ export function IssuesPage({ issues, go, route, language, pulse, loading }: Page
                   <button key={i.id} type="button" className={styles.listRow} onClick={() => open(i.id)} aria-current={route.open === i.id ? "true" : undefined}>
                     <span className={styles.mapCell}><b lang={language}>{i.title}</b><span>Rajah {i.id}, {i.section}, {i.asks} {i.asks === 1 ? "question" : "questions"}</span></span>
                     <span className={styles.num}><b>{i.views}</b></span>
-                    <span className={styles.stanceCell}>{i.views > 0 && <StanceBar stance={i.stance} total={i.views} />}<small>{i.views ? stanceWords(i.stance) : "No views yet"}</small></span>
+                    <span className={styles.stanceCell}>{i.views > 0 && <StanceBar stance={i.stance} total={i.views} />}<small>{i.views ? stanceWords(i.stance) : "No feedback yet"}</small></span>
                     <span>{i.tags[0] ? tagLabel(i.tags[0].tag, language, labels) : <span className={styles.dim}>None</span>}</span>
                     <span>{i.team ? TEAM_LABEL[i.team] : <span className={styles.dim}>Unassigned</span>}</span>
                     <span className={styles.dim}>{ago(i.lastActivity)}</span>
@@ -310,7 +316,7 @@ export function IssuesPage({ issues, go, route, language, pulse, loading }: Page
                     <span className={styles.cardTitle}>{i.title}</span>
                     <StanceBar stance={i.stance} total={i.views} />
                     <span className={styles.cardMeta}>
-                      <span>{i.views} views · {i.asks} questions</span>
+                      <span>{i.views} feedback · {i.asks} questions</span>
                       {i.team && <span className={styles.teamChip}>{TEAM_LABEL[i.team]}</span>}
                     </span>
                   </button>
@@ -344,7 +350,7 @@ export function MapsPage({ issues, go, route, language }: PageProps) {
                   <span className={styles.mapCardBody}>
                     <span className={styles.cardTop}><b>Rajah {f.id}</b>{issue ? <StatusPill status={issue.status} /> : <span className={styles.dim}>Quiet</span>}</span>
                     <span className={styles.cardTitle}>{language === "ms" ? f.summary_ms : f.summary_en}</span>
-                    <span className={styles.cardMeta}><span>{sectionOf(f.area)} · page {f.pdf_page}</span><span>{issue ? `${issue.asks} Q · ${issue.views} views` : "No activity"}</span></span>
+                    <span className={styles.cardMeta}><span>{sectionOf(f.area)} · page {f.pdf_page}</span><span>{issue ? `${issue.asks} Q · ${issue.views} feedback` : "No activity"}</span></span>
                   </span>
                 </button>
               );
@@ -409,11 +415,11 @@ export function ReportPage({ issues, pulse, briefing, language, source }: PagePr
         <header>
           <p className={styles.dim}>SuaraPlan council summary · {stamp(Date.now())}{source === "sample" ? " · SAMPLE DATA" : ""}</p>
           <h2>{planDocument.title}</h2>
-          <p>Consultation closed on 27 Oct 2025. Counts are anonymous signals from SuaraPlan, not a formal record of submissions.</p>
+          <p>Consultation closed on 27 Oct 2025. Feedback from SuaraPlan residents, without who sent it; signals, not a formal record of submissions.</p>
         </header>
         <dl className={styles.reportKpis}>
           <div><dt>Questions</dt><dd>{t.asks}</dd></div>
-          <div><dt>Views</dt><dd>{t.views}</dd></div>
+          <div><dt>Feedback</dt><dd>{t.views}</dd></div>
           <div><dt>Concerns</dt><dd>{share(t.stance.concern, t.views)}%</dd></div>
           <div><dt>Outside the plan</dt><dd>{t.outside}</dd></div>
         </dl>
@@ -423,17 +429,17 @@ export function ReportPage({ issues, pulse, briefing, language, source }: PagePr
           <ol className={styles.reportIssues}>
             {top.map(i => (
               <li key={i.id}>
-                <p><b>Rajah {i.id}</b>, {i.themeLabel}, {i.section}, page {i.page}. {i.views} views ({share(i.stance.concern, i.views)}% concerns), {i.asks} questions. Status: {STATUS_LABEL[i.status]}{i.team ? `, ${TEAM_LABEL[i.team]}` : ""}.</p>
+                <p><b>Rajah {i.id}</b>, {i.themeLabel}, {i.section}, page {i.page}. {i.views} feedback ({share(i.stance.concern, i.views)}% concerns), {i.asks} questions. Status: {STATUS_LABEL[i.status]}{i.team ? `, ${TEAM_LABEL[i.team]}` : ""}.</p>
                 <p>{i.headline} <i>Suggested next step:</i> {i.action}</p>
                 {i.tags.length > 0 && <p className={styles.dim}>Issues: {i.tags.slice(0, 3).map(x => `${tagLabel(x.tag, language, labels)} (${x.count})`).join(", ")}</p>}
               </li>
             ))}
           </ol>
-        ) : <Empty>No views yet.</Empty>}
+        ) : <Empty>No feedback yet.</Empty>}
         <h3>Notes on the data</h3>
         <p className={styles.dim}>
           {briefing?.ai ? "Summary sentences are written by AI from the counts and the plan's own map summaries; every number, map and page comes from SuaraPlan's records. " : "Summary sentences are templates filled from the counts. "}
-          Counts are signals, not votes: resident sign-up is simulated and counts are not tied to it, and a question can be counted against the wrong map. Source: {planDocument.pdf}
+          Counts are signals, not votes: resident sign-up is simulated, and a question can be counted against the wrong map. Source: {planDocument.pdf}
         </p>
         {top[0] && <p className={styles.noPrint}><a href={pageLink(figure(top[0].id).pdf_page)} target="_blank" rel="noreferrer" className={styles.inlineLink}>Open the council&apos;s PDF <ExternalLink size={12} aria-hidden="true" /></a></p>}
       </article>

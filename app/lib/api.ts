@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice";
+type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "reset";
 
 async function request<T>(
   endpoint: Endpoint,
@@ -56,13 +56,16 @@ export const ask = (messages: Message[]) =>
   request<Reply>("chat", {
     messages: messages.slice(-10).map(({ role, content }) => ({ role, content })),
   });
-/** Adds one resident's view to the counts. The statement is read to pick an issue tag and is never stored. */
-export const sendFeedback = (view: {
+/** Sends a resident's feedback to the council view. Their name, MyKad, phone and address are never part of it. */
+export const sendFeedback = (form: {
   proposal_id: string;
   stance: Stance;
   language: Language;
   statement: string;
-}) => request<FeedbackResult>("feedback", view);
+  section?: string;
+}) => request<FeedbackResult>("feedback", form);
+/** Deletes every count and feedback form, so the demo starts fresh. */
+export const resetDemo = () => request<{ removed: number }>("reset", {});
 export const getBriefing = (language: Language, signal?: AbortSignal) =>
   request<Briefing>("briefing", undefined, signal, `?lang=${language}`);
 /** A 60-second link for streaming voice to Amazon Transcribe, used when the browser has no speech recognition of its own. */

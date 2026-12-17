@@ -15,12 +15,24 @@ export type FeedbackCounts = {
   ms: number;
   updated?: number;
 };
+/** A resident's feedback as the council sees it: no name, MyKad, phone or address, and numbers like those removed. */
+export type FeedbackForm = {
+  reference: string;
+  proposal_id: string;
+  stance: Stance;
+  language: Language;
+  tag: string;
+  section: string;
+  statement: string;
+  created: number;
+};
 export type Pulse = {
   matched: number;
   outside: number;
   live?: boolean;
   feedback_total?: number;
   issue_tags?: Record<string, { en: string; ms: string }>;
+  forms?: FeedbackForm[];
   figures: Array<
     Pick<Figure, "id" | "theme" | "area" | "pdf_page"> & {
       asks: number;
@@ -54,7 +66,7 @@ export type Briefing = {
   issues: BriefingIssue[];
   pulse?: Pulse;
 };
-export type FeedbackResult = { recorded: boolean; tag: string | null; tag_label: string | null };
+export type FeedbackResult = { recorded: boolean; tag: string | null; tag_label: string | null; reference?: string | null };
 export type Message = {
   role: "user" | "assistant";
   content: string;

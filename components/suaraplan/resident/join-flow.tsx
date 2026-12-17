@@ -158,7 +158,7 @@ export function JoinFlow() {
         <a href="/" className={styles.brand}><BrandMark size={22} /> SuaraPlan</a>
         <div className={styles.railBody}>
           <h2>Join as a resident of Seksyen 19, 51 or 51A</h2>
-          <p>Verified residents can ask about the draft plan and add their view. The council sees how many residents raise each issue, never who.</p>
+          <p>Verified residents can ask about the draft plan and send feedback to the council. Officers read what you say, never who you are.</p>
           <ol className={styles.steps}>
             {RAIL.map((r, i) => (
               <li key={r.label} data-state={i < current || step === "done" ? "done" : i === current ? "now" : undefined}>
@@ -189,6 +189,10 @@ export function JoinFlow() {
                 <li><Home size={18} aria-hidden="true" /><span><b>Your address</b> in Seksyen 19, 51 or 51A</span></li>
                 <li><CreditCard size={18} aria-hidden="true" /><span><b>Your MyKad</b> and a selfie to show it&apos;s you</span></li>
               </ul>
+              <p className={styles.small}>
+                These details only prove you&apos;re a real person who lives in the plan area, so the feedback the council reads comes
+                from eligible residents. The council never sees them: your feedback reaches it with just your section.
+              </p>
               <div className={styles.actions}>
                 <Button size="lg" onClick={() => go("phone")}>Start</Button>
                 <Button size="lg" variant="secondary" onClick={useSample}>Use a sample resident</Button>

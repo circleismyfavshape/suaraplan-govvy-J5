@@ -180,14 +180,15 @@ h2.section-title { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 650; lett
 .draft label { display: block; font-weight: 700; margin: 12px 0 6px; }
 .draft textarea { width: 100%; min-height: 110px; max-height: 320px; resize: vertical; font: inherit; color: var(--ink); background: var(--paper); border: 1.5px solid var(--rule); border-radius: 8px; padding: 10px 12px; }
 .draft pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border-radius: 8px; padding: 12px; margin: 6px 0 12px; font: .88rem/1.5 var(--font); }
-.count-view { border: 0; border-top: 1px solid var(--rule); margin: 18px 0 0; padding: 14px 0 0; min-width: 0; }
-.count-view legend { font-weight: 700; padding: 0; }
-.count-view .hint { margin: 6px 0 10px; }
+.stance-field { border: 0; margin: 14px 0 0; padding: 0; min-width: 0; }
+.stance-field legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
+.draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 14px; }
+.draft .sent { margin: 14px 0 0; padding: 12px 14px; border-radius: 8px; background: color-mix(in srgb, #1f9d55 10%, var(--paper)); border: 1px solid color-mix(in srgb, #1f9d55 35%, transparent); }
 .stance-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .stance-choices label { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 8px 14px; border: 1.5px solid var(--rule); border-radius: 999px; font-weight: 600; cursor: pointer; background: var(--paper); }
 .stance-choices label.chosen { border-color: var(--ink); }
 .stance-choices input { accent-color: var(--ink); margin: 0; }
-.count-view:disabled .stance-choices label { cursor: default; opacity: .7; }
+.stance-field:disabled .stance-choices label { cursor: default; opacity: .7; }
 @media (max-width: 520px) { .draft dl { grid-template-columns: 1fr; } .draft dt { margin-top: 6px; } }
 
 .examples { margin: 22px 0 0; }

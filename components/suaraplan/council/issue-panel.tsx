@@ -10,12 +10,13 @@ import { figure, imageUrl, themes } from "../plan-records";
 import { ISSUE_TAGS, STANCES } from "./sample-data";
 import { ago, pageLink, sectionOf, share, stamp, STANCE_LABEL, STATUSES, STATUS_LABEL, tagLabel, TEAMS, TEAM_LABEL, type Status, type Team } from "./model";
 import { StanceBar, StatusPill, type PageProps } from "./pages";
+import { FormCard } from "./feedback";
 import styles from "./council.module.css";
 
 const MAX_NOTE = 500;
 
 /** The detail panel for one map, after Stripe's object drawers: everything an officer needs to act on it, in one place. */
-export function IssuePanel({ id, issues, work, language, pulse, go, route, onClose }: PageProps & { id?: string; onClose: () => void }) {
+export function IssuePanel({ id, issues, forms, fresh, work, language, pulse, go, route, onClose }: PageProps & { id?: string; onClose: () => void }) {
   const reduced = useReducedMotion();
   const panel = useRef<HTMLElement>(null);
   const [note, setNote] = useState("");
@@ -25,6 +26,7 @@ export function IssuePanel({ id, issues, work, language, pulse, go, route, onClo
   const record = id ? figure(id) : undefined;
   const history = id ? work.workflow[id]?.history ?? [] : [];
   const labels = pulse?.issue_tags ?? ISSUE_TAGS;
+  const mapForms = forms.filter(f => f.proposal_id === id);
 
   useEffect(() => {
     if (!id) return;
@@ -56,7 +58,7 @@ export function IssuePanel({ id, issues, work, language, pulse, go, route, onClo
     const lines = [
       `Rajah ${issue.id}: ${record.summary_en}`,
       `${issue.section}, page ${record.pdf_page} of the draft plan`,
-      `${issue.asks} questions, ${issue.views} views (${STANCES.map(s => `${issue.stance[s]} ${STANCE_LABEL[s].toLowerCase()}`).join(", ")})`,
+      `${issue.asks} questions, ${issue.views} feedback (${STANCES.map(s => `${issue.stance[s]} ${STANCE_LABEL[s].toLowerCase()}`).join(", ")})`,
       issue.tags.length ? `Issues: ${issue.tags.map(t => `${tagLabel(t.tag, "en", labels)} (${t.count})`).join(", ")}` : "",
       `Summary: ${issue.headline}`,
       `Suggested next step: ${issue.action}`,
@@ -130,7 +132,7 @@ export function IssuePanel({ id, issues, work, language, pulse, go, route, onClo
 
                   <dl className={styles.facts}>
                     <div><dt>Questions</dt><dd>{issue.asks}</dd></div>
-                    <div><dt>Views</dt><dd>{issue.views}</dd></div>
+                    <div><dt>Feedback</dt><dd>{issue.views}</dd></div>
                     <div><dt>Concerns</dt><dd>{share(issue.stance.concern, issue.views)}%</dd></div>
                     <div><dt>Last activity</dt><dd>{ago(issue.lastActivity)}</dd></div>
                   </dl>
@@ -145,7 +147,7 @@ export function IssuePanel({ id, issues, work, language, pulse, go, route, onClo
 
                   {issue.tags.length > 0 && (
                     <section aria-labelledby="tags-h">
-                      <h3 id="tags-h" className={styles.subhead}>Issues raised</h3>
+                      <h3 id="tags-h" className={styles.subhead}>What residents raise</h3>
                       <ul className={styles.tagList}>
                         {issue.tags.map(t => <li key={t.tag}>{tagLabel(t.tag, language, labels)}<b>{t.count}</b></li>)}
                       </ul>
@@ -153,7 +155,16 @@ export function IssuePanel({ id, issues, work, language, pulse, go, route, onClo
                   )}
                 </>
               ) : (
-                <p className={styles.empty}>No questions or views on this map yet.</p>
+                <p className={styles.empty}>No questions or feedback on this map yet.</p>
+              )}
+
+              {mapForms.length > 0 && (
+                <section aria-labelledby="forms-h">
+                  <h3 id="forms-h" className={styles.subhead}>Feedback from residents <span className={styles.dim}>{mapForms.length}</span></h3>
+                  <div className={styles.formList}>
+                    {mapForms.map(form => <FormCard key={form.reference} form={form} language={language} fresh={fresh.has(form.reference)} showMap={false} />)}
+                  </div>
+                </section>
               )}
 
               <section aria-labelledby="source-h">

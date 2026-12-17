@@ -115,7 +115,7 @@ const KEY = "suaraplan.council.workflow.v1";
 
 /**
  * Status, team and notes per map. There is no officer sign-in yet (see README "Current limits"), so this is kept
- * in this browser only and the app says so wherever it is shown. Nothing a resident wrote is involved.
+ * in this browser only and the app says so wherever it is shown.
  */
 export function useWorkflow() {
   const [workflow, setWorkflow] = useState<Workflow>({});
@@ -145,7 +145,7 @@ export function useWorkflow() {
     setTeam: (id: string, team: Team) =>
       change(id, w => (w.team === team ? w : { ...w, team, history: [{ at: Date.now(), kind: "team", text: `Assigned to ${TEAM_LABEL[team]}` }, ...w.history] })),
     addNote: (id: string, text: string) => change(id, w => ({ ...w, history: [{ at: Date.now(), kind: "note", text }, ...w.history] })),
-    /** Clears every status, team and note saved in this browser, for a fresh demo. Residents' counts live on the server and are untouched. */
+    /** Clears every status, team and note saved in this browser. Reset demo also clears the server's counts and forms. */
     reset: () => {
       try {
         localStorage.removeItem(KEY);
@@ -154,7 +154,6 @@ export function useWorkflow() {
       }
       setWorkflow({});
     },
-    saved: Object.keys(workflow).length,
   };
 }
 
