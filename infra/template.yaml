@@ -148,6 +148,52 @@ Resources:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
       RetentionInDays: 14
 
+  # Applied by the chat Lambda to every Bedrock call (backend/chat/app.py, _converse).
+  # Standard tier is needed for Bahasa Malaysia (Classic covers English, French and Spanish only),
+  # and Standard tier needs a cross-Region guardrail profile. apac.guardrail.v1:0 can be called from ap-southeast-5.
+  ChatGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-guardrail'
+      Description: Blocks harmful content and prompt attacks in residents' messages and in the model's replies.
+      BlockedInputMessaging: "Sorry, I can't help with that message. / Maaf, saya tidak dapat membantu dengan mesej itu."
+      BlockedOutputsMessaging: "Sorry, I can't give that answer. / Maaf, saya tidak dapat memberikan jawapan itu."
+      CrossRegionConfig:
+        GuardrailProfileArn: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+      ContentPolicyConfig:
+        ContentFiltersTierConfig:
+          TierName: STANDARD
+        # Residents raise complaints about roads, accidents and the council, so insults, violence and misconduct
+        # are MEDIUM on input to avoid refusing ordinary angry feedback. Every filter is HIGH on the model's output.
+        FiltersConfig:
+          - Type: HATE
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: SEXUAL
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: INSULTS
+            InputStrength: MEDIUM
+            OutputStrength: HIGH
+          - Type: VIOLENCE
+            InputStrength: MEDIUM
+            OutputStrength: HIGH
+          - Type: MISCONDUCT
+            InputStrength: MEDIUM
+            OutputStrength: HIGH
+          - Type: PROMPT_ATTACK
+            InputStrength: HIGH
+            OutputStrength: NONE
+
+  # A published version, so a later edit to the guardrail can't change live behaviour untested.
+  # CloudFormation doesn't publish a new version when the guardrail changes: after editing ChatGuardrail,
+  # change this Description (for example to "v2") to publish one.
+  ChatGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt ChatGuardrail.GuardrailId
+      Description: v1
+
   ChatFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -164,6 +210,8 @@ Resources:
           MODEL_ID: !Ref ModelId
           ALLOWED_ORIGIN: !Sub 'https://${Distribution.DomainName}'
           TABLE_NAME: !Ref PulseTable
+          GUARDRAIL_ID: !GetAtt ChatGuardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt ChatGuardrailVersion.Version
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -178,6 +226,14 @@ Resources:
                 - !Sub
                   - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
+            # Converse with guardrailConfig and ApplyGuardrail both need this. A cross-Region guardrail
+            # also needs it on the guardrail profile in each destination Region, hence the Region wildcard.
+            - Sid: ApplyTheChatGuardrailOnly
+              Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource:
+                - !GetAtt ChatGuardrail.GuardrailArn
+                - !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
             - Sid: CountQuestionsPerMap
               Effect: Allow
               Action:
@@ -235,3 +291,8 @@ Outputs:
   ApiKeyId:
     Description: ID of the API key (not its value)
     Value: !Ref SuaraPlanApiApiKey
+  GuardrailId:
+    Description: Bedrock guardrail the chat Lambda applies to every model call
+    Value: !GetAtt ChatGuardrail.GuardrailId
+  GuardrailVersion:
+    Value: !GetAtt ChatGuardrailVersion.Version
