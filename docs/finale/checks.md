@@ -54,6 +54,14 @@ The two account tables retained their original creation timestamps and the enabl
 
 To verify, check the stack events, then run `aws dynamodb describe-table` for each physical table. Inspect `TableStatus`, `BillingModeSummary.BillingMode` and the read and write units under `ProvisionedThroughput`. Use `describe-time-to-live` for the expiry settings. These checks read resource metadata only.
 
+## S3 input warnings
+
+On 17 December 2026 the [S3 change](https://github.com/circleismyfavshape/suaraplan-govvy-J5/commit/d94f5f7babc374190efe5db249c95a1cdb813497) replaced the silent 4,000-character clip with inline warnings. Pressing Send on a blank question shows "Enter a question before sending." A question over 4,000 characters, typed, pasted or dictated, stays in the box in full and shows "Shorten your question to 4,000 characters or fewer." Both also appear in Malay. A feedback draft over 4,000 characters shows a matching warning and cannot be sent. The count matches the server's, emoji included.
+
+- The [frontend deployment](https://github.com/circleismyfavshape/suaraplan-govvy-J5/actions/runs/50080746349) for d94f5f7 succeeded at 22:52 MYT.
+- At 23:01 MYT the live site's scripts contained both question warnings and the feedback warning.
+- 132 frontend tests passed at 23:00 MYT, including the new resident tests for blank and overlong input. The server still rejects blank text and over 4,000 characters.
+
 ## Repository and build
 
 - Gitleaks 8.30.1, git scan with --redact --log-opts=--all, 21:51 MYT. Scanner reported 91 commits scanned, 2.61 MB and no leaks found.
