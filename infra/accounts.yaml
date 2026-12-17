@@ -44,7 +44,9 @@ Resources:
         RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
       Policies:
         PasswordPolicy:
-          MinimumLength: 6
+          # Officers read every form and the MyKad queue, so their passwords are at least as long as residents'.
+          # A password set before this change keeps working until an administrator sets a new one.
+          MinimumLength: 15
           RequireUppercase: true
           RequireLowercase: true
           RequireNumbers: true

@@ -10,7 +10,7 @@ from functools import lru_cache
 from http.cookies import SimpleCookie
 
 COOKIE = "__Host-suaraplan"
-SESSION_SECONDS = {"applicant": 900, "resident": 30 * 86400, "officer": 12 * 3600}
+SESSION_SECONDS = {"applicant": 900, "resident": 30 * 86400, "officer": 3600}
 SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A", "Other")
 GENERIC_LOGIN = "Check your email and password, or finish verifying your email."
 # Council accounts are created ready to use. There is nothing to verify, so only the password can be wrong.

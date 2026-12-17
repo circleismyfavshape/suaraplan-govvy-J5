@@ -190,7 +190,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | Amazon S3 and CloudFront | A private bucket holds the static site, plan data and map images; CloudFront serves it over HTTPS through Origin Access Control. |
 | AWS SAM and CloudFormation | `infra/accounts.yaml` defines accounts and sessions. `infra/template.yaml` defines the app. `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |
 | AWS IAM | Lambda uses scoped permissions for Cognito, DynamoDB, Bedrock, guardrails and Transcribe. GitHub Actions uses OIDC. Developers use IAM Identity Center. |
-| Amazon CloudWatch Logs | Lambda logs, kept for 14 days. They record outcomes, never resident messages. |
+| Amazon CloudWatch Logs | Lambda logs, kept for 7 days. They record outcomes, never resident messages. |
 
 ### Website
 
@@ -344,7 +344,7 @@ The upload order is deliberate: new assets first, then every page whatever its s
 
 #### Alerts
 
-The stack emails the team when the chat Lambda reports an error (a CloudWatch alarm sending to an SNS topic) and, through a separate stack, when the month's cost passes 50% or 75% of USD 20 or is forecast to pass it (an AWS Budget, `infra/budget.yaml`, deployed in `us-east-1` because Budgets is not available in `ap-southeast-5`). Set the addresses in the shell before a full deploy; they are never stored in the repository:
+The stack emails the team through an SNS topic from two CloudWatch alarms. The first fires when the chat Lambda crashes or times out. The second counts `[ERROR]` lines in its log, because the Lambda catches most failures and answers with a clear message, which the first alarm never sees: a model that cannot answer, a table that cannot be read, or a main model that is refused while the fallback answers. A separate stack emails when the month's cost passes 50% or 75% of USD 20 or is forecast to pass it (an AWS Budget, `infra/budget.yaml`, deployed in `us-east-1` because Budgets is not available in `ap-southeast-5`). The budget leaves credits out, so usage paid by the credit still counts. Set the addresses in the shell before a full deploy; they are never stored in the repository:
 
 ```powershell
 $env:ALERT_EMAILS = "one@example.com,two@example.com"   # up to five, comma-separated
