@@ -144,8 +144,11 @@ button.new-question { flex: none; min-height: 44px; min-width: 44px; }
   .plan-context summary { min-height: 44px; }
   .workspace-header { padding-block-end: var(--space-1); }
 }
-@media (width < 420px) {
+/* On phones the button keeps its icon and accessible name, so the title and plan status fit on one line each. */
+@media (width < 560px) {
   .new-question svg + span { display: none; }
+  .plan-context summary { min-width: 0; max-width: 100%; }
+  .plan-context summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 
 /* The plan as a waveform: one bar per page, as tall as the page is wordy. Map pages are coloured by

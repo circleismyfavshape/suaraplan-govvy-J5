@@ -109,6 +109,9 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
             autoComplete={step === "login" ? "current-password" : "new-password"}
             value={password} onChange={e => setPassword(e.target.value)} />
         )}
+        {step === "login" && !officer && (
+          <button type="button" className={styles.forgot} onClick={() => change("forgot")}>Forgot password?</button>
+        )}
         {error && <p className={styles.error} role="alert">{error}</p>}
         <Button type="submit" size="lg" loading={busy} disabled={verifying && code.length !== 6}>
           {step === "login" ? "Sign in" : verifying ? "Confirm" : "Email me a code"}
@@ -118,7 +121,6 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
       {step === "login" && !officer && (
         <div className={styles.actions}>
           {googleSignInEnabled() && <GoogleButton onError={setError} />}
-          <Button type="button" variant="ghost" onClick={() => change("forgot")}>Forgot password?</Button>
           <LinkButton href="/join" variant="secondary" size="lg">Create a resident account</LinkButton>
         </div>
       )}

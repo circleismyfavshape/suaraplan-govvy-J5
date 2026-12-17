@@ -1,0 +1,9 @@
+/* Google's button guidance: the "G" on the left of the label, at its own colours. */
+.google { gap: var(--space-3); }
+.logo { flex: none; }
+/* A thin rule with "or" between signing in with a password and signing in with Google. */
+.or {
+  display: flex; align-items: center; gap: var(--space-3); margin-block: var(--space-2);
+  color: var(--text-muted); font-size: var(--text-xs);
+}
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }

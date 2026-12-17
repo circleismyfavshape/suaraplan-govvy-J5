@@ -16,6 +16,14 @@ export function ResidentShell({ children }: { children: ReactNode }) {
   return children;
 }
 
+/** Up to two initials, from the first and last words of the name. */
+function initials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  const first = words[0][0], last = words.length > 1 ? words[words.length - 1][0] : "";
+  return (first + last).toUpperCase();
+}
+
 export type ResidentView = "ask" | "explore";
 type NavigationProps = { view: ResidentView; navigate: (view: ResidentView) => void };
 
@@ -35,16 +43,24 @@ function Navigation({ view, navigate, close }: NavigationProps & { close?: () =>
         </button>
       </div>
       {profile && (
-        <div className={styles.account}>
-          <div className={styles.theme}><ThemeSwitch /></div>
-          <small><a href="/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="/terms" target="_blank" rel="noreferrer">Terms</a></small>
-          <div className={styles.profile}>
-            <span className={styles.avatar} aria-hidden="true">{profile.firstName.slice(0, 1).toUpperCase()}</span>
-            <div><b>{profile.firstName}</b><small>{profile.section}</small></div>
+        <div className={styles.footer}>
+          <div className={styles.account}>
+            <div className={styles.profile}>
+              <span className={styles.avatar} aria-hidden="true">{initials(profile.firstName)}</span>
+              <div><b>{profile.firstName}</b><small>{profile.section}</small></div>
+            </div>
+            <div className={styles.appearance}>
+              <span>Appearance</span>
+              <ThemeSwitch />
+            </div>
+            <button type="button" className={styles.signOut} aria-label="Sign out" title="Sign out" onClick={() => signOut()}>
+              <LogOut size={18} aria-hidden="true" /><span>Sign out</span>
+            </button>
           </div>
-          <button type="button" aria-label="Sign out" title="Sign out" onClick={() => signOut()}>
-            <LogOut size={19} aria-hidden="true" /><span>Sign out</span>
-          </button>
+          <p className={styles.legal}>
+            <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a>
+            <a href="/terms" target="_blank" rel="noreferrer">Terms</a>
+          </p>
         </div>
       )}
     </nav>

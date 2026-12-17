@@ -10,3 +10,5 @@
 }
 .note { max-width: 28rem; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
 .theme { position: fixed; top: max(var(--space-4), env(safe-area-inset-top)); right: max(var(--space-4), env(safe-area-inset-right)); z-index: 2; }
+.note a { color: var(--text-secondary); text-decoration: none; }
+.note a:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
