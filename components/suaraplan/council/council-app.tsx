@@ -158,8 +158,10 @@ export function CouncilApp() {
         </nav>
         <div className={styles.railFoot}>
           <p>Consultation closed on 27 Oct 2025. Feedback stays in SuaraPlan.</p>
-          <ThemeSwitch className={styles.theme} />
-          <button className={styles.signOut} type="button" onClick={() => signOut(true)}><LogOut size={15} /> Sign out</button>
+          <div className={styles.footActions}>
+            <ThemeSwitch />
+            <button className={styles.signOut} type="button" onClick={() => signOut(true)}><LogOut size={16} aria-hidden="true" /><span>Sign out</span></button>
+          </div>
         </div>
       </aside>
 

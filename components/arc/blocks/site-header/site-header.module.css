@@ -88,13 +88,14 @@
 
 /* The accessory needs room beside a full row of links; in between it waits in the footer or the menu sheet. */
 @container site-header (max-width: 1119px) { .accessory { display: none; } }
-@container site-header (max-width: 759px) {
+/* SuaraPlan has five section links plus two actions: below 940px they no longer fit in one row. */
+@container site-header (max-width: 939px) {
   .inner { padding: 0 var(--space-4); }
   .nav, .wideOnly, .panel { display: none; }
   .menuButton { display: grid; }
   .header[data-variant="centered"] .bar { display: flex; }
 }
-@container site-header (min-width: 760px) {
+@container site-header (min-width: 940px) {
   .sheet, .scrim { display: none; }
 }
 

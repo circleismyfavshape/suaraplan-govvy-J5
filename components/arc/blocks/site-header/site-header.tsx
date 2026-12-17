@@ -97,7 +97,7 @@ const { smooth, morph } = motionTokens.spring;
 const GROW = physical(smooth.visualDuration, 0), SHRINK = physical(smooth.visualDuration, 0), GLIDE = physical(morph.visualDuration, 0), SLIDE = physical(smooth.visualDuration, 0);
 const HOVER_INTENT = 70, LEAVE_GRACE = 180, TRAVEL = 36;
 /** Matches the container query in site-header.module.css. */
-const COLLAPSE_BELOW = 760;
+const COLLAPSE_BELOW = 940;
 
 /** Panel content slides in from the side of the newly opened item; opening from closed drops in from the bar. */
 const faceVariants: Variants = {

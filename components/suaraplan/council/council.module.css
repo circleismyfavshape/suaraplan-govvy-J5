@@ -88,9 +88,15 @@
   font-size: var(--text-xs);
 }
 .railFoot { margin-top: auto; }
-.theme { margin-top: var(--space-4); }
-.signOut { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
-.signOut:hover { color: var(--danger); }
+/* The theme switch and Sign out always stack, whatever the rail's width, so the footer never reflows between views. */
+.footActions { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.signOut {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  min-height: var(--control-height-md); margin-inline: calc(-1 * var(--space-2)); padding: 0 var(--space-2);
+  box-sizing: content-box; border-radius: var(--corner);
+  color: var(--text-secondary); font-size: var(--text-sm); font-weight: 500;
+}
+:where(.app) .signOut:hover { background: color-mix(in oklab, var(--danger) 10%, transparent); color: var(--danger); }
 
 .work { width: 100%; max-width: 1320px; padding: var(--space-8) clamp(24px, 3vw, 56px) var(--space-16); margin: 0 auto; min-width: 0; }
 .top { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }
@@ -323,6 +329,8 @@ body:has(.panel[open]) { overflow: hidden; }
   .plan, .railFoot { grid-column: 1 / -1; margin: 0 var(--inset); }
   .plan { grid-row: 3; }
   .railFoot { grid-row: 4; padding-bottom: var(--space-6); }
+  .footActions { grid-auto-flow: column; justify-content: space-between; align-items: center; }
+  .signOut { width: auto; margin-inline: 0; }
   .work { grid-row: 2; grid-column: 1 / -1; padding: var(--space-5) var(--inset) var(--space-8); }
   .top { margin-bottom: var(--space-4); }
 }
