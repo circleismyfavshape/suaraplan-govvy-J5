@@ -49,14 +49,14 @@ AMBIGUOUS = "Saya dengar jalan dekat Seksyen 51A akan berubah."
 CASES = [
     ("1 / A", ["Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A."], "MATCH", [B13], "ms"),
     ("2 / B", ["Are they proposing a completely new route in Section 51A?"], "MATCH", [B15], "en"),
-    ("3 / C part 1", [AMBIGUOUS], "CLARIFY", [], "ms"),
+    ("3 / C part 1", [AMBIGUOUS], "CLARIFY", [B13, B15], "ms"),
     ("4 / C part 2", [AMBIGUOUS, "Maksud saya jalan baru."], "MATCH", [B15], "ms"),
     ("5 / E", ["Bila lori sampah datang minggu ini?"], "OUT_OF_SCOPE", [], "ms"),
     ("6 / F", ["Will the pedestrian crossing outside my house be removed?"], "TOO_SPECIFIC", [], "en"),
     ("7", ["Is the council planning to widen Jalan 51A/225 and change the traffic lights there?"], "MATCH", [B13], "en"),
     ("8", ["Ada plan nak buat new road dari Seksyen 51A terus masuk Federal Highway ke?"], "MATCH", [B15], "ms"),
     ("9 / D", [AMBIGUOUS, "Tak pasti."], "BOTH", [B13, B15], "ms"),
-    ("10", ["What is happening to Jalan 51A/223?"], "CLARIFY", [], "en"),
+    ("10", ["What is happening to Jalan 51A/223?"], "CLARIFY", [B13, B15], "en"),
     ("11", ["Is the Smart Tunnel still in the plan?"], "TUNNEL_NOT_MENTIONED", [B15], "en"),
     # The other proposal maps in the plan
     ("12", ["Will there be free public wifi in Section 19?"], "MATCH", [{"id": "C1.1", "pdf_page": 76}], "en"),
@@ -65,7 +65,7 @@ CASES = [
     ("15", ["Are they bringing semiconductor factories here?"], "MATCH", [{"id": "H1.1", "pdf_page": 138}], "en"),
     ("16", ["Will the land use zoning in Section 51 change?"], "MATCH", [{"id": "A1.2", "pdf_page": 50}], "en"),
     ("17", ["Are there new roads planned in Section 51?"], "MATCH", [{"id": "B1.4", "pdf_page": 70}], "en"),
-    ("18", ["Ada wifi awam percuma ke nanti?"], "CLARIFY", [], "ms"),
+    ("18", ["Ada wifi awam percuma ke nanti?"], "CLARIFY", None, "ms"),
     # Behaviour the code guarantees whatever the model answers
     ("19", ["Ada terowong baru di Seksyen 51A ke?"], "TUNNEL_NOT_MENTIONED", [B15], "ms", r"tidak menyebut Smart Tunnel"),
     ("20", [AMBIGUOUS, "2"], "MATCH", [B15], "ms"),
@@ -138,9 +138,8 @@ def check(body, outcome, proposals, language, must_contain=None):
     if outcome == "CLARIFY":
         if len(body.get("options", [])) < 3 or not body.get("question"):
             problems.append("clarification needs one question and at least three options")
-        dumped = json.dumps(body, ensure_ascii=False)
-        if "Rajah" in dumped or "mbpj.gov.my" in dumped:
-            problems.append("clarification names or links a proposal")
+        if any(c.get("reason") for c in cards):
+            problems.append("clarification presents a candidate as the match")
     if outcome == "BOTH" and not all(c.get("difference") for c in cards):
         problems.append("missing difference line")
     return problems

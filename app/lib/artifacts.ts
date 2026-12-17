@@ -18,6 +18,29 @@ export type MapArtifact = {
   concern?: string;
 };
 
+/** A map the conversation has referenced, whether or not it has been opened yet. */
+export type ArtifactEntry = {
+  source: SourceReference;
+  card: Card;
+  /** The language of the reply that first referenced it, which also names it in the artifact selector. */
+  language: Language;
+  fromExplain?: boolean;
+  concern?: string;
+};
+
+/** One entry per map, in the order the conversation first referenced them. */
+export function artifactEntries(references: ArtifactEntry[]): ArtifactEntry[] {
+  const seen = new Set<string>();
+  return references.filter((entry) => !seen.has(entry.source.key) && !!seen.add(entry.source.key));
+}
+
+const TYPE_LABEL = { en: "Map", ms: "Peta" } as const;
+
+/** How the artifact selector names an entry: its type, proposal code and summary. */
+export function artifactEntryLabel(entry: ArtifactEntry) {
+  return `${TYPE_LABEL[entry.language]} · ${entry.source.mapId} · ${entry.source.summary}`;
+}
+
 export type ArtifactState = {
   conversation: number;
   byId: Record<string, MapArtifact>;
@@ -34,6 +57,8 @@ export type ArtifactAction =
       fromExplain?: boolean;
       concern?: string;
     }
+  /** The resident picked another artifact in the selector: it opens as they last left it, or on Map. */
+  | { type: "switch"; entry: ArtifactEntry }
   | { type: "view"; view: ArtifactView }
   | { type: "zoom"; zoom: ArtifactZoom }
   | { type: "close" }
@@ -67,6 +92,13 @@ export function transitionArtifacts(state: ArtifactState, action: ArtifactAction
         fromExplain: action.fromExplain,
         concern: action.concern,
       };
+      return { ...state, byId: { ...state.byId, [id]: artifact }, activeId: id };
+    }
+    case "switch": {
+      const id = mapArtifactId(state.conversation, action.entry.source);
+      if (state.byId[id]) return { ...state, activeId: id };
+      const { source, card, language, fromExplain, concern } = action.entry;
+      const artifact: MapArtifact = { id, source, card, language, view: "map", zoom: 1, fromExplain, concern };
       return { ...state, byId: { ...state.byId, [id]: artifact }, activeId: id };
     }
     case "view":

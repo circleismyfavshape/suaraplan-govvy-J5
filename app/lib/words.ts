@@ -15,6 +15,7 @@ export const WORDS = {
     copyFallbackLabel: "Selectable answer text",
     hide: "Hide",
     retry: "Try again",
+    candidate: "Candidate map",
   },
   ms: {
     why: "Kenapa peta ini",
@@ -31,6 +32,7 @@ export const WORDS = {
     copyFallbackLabel: "Teks jawapan untuk disalin",
     hide: "Sembunyikan",
     retry: "Cuba lagi",
+    candidate: "Peta calon",
   },
 };
 export const DRAFT_TEXT = {

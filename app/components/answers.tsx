@@ -176,7 +176,15 @@ export function Sheet({
   actions,
   followUps = true,
   busy = false,
-}: Content & { card: Card; proposal?: AdaptedProposal; followUps?: boolean; busy?: boolean }) {
+  candidate = false,
+}: Content & {
+  card: Card;
+  proposal?: AdaptedProposal;
+  followUps?: boolean;
+  busy?: boolean;
+  /** Shown beside other maps for the resident to choose from: nothing has been selected yet. */
+  candidate?: boolean;
+}) {
   const w = WORDS[language];
   const fallbackAdapted = useMemo(
     () => (proposal ? null : adaptBrowse(card, `browse-${card.id}`, language)),
@@ -209,6 +217,11 @@ export function Sheet({
           {resolvedCard.theme_label}
           <span>{resolvedCard.area}</span>
         </span>
+        {candidate && (
+          <Badge className="candidate-tag" tone="neutral" size="sm" outline>
+            {w.candidate}
+          </Badge>
+        )}
         <span className="page-tab">
           {language === "ms"
             ? `Halaman ${resolvedCard.pdf_page} / ${resolvedCard.page_count}`
@@ -314,6 +327,8 @@ export function Answer({
   onRetry?: () => void;
 }) {
   const adapted = useMemo(() => adaptReply(reply, messageId), [reply, messageId]);
+  // The clarification answer the resident picked. Once picked, no choice in this reply can be sent again.
+  const [chosen, setChosen] = useState<string | null>(null);
   const { language, explain, proposals } = adapted;
   const w = WORDS[language];
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -428,6 +443,7 @@ export function Answer({
           actions={actions}
           busy={busy}
           followUps={proposals.length === 1}
+          candidate={reply.outcome === "CLARIFY"}
         />
       ))}
       {adapted.missingSources.length > 0 && (
@@ -447,8 +463,13 @@ export function Answer({
             <button
               key={option.label}
               type="button"
-              disabled={!active || busy}
-              onClick={() => actions.send(option.send, undefined, true, "match")}
+              aria-pressed={chosen === option.label}
+              disabled={!active || busy || chosen !== null}
+              onClick={() => {
+                if (actions.send(option.send, option.label, true, "match", option.choice) !== false) {
+                  setChosen(option.label);
+                }
+              }}
             >
               {option.label}
             </button>
