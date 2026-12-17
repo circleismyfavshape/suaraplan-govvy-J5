@@ -7,18 +7,6 @@ export default function Home() {
       <ResidentShell>
         <ResidentApp />
       </ResidentShell>
-      <footer>
-        <div className="wrap">
-          <p>
-            SuaraPlan by Govvy. Not an official MBPJ service. Maps, captions and
-            page numbers come from checked records of the council's draft plan, not from AI output.
-          </p>
-          <p lang="ms">
-            SuaraPlan oleh Govvy, perkhidmatan bebas daripada MBPJ. Peta dan rujukan datang daripada rekod
-            yang telah disemak, bukan dijana oleh AI.
-          </p>
-        </div>
-      </footer>
     </>
   );
 }

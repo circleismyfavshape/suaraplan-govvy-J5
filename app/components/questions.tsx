@@ -1,6 +1,6 @@
-import type { Browse, Send } from "../lib/plan";
+import type { Browse } from "../lib/plan";
 import { plan, colour, themeName } from "../lib/plan";
-import { useProfile } from "@/components/suaraplan/resident/profile";
+import { useProfile, type Section } from "@/components/suaraplan/resident/profile";
 
 export function ResidentIntro() {
   const profile = useProfile();
@@ -48,81 +48,35 @@ export function LocalMaps({ browse }: { browse: Browse }) {
     </section>
   );
 }
-export function Examples({ send }: { send: Send }) {
+const starters: Record<Section, { text: string; lang?: "ms" }[]> = {
+  "Seksyen 19": [
+    { text: "What road upgrades are proposed for Seksyen 19?" },
+    { text: "Adakah taman permainan di Jalan 19/9 akan dibaiki?", lang: "ms" },
+    { text: "Where would public Wi-Fi be available in Seksyen 19?" },
+  ],
+  "Seksyen 51": [
+    { text: "Where does the plan propose new roads in Seksyen 51?" },
+    { text: "Apakah cadangan guna tanah untuk Seksyen 51?", lang: "ms" },
+    { text: "Where would public Wi-Fi be available in Seksyen 51?" },
+  ],
+  "Seksyen 51A": [
+    { text: "Will Jalan 51A/225 be widened?" },
+    { text: "Apakah cadangan untuk taman permainan di Seksyen 51A?", lang: "ms" },
+    { text: "Where does the plan propose new roads in Seksyen 51A?" },
+  ],
+};
+
+export function Examples({ select }: { select: (text: string) => void }) {
+  const section = useProfile()?.section ?? "Seksyen 19";
   return (
-    <section className="examples" id="examples" aria-labelledby="examples-title">
-      <h4 id="examples-title">Suggested questions</h4>
-      <div>
-        <button
-          className="chip"
-          type="button"
-          data-theme="roads"
-          style={{ "--c": "var(--t-roads)" } as React.CSSProperties}
-          onClick={() =>
-            send(
-              "Is the council planning to widen Jalan 51A/225 and change the traffic lights there?",
-            )
-          }
-        >
-          <i></i>Widening Jalan 51A/225
-        </button>
-        <button
-          className="chip"
-          type="button"
-          data-theme="roads"
-          style={{ "--c": "var(--t-roads)" } as React.CSSProperties}
-          onClick={() => send("Saya dengar jalan dekat Seksyen 51A akan berubah.")}
-          lang="ms"
-        >
-          <i></i>Jalan dekat 51A akan berubah? <small lang="en">BM</small>
-        </button>
-        <button
-          className="chip"
-          type="button"
-          data-theme="roads"
-          style={{ "--c": "var(--t-roads)" } as React.CSSProperties}
-          onClick={() =>
-            send("Ada plan nak buat new road dari Seksyen 51A terus masuk Federal Highway ke?")
-          }
-        >
-          <i></i>New road to the Federal Highway <small>Manglish</small>
-        </button>
-        <button
-          className="chip"
-          type="button"
-          data-theme="wifi"
-          style={{ "--c": "var(--t-wifi)" } as React.CSSProperties}
-          onClick={() => send("Will there be free public wifi in Section 19?")}
-        >
-          <i></i>Public wifi in Section 19
-        </button>
-        <button
-          className="chip"
-          type="button"
-          data-theme="parks"
-          style={{ "--c": "var(--t-parks)" } as React.CSSProperties}
-          onClick={() => send("Taman permainan di Jalan 19/9 akan dibaiki ke?")}
-          lang="ms"
-        >
-          <i></i>Taman permainan Jalan 19/9 <small lang="en">BM</small>
-        </button>
-        <button
-          className="chip"
-          type="button"
-          data-theme="economy"
-          style={{ "--c": "var(--t-economy)" } as React.CSSProperties}
-          onClick={() => send("What is planned around the LRT Asia Jaya station?")}
-        >
-          <i></i>Around LRT Asia Jaya
-        </button>
-        <button
-          className="chip"
-          type="button"
-          onClick={() => send("Is the Smart Tunnel still in the plan?")}
-        >
-          The Smart Tunnel
-        </button>
-      </div>
-    </section>
+    <ul className="examples" aria-label={`Suggested questions for ${section}`}>
+      {starters[section].map(({ text, lang }) => (
+        <li key={text}>
+          <button type="button" lang={lang} onClick={() => select(text)}>
+            {text}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

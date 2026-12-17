@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, GraduationCap, Home, LogOut } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { GraduationCap, LogOut, Map, Menu, MessageSquare, X } from "lucide-react";
+import { Button } from "@/components/arc/button/button";
 import { BrandMark } from "../brand-mark";
 import { profileStore, useProfile } from "./profile";
 import { Practice, openPractice } from "./practice";
@@ -15,55 +16,76 @@ export function ResidentShell({ children }: { children: ReactNode }) {
     if (profile === null) window.location.replace("/join");
   }, [profile]);
   if (!profile) return <div className={styles.loading} aria-busy="true"><BrandMark size={28} /></div>;
+  return <>{children}<Practice /></>;
+}
+
+export type ResidentView = "ask" | "explore";
+type NavigationProps = { view: ResidentView; navigate: (view: ResidentView) => void };
+
+function Navigation({ view, navigate, close }: NavigationProps & { close?: () => void }) {
+  const profile = useProfile();
   return (
-    <>
-      <ResidentHeader name={profile.firstName} section={profile.section} />
-      {children}
-      <Practice />
-    </>
+    <nav className={styles.navigation} aria-label="Resident navigation">
+      <a className={styles.brand} href="/" aria-label="SuaraPlan home">
+        <BrandMark size={24} /><span>SuaraPlan</span>
+      </a>
+      <div className={styles.links}>
+        <button type="button" aria-current={view === "ask" ? "page" : undefined} aria-label="Ask SuaraPlan" title="Ask SuaraPlan" onClick={() => { navigate("ask"); close?.(); }}>
+          <MessageSquare size={19} aria-hidden="true" /><span>Ask SuaraPlan</span>
+        </button>
+        <button type="button" aria-current={view === "explore" ? "page" : undefined} aria-label="Explore the plan" title="Explore the plan" onClick={() => { navigate("explore"); close?.(); }}>
+          <Map size={19} aria-hidden="true" /><span>Explore the plan</span>
+        </button>
+        <button type="button" aria-label="Practice run" title="Practice run" onClick={() => { close?.(); navigate("ask"); openPractice(); }}>
+          <GraduationCap size={19} aria-hidden="true" /><span>Practice run</span>
+        </button>
+      </div>
+      {profile && (
+        <div className={styles.account}>
+          <div className={styles.profile}>
+            <span className={styles.avatar} aria-hidden="true">{profile.firstName.slice(0, 1).toUpperCase()}</span>
+            <div><b>{profile.firstName}</b><small>{profile.section}</small></div>
+          </div>
+          <button type="button" aria-label="Sign out" title="Sign out" onClick={() => { profileStore.signOut(); window.location.assign("/"); }}>
+            <LogOut size={19} aria-hidden="true" /><span>Sign out</span>
+          </button>
+        </div>
+      )}
+    </nav>
   );
 }
 
-function ResidentHeader({ name, section }: { name: string; section: string }) {
+export function ResidentSidebar(props: NavigationProps) {
+  return <aside className={styles.sidebar}><Navigation {...props} /></aside>;
+}
+
+export function ResidentMenu(props: NavigationProps) {
   const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
-  }, [open]);
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
   return (
-    <nav className={styles.bar} aria-label="Main">
-      <div className={styles.inner}>
-        <a className={styles.brand} href="/" aria-label="SuaraPlan, home"><BrandMark size={22} /> SuaraPlan</a>
-        <div className={styles.links}>
-          <a href="#explore">Map tour</a>
-          <a href="#ask">Ask</a>
-          <button type="button" onClick={openPractice}><GraduationCap size={16} aria-hidden="true" /> Practice run</button>
-        </div>
-        <div className={styles.me} ref={menu}>
-          <button type="button" className={styles.meButton} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(o => !o)}>
-            <span className={styles.avatar} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
-            <span className={styles.meText}><b>{name}</b><small>{section}</small></span>
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-          <AnimatePresence>
-            {open && (
-              <motion.div role="menu" className={styles.menu} initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.16 }}>
-                <p className={styles.menuHead}><Home size={16} aria-hidden="true" /> Your section: {section}</p>
-                <button role="menuitem" type="button" onClick={() => { setOpen(false); openPractice(); }}><GraduationCap size={16} aria-hidden="true" /> Practice run</button>
-                <button role="menuitem" type="button" onClick={() => { profileStore.signOut(); window.location.assign("/"); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
-                <p className={styles.menuNote}>Your profile is stored in this browser.</p>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-    </nav>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger asChild>
+        <Button className={styles.trigger} variant="ghost" size="sm" type="button" aria-label="Open navigation">
+          <Menu size={22} aria-hidden="true" />
+        </Button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className={styles.overlay} />
+        <Dialog.Content className={styles.drawer} aria-describedby={undefined}>
+          <Dialog.Title className="visually-hidden">Resident menu</Dialog.Title>
+          <Dialog.Close asChild>
+            <Button className={styles.close} variant="ghost" size="sm" type="button" aria-label="Close navigation">
+              <X size={20} aria-hidden="true" />
+            </Button>
+          </Dialog.Close>
+          <Navigation {...props} close={() => setOpen(false)} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

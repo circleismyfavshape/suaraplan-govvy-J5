@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/suaraplan/brand-mark";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { sendFeedback } from "../lib/api";
 import { colour, type Card, type Draft, type Language, type Reply, type Send, type Stance } from "../lib/plan";
@@ -195,6 +196,7 @@ export function Answer({
 
   return (
     <div className="msg bot" lang={language}>
+      <p className="assistant-name"><BrandMark size={20} /> SuaraPlan</p>
       {reply.intro.map((line) => (
         <p key={line}>{line}</p>
       ))}

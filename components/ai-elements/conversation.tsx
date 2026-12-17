@@ -7,7 +7,7 @@
 
 import { ArrowDown } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 import { Button } from "@/components/arc/button/button";
 
@@ -20,14 +20,16 @@ export function ConversationContent(props: ComponentProps<typeof StickToBottom.C
   return <StickToBottom.Content className="conversation-content" scrollClassName="conversation-scroll" {...props} />;
 }
 
-export function ConversationEmptyState({ title, description }: {
+export function ConversationEmptyState({ title, description, children }: {
   title: string;
   description: string;
+  children: ReactNode;
 }) {
   return (
     <div className="conversation-empty">
-      <h3 className="opening">{title}</h3>
+      <h2>{title}</h2>
       <p>{description}</p>
+      {children}
     </div>
   );
 }

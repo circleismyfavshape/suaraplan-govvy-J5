@@ -1,168 +1,146 @@
 /// <reference types="dom-speech-recognition" />
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ArrowUp, Mic, Square } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import type { Send } from "../lib/plan";
 import { getVoiceUrl } from "../lib/api";
-import { startTranscribe, type VoiceSession } from "../lib/transcribe";
+import { startTranscribe } from "../lib/transcribe";
 
 const LISTENING = "Listening. Speak now.";
+const STOPPED = "Voice input stopped. Review the text or keep typing.";
+const UNAVAILABLE = "Voice input is unavailable in this browser. You can type your question instead.";
 const VOICE_ERRORS: Record<string, string> = {
   "not-allowed": "Microphone access is blocked. Allow it in the address bar, or type instead.",
-  "service-not-allowed":
-    "This browser won't allow voice input here. Type instead, or try Chrome, Edge or Safari.",
-  "no-speech": "Didn't hear anything. Check your microphone is on, tap Speak and try again.",
+  "no-speech": "No speech was detected. Try again, or type instead.",
   "audio-capture": "No microphone was found. Connect one, or type instead.",
-  network:
-    "This browser can't reach its speech service. Try Chrome, Edge or Safari, or type instead.",
-  "language-not-supported":
-    "This browser can't recognise that language. Try the other one, or type instead.",
 };
-// When the browser's own speech service refuses, the same tap is retried through Amazon Transcribe instead.
 const USE_FALLBACK = new Set(["network", "service-not-allowed", "language-not-supported"]);
-function autosize(box: HTMLTextAreaElement) {
-  box.style.height = "auto";
-  box.style.height = Math.min(box.scrollHeight, 180) + "px";
-}
+
+type Recording = { stop: () => void; cancel: () => void };
 
 export function Composer({
-  input,
-  busy,
-  started,
-  send,
-  reset,
+  input, active, busy, send, text, setText,
 }: {
   input: RefObject<HTMLTextAreaElement | null>;
+  active: boolean;
   busy: boolean;
-  started: boolean;
   send: Send;
-  reset: () => void;
+  text: string;
+  setText: Dispatch<SetStateAction<string>>;
 }) {
-  const [supported, setSupported] = useState(false);
   const [language, setLanguage] = useState("en-US");
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState("");
-  const recognition = useRef<SpeechRecognition | null>(null);
-  const cloud = useRef<VoiceSession | null>(null);
-  // Set once the browser's speech service has refused: later taps go straight to Transcribe.
-  const useCloud = useRef(false);
-  useEffect(() => {
-    const builtIn = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-    useCloud.current = !builtIn;
-    setSupported(builtIn || (!!navigator.mediaDevices?.getUserMedia && typeof WebSocket !== "undefined"));
-    return () => {
-      recognition.current?.abort();
-      recognition.current = null;
-      cloud.current?.stop();
-      cloud.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    if (busy) {
-      recognition.current?.stop();
-      cloud.current?.stop();
-    }
-  }, [busy]);
+  const composing = useRef(false);
+  const recording = useRef<Recording | null>(null);
 
-  /** Listens through Amazon Transcribe (Singapore). Used when the browser can't recognise speech itself. */
-  async function listenInCloud() {
-    const box = input.current!;
-    const before = box.value.trim();
-    const wave = document.getElementById("wave");
-    setListening(true);
-    setStatus(LISTENING);
-    let over = false;
-    const session = await startTranscribe(
-      language === "ms-MY" ? "ms" : "en",
-      getVoiceUrl,
-      (heard) => {
-        box.value = (before ? before + " " : "") + heard;
-        autosize(box);
-      },
-      (error) => {
-        wave?.classList.remove("hearing");
-        over = true;
-        cloud.current = null;
-        setListening(false);
-        setStatus(error ?? (box.value.trim() !== before ? "Check the text, then press Send." : "Didn't hear anything. Tap Speak and try again."));
-        box.focus({ preventScroll: true });
-      },
-      (hearing) => wave?.classList.toggle("hearing", hearing),
-    );
-    if (!over) cloud.current = session;
+  function cancelVoice() {
+    const session = recording.current;
+    recording.current = null;
+    session?.cancel();
   }
 
-  function toggle() {
-    if (recognition.current) {
-      recognition.current.stop();
-      return;
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box || !active) return;
+    function autosize() {
+      box!.style.height = "auto";
+      box!.style.height = box!.scrollHeight + "px";
     }
-    if (cloud.current) {
-      cloud.current.stop();
-      return;
-    }
-    if (listening) return; // a cloud session is still starting
-    if (useCloud.current) {
-      void listenInCloud();
-      return;
-    }
-    const box = input.current!;
-    const before = box.value.trim();
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const speech = new Recognition();
-    recognition.current = speech;
-    speech.lang = language;
-    speech.interimResults = true;
-    speech.onresult = (e) => {
-      if (recognition.current !== speech) return;
-      const heard = Array.from(e.results, (r) => r[0].transcript).join("");
-      box.value = (before ? before + " " : "") + heard;
-      autosize(box);
-    };
-    // Only speech recognition uses the microphone. Sound events drive the visual meter.
-    const wave = document.getElementById("wave");
-    speech.onsoundstart = () => wave?.classList.add("hearing");
-    speech.onsoundend = () => wave?.classList.remove("hearing");
-    let switching = false;
-    speech.onerror = (e) => {
-      if (USE_FALLBACK.has(e.error)) {
-        // The browser's speech service can't help (offline service, blocked, or no Malay): use Transcribe instead.
-        useCloud.current = true;
-        switching = true;
-        return;
-      }
-      setStatus(
-        e.error === "aborted"
-          ? ""
-          : VOICE_ERRORS[e.error] || "Voice input stopped. Type instead, or try again.",
-      );
-    };
-    function finish() {
-      wave?.classList.remove("hearing");
-      if (recognition.current !== speech) return;
-      recognition.current = null;
+    autosize();
+    window.addEventListener("resize", autosize);
+    return () => window.removeEventListener("resize", autosize);
+  }, [active, input, text]);
+
+  useEffect(() => cancelVoice, []);
+  useEffect(() => {
+    if ((!active || busy) && recording.current) {
+      cancelVoice();
       setListening(false);
-      setStatus((previous) =>
-        previous !== LISTENING
-          ? previous
-          : box.value.trim()
-            ? "Check the text, then press Send."
-            : "",
-      );
-      if (switching) {
-        void listenInCloud();
+      setStatus(STOPPED);
+    }
+  }, [active, busy]);
+
+  function toggleVoice() {
+    if (recording.current) {
+      recording.current.stop();
+      return;
+    }
+    const box = input.current;
+    if (!box) return;
+    const canUseCloud = !!navigator.mediaDevices?.getUserMedia && typeof WebSocket !== "undefined";
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const before = text.trimEnd();
+    let lastText = text;
+
+    function applyTranscript(heard: string) {
+      const previous = lastText;
+      lastText = (before ? before + " " + heard : heard).slice(0, 4000);
+      const next = lastText;
+      setText((current) => current === previous ? next : current);
+    }
+
+    function finish(message = STOPPED) {
+      recording.current = null;
+      setListening(false);
+      setStatus(message);
+      box!.focus({ preventScroll: true });
+    }
+
+    function listenInCloud() {
+      if (!canUseCloud) {
+        finish(UNAVAILABLE);
         return;
       }
-      box.focus({ preventScroll: true });
+      const controller = new AbortController();
+      recording.current = {
+        stop: () => {
+          cancelVoice();
+          finish();
+        },
+        cancel: () => controller.abort(),
+      };
+      void startTranscribe(
+        language === "ms-MY" ? "ms" : "en",
+        getVoiceUrl,
+        applyTranscript,
+        (error) => finish(error),
+        controller.signal,
+      );
     }
-    speech.onend = finish;
+
     setListening(true);
     setStatus(LISTENING);
+    if (!Recognition) {
+      listenInCloud();
+      return;
+    }
+
+    const speech = new Recognition();
+    const session: Recording = { stop: () => speech.stop(), cancel: () => speech.abort() };
+    recording.current = session;
+    speech.lang = language;
+    speech.interimResults = true;
+    speech.onresult = (event) => {
+      if (recording.current === session) {
+        applyTranscript(Array.from(event.results, (result) => result[0].transcript).join(""));
+      }
+    };
+    speech.onerror = (event) => {
+      if (recording.current !== session) return;
+      if (USE_FALLBACK.has(event.error)) {
+        listenInCloud();
+        return;
+      }
+      finish(VOICE_ERRORS[event.error] ?? STOPPED);
+    };
+    speech.onend = () => {
+      if (recording.current === session) finish();
+    };
     try {
       speech.start();
     } catch {
-      finish();
-      setStatus("Voice input couldn't start. Try again, or type instead.");
+      finish("Voice input couldn't start. Try again, or type instead.");
     }
   }
 
@@ -170,102 +148,74 @@ export function Composer({
     <form
       className="composer"
       id="form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const box = input.current!;
-        if (busy || !box.value.trim()) return;
-        send(box.value);
-        box.value = "";
-        autosize(box);
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || composing.current || !text.trim()) return;
+        send(text);
+        setText("");
       }}
     >
       <div className="composer-box">
-        <label className="visually-hidden" htmlFor="input">
-          Your concern
-        </label>
+        <label className="visually-hidden" htmlFor="input">Your concern</label>
         <textarea
           id="input"
           ref={input}
           rows={1}
+          enterKeyHint="enter"
           maxLength={4000}
-          placeholder={
-            started ? "Ask a follow-up or a new question" : "Ask about a street, park, or proposal"
-          }
-          onInput={(e) => autosize(e.currentTarget)}
-          onKeyDown={(e) => {
+          placeholder="Ask about roads, parks, zoning, or another proposal…"
+          value={text}
+          onChange={(event) => {
+            if (recording.current) {
+              cancelVoice();
+              setListening(false);
+              setStatus(STOPPED);
+            }
+            setText(event.currentTarget.value);
+          }}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
+          onKeyDown={(event) => {
             if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing &&
-              e.keyCode !== 229
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !composing.current &&
+              !event.nativeEvent.isComposing &&
+              event.keyCode !== 229 &&
+              !window.matchMedia("(pointer: coarse)").matches
             ) {
-              e.preventDefault();
-              e.currentTarget.form?.requestSubmit();
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
             }
           }}
         />
         <div className="composer-controls">
-          {supported && (
-            <Button
-              id="mic"
-              variant={listening ? "danger" : "ghost"}
-              size="sm"
-              type="button"
-              disabled={busy}
-              aria-pressed={listening}
-              onClick={toggle}
-            >
-              {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
-              <span id="mic-label">{listening ? "Stop" : "Speak"}</span>
-            </Button>
-          )}
-          <Button className="send" id="send" size="sm" type="submit" disabled={busy}>
+          <Button
+            id="mic"
+            variant={listening ? "danger" : "ghost"}
+            size="sm"
+            type="button"
+            disabled={busy}
+            aria-label={listening ? "Stop voice input" : "Speak"}
+            aria-pressed={listening}
+            onClick={toggleVoice}
+          >
+            {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+          </Button>
+          <label className="visually-hidden" htmlFor="voice-language">Voice language</label>
+          <select
+            id="voice-language"
+            value={language}
+            disabled={listening}
+            onChange={(event) => setLanguage(event.currentTarget.value)}
+          >
+            <option value="en-US">English</option>
+            <option value="ms-MY">Bahasa Malaysia</option>
+          </select>
+          <Button className="send" id="send" size="sm" type="submit" disabled={busy || !text.trim()}>
             Send <ArrowUp size={16} aria-hidden="true" />
           </Button>
         </div>
-      </div>
-      <div className="composer-foot">
-        {supported && (
-          <span className="voice-lang" id="voice-lang">
-            Voice language
-            {["en-US", "ms-MY"].map((lang) => (
-              <button
-                type="button"
-                key={lang}
-                data-lang={lang}
-                aria-pressed={language === lang}
-                onClick={() => {
-                  recognition.current?.stop();
-                  cloud.current?.stop();
-                  setLanguage(lang);
-                }}
-              >
-                {lang === "en-US" ? "English" : "BM"}
-              </button>
-            ))}
-          </span>
-        )}
-        {started && <button
-          className="link-button"
-          id="reset"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            recognition.current?.abort();
-            recognition.current = null;
-            cloud.current?.stop();
-            cloud.current = null;
-            setListening(false);
-            setStatus("");
-            const box = input.current!;
-            box.value = "";
-            autosize(box);
-            reset();
-            box.focus();
-          }}
-        >
-          Start over
-        </button>}
       </div>
       <div id="voice-status" role="status">{status}</div>
     </form>

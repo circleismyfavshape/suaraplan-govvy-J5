@@ -1,6 +1,8 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ChevronDown, Plus } from "lucide-react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
 import {
   Conversation,
@@ -9,11 +11,12 @@ import {
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/arc/button/button";
-import { BrandMark } from "@/components/suaraplan/brand-mark";
+import { ResidentMenu, ResidentSidebar, type ResidentView } from "@/components/suaraplan/resident/resident-shell";
 import { ask, getPulse } from "../lib/api";
 import {
   cardFromPlan,
   concernBehind,
+  plan,
   type Card,
   type Message,
   type Draft,
@@ -33,11 +36,13 @@ type Turn =
   | { kind: "browse"; card: Card }
   | { kind: "answer"; reply: Reply; concern: string };
 
-function scrollToAsk() {
-  document.getElementById("ask")?.scrollIntoView({ block: "start" });
-}
-
 export function ResidentApp() {
+  const [view, setView] = useState<ResidentView>("ask");
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [composerKey, setComposerKey] = useState(0);
+  const workspace = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState<{ value: Draft; after: number }>();
   const [viewer, setViewer] = useState<Card>();
@@ -49,6 +54,30 @@ export function ResidentApp() {
   const conversation = useRef<StickToBottomContext>(null);
   const pending = useRef(false);
   const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const shell = workspace.current;
+    if (!viewport || !shell) return;
+    // Mobile keyboards can shrink the visual viewport without changing CSS viewport units.
+    const fit = () => {
+      if (viewport.scale === 1) {
+        shell.style.setProperty("--workspace-height", `${viewport.height}px`);
+        shell.style.setProperty("--workspace-top", `${viewport.offsetTop}px`);
+      } else {
+        shell.style.removeProperty("--workspace-height");
+        shell.style.removeProperty("--workspace-top");
+      }
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(
@@ -96,7 +125,7 @@ export function ResidentApp() {
     );
     setError("");
     setTurns((old) => [...old, { kind: "browse", card }]);
-    scrollToAsk();
+    setView("ask");
     void conversation.current?.scrollToBottom("instant");
   }, []);
 
@@ -134,14 +163,14 @@ export function ResidentApp() {
     if (!text || pending.current) return;
     history.current.push({ role: "user", content: text, auto });
     setTurns((old) => [...old, { kind: "user", text: shown || text }]);
-    if (!turns.length) scrollToAsk();
+    setView("ask");
     void conversation.current?.scrollToBottom("instant");
     void request();
   };
-  function askFromMap(text: string) {
-    if (!text.trim() || pending.current) return;
-    if (turns.length) scrollToAsk();
-    send(text);
+  function navigate(next: ResidentView) {
+    if (view === next) return;
+    setView(next);
+    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
   const actions = {
     send,
@@ -161,6 +190,9 @@ export function ResidentApp() {
           : latest.reply.proposals
         : [];
   function reset() {
+    setConfirmReset(false);
+    setText("");
+    setComposerKey((key) => key + 1);
     history.current = [];
     setError("");
     setDraft(undefined);
@@ -189,65 +221,116 @@ export function ResidentApp() {
         );
     }
   }
+  const navigation = { view, navigate };
   return (
-    <main>
-      <ResidentIntro />
-      <section className="ask" id="ask" aria-labelledby="ask-title">
-        <div className="wrap">
-          <div className="layout">
-            <div className="chat">
-              <header className="chat-header">
-                <span className="chat-brand"><BrandMark size={22} /></span>
-                <h2 id="ask-title">Ask in your words</h2>
-              </header>
-              <Conversation contextRef={conversation} aria-label="Conversation" data-active={turns.length > 0}>
-                <ConversationContent id="thread" tabIndex={turns.length ? 0 : undefined}>
-                  {!turns.length && (
-                    <ConversationEmptyState
-                      title="What would you like to know?"
-                      description="Ask in English, Bahasa Melayu, or a mix of both."
-                    />
-                  )}
-                  {turns.map((turn, i) => (
-                    <Fragment key={i}>
-                      {renderTurn(turn, i)}
-                      {draft?.after === i + 1 && (
-                        <Feedback key={draft.value.card.id + draft.value.concern} {...draft.value} />
-                      )}
-                    </Fragment>
-                  ))}
-                  {busy && <div className="msg bot waiting">Finding the right page in the plan</div>}
-                  {error && (
-                    <div className="chat-error">
-                      <p>{error}</p>
-                      <Button variant="secondary" size="sm" onClick={request}>Try again</Button>
-                    </div>
-                  )}
-                </ConversationContent>
-                {turns.length > 0 && <ConversationScrollButton />}
-              </Conversation>
-              <Composer {...{ busy, send, input, reset }} started={!!turns.length} />
-              {!turns.length && <Examples send={send} />}
-            </div>
-            <aside className="plan-sidebar" aria-labelledby="browse-title">
-              <h2 id="browse-title">Explore the draft plan</h2>
-              <Waveform {...{ cards, pulse, browse, busy }} />
-              <a className="button plan-maps-link" href="#proposal-maps">Browse proposal maps</a>
-              <PlanNotes />
-            </aside>
+    <div className="resident-workspace" ref={workspace}>
+      <ResidentSidebar {...navigation} />
+      <main className="workspace-main">
+        <header className="workspace-header">
+          <ResidentMenu {...navigation} />
+          <div className="workspace-title">
+            <h1 id="workspace-title" ref={heading} tabIndex={-1}>
+              {view === "ask" ? "Ask SuaraPlan" : "Explore the plan"}
+            </h1>
+            <details className="plan-context">
+              <summary>
+                <span>Historical draft · Consultation closed</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <dl>
+                <div><dt>Plan</dt><dd lang="ms">{plan.document_title}</dd></div>
+                <div><dt>Draft date</dt><dd><time dateTime="2025-09">September 2025</time></dd></div>
+                <div><dt>Consultation closed</dt><dd><time dateTime="2025-10-27">27 October 2025</time></dd></div>
+              </dl>
+            </details>
           </div>
+          {view === "ask" && (
+            <Button id="reset" className="new-question" variant="secondary" size="sm" type="button"
+              aria-label="New question" disabled={busy}
+              onClick={() => {
+                if (turns.length || text.trim()) setConfirmReset(true);
+                else reset();
+              }}
+            >
+              <Plus size={18} aria-hidden="true" /><span>New question</span>
+            </Button>
+          )}
+        </header>
+        <section className="chat" id="ask" hidden={view !== "ask"} aria-labelledby="workspace-title">
+          <Conversation contextRef={conversation} aria-label="Conversation">
+            <ConversationContent id="thread" tabIndex={turns.length ? 0 : undefined}>
+              {!turns.length && (
+                <ConversationEmptyState
+                  title="What would you like to know about your area?"
+                  description="Ask in English, Bahasa Malaysia, or a mix of both."
+                >
+                  <Examples select={(question) => {
+                    setText(question);
+                    input.current?.focus({ preventScroll: true });
+                  }} />
+                </ConversationEmptyState>
+              )}
+              {turns.map((turn, i) => (
+                <Fragment key={i}>
+                  {renderTurn(turn, i)}
+                  {draft?.after === i + 1 && (
+                    <Feedback key={draft.value.card.id + draft.value.concern} {...draft.value} />
+                  )}
+                </Fragment>
+              ))}
+              {busy && <div className="msg bot waiting">Finding the relevant proposal…</div>}
+              {error && (
+                <div className="chat-error">
+                  <p>{error}</p>
+                  <Button variant="secondary" size="sm" onClick={request}>Try again</Button>
+                </div>
+              )}
+            </ConversationContent>
+            {turns.length > 0 && <ConversationScrollButton />}
+          </Conversation>
+          <Composer key={composerKey} {...{ busy, send, input, text, setText }} active={view === "ask"} />
+        </section>
+        <div className="exploration" hidden={view !== "explore"}>
+          <ResidentIntro />
+          <div className="wrap plan-sidebar">
+            <Waveform {...{ cards, pulse, browse, busy }} />
+            <a className="button plan-maps-link" href="#proposal-maps">Browse proposal maps</a>
+            <PlanNotes />
+          </div>
+          <LocalMaps browse={browse} />
+          <Tour
+            browse={browse}
+            send={send}
+            focus={() => {
+              setView("ask");
+              requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+            }}
+          />
+          <footer>
+            <div className="wrap">
+              <p>SuaraPlan by Govvy is an independent service. Maps, captions and page numbers come from checked records of MBPJ&apos;s draft plan.</p>
+              <p lang="ms">SuaraPlan oleh Govvy ialah perkhidmatan bebas. Peta dan rujukan datang daripada rekod MBPJ yang telah disemak.</p>
+            </div>
+          </footer>
         </div>
-      </section>
-      <LocalMaps browse={browse} />
-      <Tour
-        browse={browse}
-        send={askFromMap}
-        focus={() => {
-          scrollToAsk();
-          input.current?.focus({ preventScroll: true });
-        }}
-      />
+      </main>
+      <Dialog.Root open={confirmReset} onOpenChange={setConfirmReset}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="reset-overlay" />
+          <Dialog.Content className="reset-dialog" onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            document.getElementById("reset")?.focus();
+          }}>
+            <Dialog.Title>Start a new question?</Dialog.Title>
+            <Dialog.Description>This clears the current conversation and any text or feedback draft.</Dialog.Description>
+            <div>
+              <Dialog.Close asChild><Button variant="secondary" type="button">Cancel</Button></Dialog.Close>
+              <Button type="button" onClick={reset}>Start new</Button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       {viewer && <Viewer card={viewer} close={() => setViewer(undefined)} />}
-    </main>
+    </div>
   );
 }

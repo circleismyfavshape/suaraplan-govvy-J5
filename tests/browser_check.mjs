@@ -154,7 +154,7 @@ const LAST_REPLY = `(() => {
 async function settle(cdp, before) {
   const ms = await waitFor(
     cdp,
-    `document.querySelectorAll(${JSON.stringify(REPLIES)}).length > ${before} && !document.querySelector('#thread .waiting') && !document.getElementById('send').disabled`,
+    `document.querySelectorAll(${JSON.stringify(REPLIES)}).length > ${before} && !document.querySelector('#thread .waiting')`,
     "a reply"
   );
   await waitFor(cdp, "[...document.querySelectorAll('#thread img')].every((img) => img.complete)", "map images", 30000).catch(() => {});
@@ -168,14 +168,14 @@ const countReplies = (cdp) => cdp.eval(`document.querySelectorAll(${JSON.stringi
 
 async function say(cdp, text, { pressEnter = false } = {}) {
   const before = await countReplies(cdp);
+  await cdp.eval("document.getElementById('input').focus()");
+  await cdp.send("Input.insertText", { text });
   if (pressEnter) {
-    await cdp.eval("document.getElementById('input').focus()");
-    await cdp.send("Input.insertText", { text });
-    const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+    const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: "\r" };
     await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
     await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
   } else {
-    await cdp.eval(`(() => { const box = document.getElementById('input'); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('send').click(); })()`);
+    await cdp.eval("document.getElementById('send').click()");
   }
   return settle(cdp, before);
 }
@@ -188,7 +188,16 @@ async function click(cdp, expression) {
 
 async function startOver(cdp) {
   await cdp.eval("document.getElementById('reset').click()");
+  await cdp.eval(`[...document.querySelectorAll('[role=dialog] button')].find((button) => button.textContent === "Start new")?.click()`);
   await sleep(300);
+}
+
+async function navigate(cdp, label) {
+  const drawer = "document.querySelector('button[aria-label=\"Open navigation\"]')";
+  const scope = await cdp.eval(`${drawer}.getBoundingClientRect().width`) ? "[role=dialog]" : "aside";
+  if (scope === "[role=dialog]") await cdp.eval(`${drawer}.click()`);
+  const selector = `${scope} nav button[aria-label="${label}"]`;
+  await cdp.eval(`document.querySelector(${JSON.stringify(selector)}).click()`);
 }
 
 const sameText = (a, b) => String(a).replace(/\r\n/g, "\n") === String(b).replace(/\r\n/g, "\n"); // the Windows clipboard returns CRLF
@@ -277,40 +286,53 @@ async function main() {
     const page = await cdp.eval(`({
       title: document.title,
       secure: location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1',
-      closed: document.querySelector('.closed-note').innerText,
-      opening: document.querySelector('#thread .opening').innerText,
+      closed: document.querySelector('.plan-context summary').textContent,
+      closingDate: document.querySelector('.plan-context time[datetime="2025-10-27"]').textContent,
+      opening: document.querySelector('#thread h2').innerText,
       configured: window.APP_CONFIG ? !!window.APP_CONFIG.apiUrl : !document.querySelector('script[src="/config.js"]'),
       bars: document.querySelectorAll('#wave .pg').length,
       mapBars: document.querySelectorAll('#wave .pg.map').length,
-      footer: document.querySelector('footer').innerText,
+      footer: document.querySelector('footer').textContent,
       council: !!document.querySelector('#council, a[href="#council"]'),
     })`);
     record("Page loads, is served securely and has its API address", page.secure && page.configured, page.title);
-    record("Historical-example notice is on the first screen", /Historical example/.test(page.closed) && /27 Oct 2025/.test(page.closed) && /closed/.test(page.closed), page.closed);
-    record("Footer says it is not an official MBPJ service", /Not an official MBPJ service/.test(page.footer));
+    record("Historical-draft notice is on the first screen", /Historical draft/.test(page.closed) && /27 October 2025/.test(page.closingDate) && /closed/.test(page.closed), page.closed);
+    record("Footer identifies the independent service and its sources", /independent service/.test(page.footer) && /checked records/.test(page.footer));
     record("Resident view excludes the council panel and its navigation link", !page.council);
     record("The conversation invites a first question", /What would you like to know/.test(page.opening), page.opening);
     record("Plan waveform: 164 pages, 18 of them maps", page.bars === 164 && page.mapBars === 18, `${page.bars} bars, ${page.mapBars} map bars`);
+    for (const [width, sidebar] of [[1440, 232], [1280, 232], [1279, 64], [1024, 64], [1023, 0], [320, 0]]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 680, deviceScaleFactor: 1, mobile: width === 320 });
+      const fit = await cdp.eval(`({
+        sidebar: document.querySelector('.resident-workspace > aside').getBoundingClientRect().width,
+        composer: document.querySelector('.composer').getBoundingClientRect().right,
+        ask: document.querySelector('[aria-current=page]').getAttribute('aria-label'),
+      })`);
+      record(`Ask workspace fits ${width} CSS px`, fit.sidebar === sidebar && fit.composer <= width && fit.ask === "Ask SuaraPlan", `sidebar ${fit.sidebar}px, composer ends at ${Math.round(fit.composer)}px`);
+    }
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
     await screenshot(cdp, "01-home.png");
 
     const matchedBefore = await matchedCount();
 
     // ------------------------------------------------------------------ 3D map
+    await navigate(cdp, "Explore the plan");
     await cdp.eval("document.getElementById('explore').scrollIntoView({ behavior: 'instant', block: 'start' })");
     const mapState = async () => cdp.eval(`({
-      library: !!document.querySelector("#map.maplibregl-map"), canvas: !!document.querySelector('#map canvas'),
-      fallback: !document.getElementById('map-fallback').hidden,
-      sections: document.querySelectorAll('#map .pin.section').length, pins: document.querySelectorAll('#map .pin').length,
-      stop: document.getElementById('tour-count').textContent, title: (document.querySelector('#tour-body h3') || {}).textContent,
-      actions: [...document.querySelectorAll('#tour-body .tour-actions button')].map((b) => b.textContent),
+      library: !!document.querySelector("#explore .maplibregl-map"), canvas: !!document.querySelector('#explore canvas'),
+      fallback: !!document.querySelector('#explore [class*="fallback"]'),
+      sections: document.querySelectorAll('#explore .sp-pin.section').length, pins: document.querySelectorAll('#explore .sp-pin').length,
+      stop: document.querySelector('[aria-label="Plan tour"] [class*="cardTop"] span').textContent,
+      title: document.querySelector('[aria-label="Plan tour"] h3').textContent,
+      actions: [...document.querySelectorAll('[aria-label="Plan tour"] [class*="actions"] button')].map((b) => b.textContent),
     })`);
-    await waitFor(cdp, "document.querySelectorAll('#map .pin.section').length === 3 || !document.getElementById('map-fallback').hidden", "the 3D map", 40000).catch(() => {});
+    await waitFor(cdp, `document.querySelectorAll('#explore .sp-pin.section').length === 3 || !!document.querySelector('#explore [class*="fallback"]')`, "the 3D map", 40000).catch(() => {});
     let m = await mapState();
     record("3D map loads with the three section labels", m.library && m.canvas && !m.fallback && m.sections === 3, `${m.pins} pins, fallback shown: ${m.fallback}`);
     record("Tour starts at stop 1 of 7", m.stop === "Stop 1 of 7", `${m.stop}: ${m.title}`);
     await sleep(2500);
     await show(cdp, "#explore", "02-3d-map.png");
-    await cdp.eval("document.getElementById('tour-next').click()");
+    await cdp.eval(`[...document.querySelectorAll('#explore button')].find((button) => button.textContent === 'Next').click()`);
     await sleep(600);
     m = await mapState();
     record("Tour stop 2 offers the council's map and a question", m.stop === "Stop 2 of 7" && m.actions.length === 2, `${m.title}: ${m.actions.join(" | ")}`);
@@ -318,7 +340,7 @@ async function main() {
     await show(cdp, "#explore", "03-tour-stop-2.png");
 
     // ------------------------------------------------- A: clear match, typed in BM
-    await cdp.eval("document.getElementById('ask').scrollIntoView({ behavior: 'instant', block: 'start' })");
+    await navigate(cdp, "Ask SuaraPlan");
     let r = await say(cdp, "Saya nak tengok cadangan naik taraf simpang sedia ada di Seksyen 51A.", { pressEnter: true });
     record("A: one card, B1.3 only", r.cards.length === 1, `${r.cards.length} card(s), reply in ${r.ms} ms`);
     checkCard("A: B1.3 caption, D-23, page 68, link, map", r.cards[0], "B1.3", { malay: true });
@@ -428,6 +450,7 @@ async function main() {
 
     // --------------------------------------- opening a map from the waveform
     await startOver(cdp);
+    await navigate(cdp, "Explore the plan");
     await cdp.eval("document.querySelector('#wave .pg.map[data-page=\"114\"]').click()");
     await waitFor(cdp, "!!document.querySelector('#thread .msg.browse .sheet')", "the opened map", 8000);
     await waitFor(cdp, "[...document.querySelectorAll('#thread img')].every((img) => img.complete)", "map images", 30000).catch(() => {});
@@ -468,6 +491,7 @@ async function main() {
     record("Mobile (390 px): the text box is wide enough to type in", fits.input >= 150, `text box ${fits.input}px wide`);
     checkCard("Mobile: playground question goes to map E1.3", r.cards[0], "E1.3", { malay: true });
     await show(cdp, "#thread .sheet", "12-mobile-card.png");
+    await navigate(cdp, "Explore the plan");
     await show(cdp, "#explore", "13-mobile-map.png");
     await cdp.send("Emulation.clearDeviceMetricsOverride");
 

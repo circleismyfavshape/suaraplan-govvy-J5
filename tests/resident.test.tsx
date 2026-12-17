@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { ResidentApp } from "../app/components/resident-app";
 import { ask } from "../app/lib/api";
 import { byId, cardFromPlan, concernBehind, type Message, type Reply } from "../app/lib/plan";
+import { profileStore } from "../components/suaraplan/resident/profile";
 
 const network = vi.fn<typeof fetch>();
 const map = cardFromPlan(byId["B1.5"]);
@@ -34,8 +35,8 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  vi.stubGlobal("matchMedia", () => ({
-    matches: true,
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
     addEventListener() {},
     removeEventListener() {},
   }));
@@ -52,16 +53,100 @@ afterEach(() => {
   vi.unstubAllGlobals();
   network.mockReset();
   delete window.APP_CONFIG;
+  profileStore.signOut();
+});
+
+it("fills an editable starter for the resident's section without sending it", () => {
+  profileStore.save({ firstName: "Aisyah", section: "Seksyen 51", verifiedAt: 1 });
+  render(<ResidentApp />);
+  const starter = "Where does the plan propose new roads in Seksyen 51?";
+  fireEvent.click(screen.getByRole("button", { name: starter }));
+  const composer = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+  expect(composer.value).toBe(starter);
+  expect(document.activeElement).toBe(composer);
+  fireEvent.input(composer, { target: { value: starter + " Near Jalan 51/203?" } });
+  expect(composer.value).toContain("Near Jalan 51/203?");
+  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(0);
+});
+
+it("accepts a mixed-language question after composition and renders the Malay answer", async () => {
+  let respond!: (response: Response) => void;
+  network.mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
+  render(<ResidentApp />);
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+  const enter = { key: "Enter", cancelable: true };
+  const question = "Ada new road dari Seksyen 51A ke Federal Highway?";
+  fireEvent.input(box, { target: { value: question } });
+  fireEvent.compositionStart(box);
+  fireEvent.keyDown(box, enter);
+  fireEvent.compositionEnd(box);
+  expect(fireEvent.keyDown(box, { ...enter, shiftKey: true })).toBe(true);
+  expect(network).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, enter);
+  expect(screen.getByText(question)).toBeTruthy();
+  expect(screen.getByText(/Finding the relevant proposal/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+  expect(JSON.parse(String(network.mock.calls[0][1]?.body))).toEqual({
+    messages: [{ role: "user", content: question }],
+  });
+  fireEvent.input(box, { target: { value: "Bila jalan itu akan dibina?" } });
+  respond(Response.json({
+    ...answer,
+    language: "ms",
+    intro: ["Pelan ini mencadangkan laluan baharu di Seksyen 51A."],
+  }));
+  const reply = await screen.findByText("Pelan ini mencadangkan laluan baharu di Seksyen 51A.");
+  expect(reply.closest("[lang]")?.getAttribute("lang")).toBe("ms");
+  expect(screen.queryByText(/Finding the relevant proposal/)).toBeNull();
+  expect(box.value).toBe("Bila jalan itu akan dibina?");
+});
+
+it("keeps Enter for newlines with a touch keyboard and sends via the button", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  render(<ResidentApp />);
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+  fireEvent.input(box, { target: { value: "First line" } });
+  expect(fireEvent.keyDown(box, { key: "Enter", cancelable: true })).toBe(true);
+  expect(network).not.toHaveBeenCalled();
+  fireEvent.input(box, { target: { value: "First line\nSecond line" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(JSON.parse(String(network.mock.calls[0][1]?.body)).messages[0].content)
+    .toBe("First line\nSecond line");
+});
+
+it("returns focus to text with an explanation when microphone access is denied", async () => {
+  class DeniedSpeech {
+    start() {
+      this.onerror?.({ error: "not-allowed" });
+    }
+    onerror?: (event: { error: string }) => void;
+    abort() {}
+  }
+  vi.stubGlobal("SpeechRecognition", DeniedSpeech);
+  render(<ResidentApp />);
+  fireEvent.click(screen.getByRole("button", { name: "Speak" }));
+  expect(await screen.findByText(/Microphone access is blocked.*type instead/)).toBeTruthy();
+  const box = screen.getByRole("textbox", { name: "Your concern" });
+  expect(document.activeElement).toBe(box);
+  expect(screen.getByRole("button", { name: "Speak" }).getAttribute("aria-pressed")).toBe("false");
 });
 
 it("shows the checked pages and opens a local map without sending a question", () => {
   const { container } = render(<ResidentApp />);
   expect(screen.getByRole("log", { name: "Conversation" })).toBeTruthy();
   expect(screen.getAllByRole("textbox", { name: "Your concern" })).toHaveLength(1);
+  const askNav = screen.getByRole("button", { name: "Ask SuaraPlan" });
+  expect(askNav.getAttribute("aria-current")).toBe("page");
+  fireEvent.click(screen.getByRole("button", { name: "Explore the plan" }));
   const wave = screen.getByRole("group", { name: /^The draft plan, one bar per page/ });
   expect(wave.children).toHaveLength(164);
   expect(within(wave).getAllByRole("button")).toHaveLength(18);
   fireEvent.click(within(wave).getByLabelText(/^Page 114:/));
+  expect(askNav.getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("heading", { name: byId["E1.3"].summary_en })).toBeTruthy();
   expect(screen.getByRole("link", { name: /official PDF/ }).getAttribute("href")).toBe(
     byId["E1.3"].page_link,
@@ -70,7 +155,8 @@ it("shows the checked pages and opens a local map without sending a question", (
   expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe("");
   expect((screen.getByText("Copy draft") as HTMLButtonElement).disabled).toBe(true);
   expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(0);
-  fireEvent.click(screen.getByText(/Start over/));
+  fireEvent.click(screen.getByRole("button", { name: "New question" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start new" }));
   expect(container.querySelector(".sheet, #draft, .hit")).toBeNull();
 });
 
@@ -130,7 +216,8 @@ it("keeps the original concern across clarification and explanation, stopping at
 
 it("keeps an edited draft when the resident asks a follow-up", async () => {
   render(<ResidentApp />);
-  fireEvent.click(screen.getByText("Widening Jalan 51A/225"));
+  fireEvent.click(screen.getByRole("button", { name: "What road upgrades are proposed for Seksyen 19?" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
   fireEvent.click(await screen.findByText(/prepare a feedback draft/));
   const field = screen.getByLabelText(/Your observation/) as HTMLTextAreaElement;
   fireEvent.input(field, { target: { value: "Keep this observation" } });
@@ -144,7 +231,8 @@ it("keeps an edited draft when the resident asks a follow-up", async () => {
 it("offers a retry if the upstream reply is incomplete", async () => {
   network.mockResolvedValueOnce(Response.json({ language: "en" }));
   render(<ResidentApp />);
-  fireEvent.click(screen.getByText("Widening Jalan 51A/225"));
+  fireEvent.click(screen.getByRole("button", { name: "What road upgrades are proposed for Seksyen 19?" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByText(/incomplete reply/)).toBeTruthy();
   expect(screen.getByText("Try again")).toBeTruthy();
 });
@@ -162,6 +250,7 @@ it("shows map counts on the waveform without rendering the council panel", async
   );
   const { container } = render(<ResidentApp />);
   expect(container.querySelector("#council")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Explore the plan" }));
   const wave = screen.getByRole("group", { name: /^The draft plan, one bar per page/ });
   const mapBar = within(wave).getByRole("button", { name: /^Page 72:/ });
   fireEvent.mouseEnter(mapBar);

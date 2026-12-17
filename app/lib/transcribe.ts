@@ -113,8 +113,6 @@ export function applyTranscript(state: { done: string; partial: string }, messag
 
 /* --------------------------------------------------------------- the session */
 
-export type VoiceSession = { stop: () => void };
-
 /**
  * Starts listening. onText gets the whole transcript so far each time it changes. onEnd is called once, with an error
  * message if something went wrong. language is "en" or "ms".
@@ -124,8 +122,8 @@ export async function startTranscribe(
   signUrl: (language: "en" | "ms") => Promise<{ url: string }>,
   onText: (text: string) => void,
   onEnd: (error?: string) => void,
-  onSound?: (hearing: boolean) => void,
-): Promise<VoiceSession> {
+  signal: AbortSignal,
+): Promise<void> {
   let ended = false;
   let stream: MediaStream | null = null, context: AudioContext | null = null, socket: WebSocket | null = null;
   let timer = 0;
@@ -135,14 +133,19 @@ export async function startTranscribe(
     clearTimeout(timer);
     stream?.getTracks().forEach((t) => t.stop());
     void context?.close().catch(() => undefined);
-    if (socket && socket.readyState === WebSocket.OPEN) {
+    signal.removeEventListener("abort", abort);
+    if (socket?.readyState === WebSocket.CONNECTING) socket.close();
+    if (socket?.readyState === WebSocket.OPEN) {
       // An empty audio event tells Transcribe we're done; it sends the last words, then closes.
       try { socket.send(encodeAudioEvent(new Uint8Array(0))); } catch { /* closing anyway */ }
       setTimeout(() => socket?.close(), 1500);
     }
-    onSound?.(false);
-    onEnd(error);
+    if (!signal.aborted) onEnd(error);
   };
+
+  const abort = () => finish();
+  if (signal.aborted) return;
+  signal.addEventListener("abort", abort, { once: true });
 
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -150,21 +153,31 @@ export async function startTranscribe(
     const name = (e as DOMException)?.name;
     finish(name === "NotAllowedError" ? "Microphone access is blocked. Allow it in the address bar, or type instead."
       : name === "NotFoundError" ? "No microphone was found. Connect one, or type instead." : "The microphone couldn't start. Type instead.");
-    return { stop: () => finish() };
+    return;
+  }
+  if (ended) {
+    stream.getTracks().forEach((track) => track.stop());
+    return;
   }
   let url: string;
   try {
     url = (await signUrl(language)).url;
   } catch (e) {
     finish(e instanceof Error ? e.message : "Voice input isn't available right now. Type instead.");
-    return { stop: () => finish() };
+    return;
   }
-  if (ended) return { stop: () => undefined };
+  if (ended) return;
 
   const state = { done: "", partial: "" };
-  socket = new WebSocket(url);
+  try {
+    socket = new WebSocket(url);
+  } catch {
+    finish("Couldn't reach the voice service. Type instead, or try again.");
+    return;
+  }
   socket.binaryType = "arraybuffer";
   socket.onmessage = (event) => {
+    if (ended) return;
     try {
       const message = decodeMessage(new Uint8Array(event.data as ArrayBuffer));
       if (message.headers[":message-type"] !== "event") {
@@ -182,17 +195,14 @@ export async function startTranscribe(
   socket.onclose = () => finish();
 
   socket.onopen = () => {
+    if (ended) return;
     context = new AudioContext();
     const source = context.createMediaStreamSource(stream!);
     // ScriptProcessor is old but works everywhere without a separate worklet file; 4096 samples is about 85 ms.
     const processor = context.createScriptProcessor(4096, 1, 1);
-    let loud = false;
     processor.onaudioprocess = (e) => {
       if (ended || socket?.readyState !== WebSocket.OPEN) return;
       const samples = e.inputBuffer.getChannelData(0);
-      let peak = 0;
-      for (let i = 0; i < samples.length; i += 16) peak = Math.max(peak, Math.abs(samples[i]));
-      if ((peak > 0.06) !== loud) { loud = peak > 0.06; onSound?.(loud); }
       socket.send(encodeAudioEvent(toPcm16k(samples, context!.sampleRate)));
     };
     source.connect(processor);
@@ -200,5 +210,4 @@ export async function startTranscribe(
     timer = window.setTimeout(() => finish(), MAX_SECONDS * 1000);
   };
 
-  return { stop: () => finish() };
 }
