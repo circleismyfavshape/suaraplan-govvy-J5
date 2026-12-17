@@ -7,7 +7,7 @@ import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { request } from "@/app/lib/api";
 import { BrandMark } from "../brand-mark";
-import { enterApp, TryDemo } from "../sign-in-panel";
+import { enterApp } from "../sign-in-panel";
 import { Verification, type LoginResult } from "./verification";
 import { SECTIONS } from "./profile";
 import styles from "./join.module.css";
@@ -21,7 +21,6 @@ const steps = [
 
 export function JoinFlow() {
   const [formStep, setStep] = useState(0);
-  const [demo, setDemo] = useState(false);
   const [result, setResult] = useState<LoginResult>();
   const step = result ? 3 : formStep;
   const [name, setName] = useState("");
@@ -58,7 +57,7 @@ export function JoinFlow() {
         setPassword("");
         setCode("");
         if (login.next) setResult(login);
-        else enterApp("resident", true);
+        else enterApp("resident");
       }
     } catch (err) {
       setError(err instanceof TypeError ? "Check your connection and try again." : (err as Error).message);
@@ -96,15 +95,12 @@ export function JoinFlow() {
             ))}
           </ol>
         </div>
-        <p className={styles.demoNote}><ShieldCheck size={16} /> Your contact details stay separate from council feedback.</p>
+        <p className={styles.privacyNote}><ShieldCheck size={16} /> Your contact details stay separate from council feedback.</p>
       </aside>
       <main className={styles.main}>
         {result ? <div className={styles.card}>
-          <Verification result={result} demo={demo} onReady={() => enterApp("resident", true)}
-            onExit={() => {
-              if (demo) { setDemo(false); setResult(undefined); }
-              else location.replace("/sign-in");
-            }} />
+          <Verification result={result} onReady={() => enterApp("resident")}
+            onExit={() => location.replace("/sign-in")} />
         </div> : <section className={styles.card}>
           <header className={styles.head}>
             <p>Step {step + 1} of 4</p>
@@ -126,6 +122,7 @@ export function JoinFlow() {
               <Input label="Email address" type="email" autoComplete="username" required maxLength={254}
                 value={email} onChange={e => setEmail(e.target.value)} />
               <p className={styles.small}>We save your name, email, mobile and section in Amazon Cognito. After email verification, upload a MyKad photo for review. Allow 1–2 business days.</p>
+              <p className={styles.small}>By requesting a code you agree to our <a href="/terms" target="_blank" rel="noreferrer">terms of service</a>. Read our <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a> before continuing.</p>
             </>}
             {step === 2 && <>
               <p>If this is a new account, check <b>{email}</b> for a six-digit code. Already registered? Use sign-in below.</p>
@@ -144,12 +141,7 @@ export function JoinFlow() {
               setError(""); setNotice(""); setCode(""); setPassword(""); setStep(step - 1);
             }}>Back</Button>}
           </form>
-          {step === 0 && <TryDemo />}
           <p className={styles.small}>Already have an account? <a href="/sign-in">Sign in</a></p>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => {
-            setDemo(true);
-            setResult({ next: "upload" });
-          }}>Autofill demo application</Button>
         </section>}
       </main>
     </div>

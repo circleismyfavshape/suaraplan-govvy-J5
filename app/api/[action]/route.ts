@@ -1,8 +1,5 @@
 // Development only. The production static export routes /api/* through CloudFront to Lambda.
-import { forward } from "@/app/lib/gateway";
-
-const mockProfile = { role: "demo", firstName: "Aisyah", section: "Seksyen 19" };
-const actions = ["upload", "activate", "reissue", "reviews", "document", "decision", "signup", "confirm", "login", "officer", "session", "resend", "forgot", "recover", "logout", "demo", "chat", "feedback", "voice", "pulse", "briefing"];
+const actions = ["upload", "activate", "reissue", "review-access", "unlock", "reviews", "document", "decision", "signup", "confirm", "login", "officer", "session", "resend", "forgot", "recover", "logout", "chat", "feedback", "voice", "pulse", "briefing"];
 
 async function route(request: Request, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;
@@ -15,22 +12,14 @@ async function route(request: Request, context: { params: Promise<{ action: stri
 
   const cookie = request.headers.get("cookie") ?? "";
   if (base.startsWith("http://127.0.0.1:")) {
-    // The local simulator never accepts passwords or sends verification messages.
-    const local = cookie.split("; ").includes("sp-local-demo=1");
-    if (action === "demo" || action === "logout") {
-      const age = action === "demo" ? 3600 : 0;
-      return Response.json({}, { headers: { "set-cookie": `sp-local-demo=1; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}` } });
-    }
-    if (action === "session") return local ? Response.json(mockProfile) : Response.json({}, { status: 401 });
-    if (local && (action === "chat" || action === "pulse")) return forward(request, action);
-    return Response.json({ error: "Local demo only. Use the live site for account access." }, { status: 403 });
+    return Response.json({ error: "Account access requires the remote API." }, { status: action === "session" ? 401 : 503 });
   }
 
   if (!base.startsWith("https://") || !process.env.SUARAPLAN_API_KEY) {
     return Response.json({ error: "Remote accounts are unavailable." }, { status: 503 });
   }
   const headers = new Headers({ "x-api-key": process.env.SUARAPLAN_API_KEY });
-  const session = cookie.split("; ").find(c => c.startsWith("__Host-suaraplan="));
+  const session = cookie.split("; ").filter(c => /^__Host-suaraplan(-review)?=/.test(c)).join("; ");
   if (session) headers.set("cookie", session);
   if (request.method === "POST") {
     headers.set("content-type", "application/json");

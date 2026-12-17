@@ -170,7 +170,7 @@ export function PlanStory() {
         <Beat p={p} at={[0.31, 0.43]}>
           <h2 className={styles.title}>Ask in your own words.</h2>
           <p className={styles.bubble}>Is anything planned for the playground on Jalan 19/9?</p>
-          <p className={styles.lede}>Type or speak. Sign in with your email or try the demo.</p>
+          <p className={styles.lede}>Type or speak. Sign in with your resident account.</p>
         </Beat>
 
         <Beat p={p} at={[0.43, 0.555]}>

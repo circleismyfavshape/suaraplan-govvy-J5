@@ -25,8 +25,8 @@
 }
 .steps li[data-state="now"] .stepIcon { border-color: white; background: oklch(100% 0 0 / .14); transform: scale(1.08); }
 .steps li[data-state="done"] .stepIcon { border-color: transparent; background: white; color: oklch(40% .15 262); }
-.demoNote { position: relative; z-index: 1; display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: oklch(100% 0 0 / .75); font-size: var(--text-sm); max-width: 26rem; }
-.demoNote svg { flex: none; margin-top: 3px; }
+.privacyNote { position: relative; z-index: 1; display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: oklch(100% 0 0 / .75); font-size: var(--text-sm); max-width: 26rem; }
+.privacyNote svg { flex: none; margin-top: 3px; }
 
 .main { position: relative; display: grid; place-items: center; padding: var(--space-12) var(--space-6); }
 .progress { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--border-subtle); display: none; }
@@ -53,7 +53,7 @@
 @media (max-width: 860px) {
   .page { grid-template-columns: 1fr; align-content: start; }
   .rail { grid-template-rows: auto; padding: var(--space-5) var(--space-6); gap: var(--space-3); }
-  .railBody, .demoNote { display: none; }
+  .railBody, .privacyNote { display: none; }
   .main { place-items: start center; padding: var(--space-6) var(--space-5) var(--space-12); }
 }
 .picker {

@@ -26,7 +26,7 @@ SuaraPlan answers those questions in one flow. A resident verifies their email a
 
 Built by team Govvy for **AWS CendekiAwan 2026** (GovTech and Social Impact, "AI for Malaysia"), fully serverless on AWS in the Asia Pacific (Malaysia) Region.
 
-> **Historical example, not an official MBPJ service.** The demo uses MBPJ's September 2025 draft, *Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A*. Its public consultation ran from 26 September to 27 October 2025 and is closed. Nothing is submitted to the council.
+> **Historical example, not an official MBPJ service.** SuaraPlan uses MBPJ's September 2025 draft, *Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A*. Its public consultation ran from 26 September to 27 October 2025 and is closed. Nothing is submitted to the council.
 
 | Landing page | The plan on the streets |
 | --- | --- |
@@ -51,14 +51,13 @@ Councils in Malaysia publish local plans for public comment, but the documents a
 
 ## Key features
 
-These are the features the demo is built around. Keep them working when you change anything.
+These are the features SuaraPlan is built around. Keep them working when you change anything.
 
 ### For residents
 
 | Feature | What it does | Where |
 | --- | --- | --- |
-| **Resident accounts** | Register with a full name, phone, section and email. Choose a password, verify your email and submit a MyKad photo. Enter the final email code after officer approval. Sign back in on another device or recover access by email. **Try the resident demo** opens a practice session with feedback submission disabled. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
-| **Practice run** | A five-step guide that opens after sign-up: ask in your own words, check it found the right map, ask for a simpler explanation, send your feedback, and what the council sees. It can be reopened from the header at any time. | `components/suaraplan/resident/practice.tsx` |
+| **Resident accounts** | Register with a full name, phone, section and email. Choose a password, verify your email and submit a MyKad photo. Enter the final email code after officer approval. Residents stay signed in for 30 days on each device, through refreshes, until they sign out. A password reset signs out every device. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
 | **A home that knows your section** | "What's planned for Seksyen 19?", with that section's maps and the whole-area maps one tap away. | `app/components/questions.tsx` |
 | **3D tour of the plan** | A seven-stop guided tour on a 3D map: the three sections, the Seksyen 51A road upgrades (B1.3), the new routes (B1.5), the station areas (H1.2), the Beacon Hospital health hub (H1.3) and the Jalan 19/9 playground (E1.3). It plays by itself while on screen; each stop has **See the council's map** and **Ask about this**. | `app/components/tour.tsx`, `app/lib/map.js` |
 | **Ask in BM, English or a mix** | SuaraPlan picks one of the 18 maps and shows the council's map, caption, printed page and a link to that page of the PDF. Unclear questions get one short clarifying question instead of a guess. | `app/components/resident-app.tsx`, `answers.tsx` |
@@ -76,7 +75,7 @@ These are the features the demo is built around. Keep them working when you chan
 | **Copy for the team** | Each map puts everything above into plain text for an email or a minute, so the officer can take it to the people in charge. Following up happens outside SuaraPlan. |
 | **Report** | One printable page, or a PDF to send: the summary, topics, the busiest maps and what residents said. |
 | **AI summary** | Summary sentences are written by the model from the counts only, in English or BM, and labelled. If the AI is unavailable, template sentences from the same counts are used. |
-| **Sample dashboard** | `/council?sample=1` shows bundled examples. Live forms at `/council` require an assigned officer account. The MyKad tab has a separate locked queue and a sample walkthrough. |
+| **Council portal** | Officers sign in at `/council/sign-in`, a separate address that the public site doesn't link to. The MyKad tab has its own locked queue: a new browser needs the private review key once, then the review PIN. |
 
 The council view fetches the briefing when it opens and again every 15 seconds while it is on screen, so new feedback appears without a reload; feedback that arrived while it was open is marked **New** and counted beside **Feedback** in the menu. The council view is at `/council` (`components/suaraplan/council/`).
 
@@ -95,12 +94,12 @@ These are the promises the product makes. The UI states them, so the code must k
 
 - **The AI picks the map. It never writes the reference.** Every caption, page number, map image and link comes from records checked against the council's PDF. The model only decides which map fits.
 - **Keep account details separate.** Only the resident’s section accompanies the form. Remind residents to omit identifying information from the words they submit.
-- **Keep MyKad review private.** A separate reviewer checks the submitted photo against the account name. Phone and section are self-reported. Use the fictional sample during demos.
+- **Keep MyKad review private.** A separate reviewer checks the submitted photo against the account name. Phone and section are self-reported.
 - **Questions are counted, never kept.** A chat question adds one to its map's count. Only feedback a resident chooses to send is kept, and it is deleted after 90 days.
 - **Use counts as indicators of activity.** A single resident can raise several issues.
 - **Don't guess.** No invented page numbers, map details or effects on individual streets. When the plan doesn't cover something, say so.
 - **BM and English are equal.** Every answer follows the resident's language; mixed messages get BM.
-- **Explain the demo.** The consultation is closed. Label samples and keep practice feedback out of the live dashboard.
+- **Say what this is.** The consultation is closed and SuaraPlan is independent of MBPJ. The [privacy policy](app/(arc)/privacy/page.tsx) and [terms](app/(arc)/terms/page.tsx) say so in English and Bahasa Malaysia.
 
 ## What is real?
 
@@ -165,11 +164,11 @@ The server checks the verified resident session and takes the section from it. T
 
 ### The council view (`GET /api/briefing`)
 
-The briefing returns the counts and newest 200 forms to signed-in officers. The sample view uses examples bundled with the website. There is no public reset endpoint.
+The briefing returns the counts and newest 200 forms to signed-in officers. If it can't load, the council view says so and retries. It never shows examples in place of live data. There is no public reset endpoint.
 
 ### The council briefing (`GET /api/briefing?lang=en|ms`)
 
-Code ranks the maps with the most feedback. The model then writes a short overview, a headline and a suggested next step per issue from those counts only, in the requested language. Lines in the wrong language, or that fail validation, are replaced with template sentences. `GET /api/pulse` returns aggregate counts to residents and demo users. Only officers can retrieve forms.
+Code ranks the maps with the most feedback. The model then writes a short overview, a headline and a suggested next step per issue from those counts only, in the requested language. Lines in the wrong language, or that fail validation, are replaced with template sentences. `GET /api/pulse` returns aggregate counts to residents. Only officers can retrieve forms.
 
 ### Voice (`GET /api/voice?lang=en|ms`)
 
@@ -239,7 +238,8 @@ app/
 components/
   arc/                     Arc UI components and design tokens
   suaraplan/landing/       Landing sections and the 3D fly-over
-  suaraplan/resident/      Sign-up, practice run, resident header and profile
+  suaraplan/resident/      Sign-up, resident header and profile
+  suaraplan/legal/         Privacy policy and terms layout
   suaraplan/council/       Council view
   suaraplan/plan-story.tsx The landing page's opening folder story
 backend/chat/
@@ -268,7 +268,7 @@ bun install --frozen-lockfile
 bun run dev:mock
 ```
 
-Open [localhost:8766](http://localhost:8766), choose **Join as a resident**, then **Try the resident demo**. Ask "Is there a new road in Seksyen 51A?" to try the chat. Real accounts need the deployed API. Mock mode uses a keyword classifier, the real reply validation and in-memory counts, so it needs no AWS access. The 3D basemap loads its tiles from OpenFreeMap. Voice works through the browser; the Transcribe fallback needs the deployed API.
+Open [localhost:8766](http://localhost:8766), to work on the public pages, the landing page and the legal pages. Signing in needs the deployed API: set `SUARAPLAN_API_URL` and `SUARAPLAN_API_KEY` and run `bun run dev`. Mock mode uses a keyword classifier, the real reply validation and in-memory counts, so it needs no AWS access. The 3D basemap loads its tiles from OpenFreeMap. Voice works through the browser; the Transcribe fallback needs the deployed API.
 
 | What you're working on | Command | What you need |
 | --- | --- | --- |
@@ -280,7 +280,7 @@ Open [localhost:8766](http://localhost:8766), choose **Join as a resident**, the
 
 [`.env.schema`](.env.schema) defines the variables. Varlock reads the shared `my-partyrock-app` project’s `dev` config for `dev:remote`. Local environment overrides take precedence. Remove stale overrides after a key rotation.
 
-1. Use a read-only service token for the shared `my-partyrock-app/dev` config. Anyone with full read access to this config also has access to the council demo credential.
+1. Use a read-only service token for the shared `my-partyrock-app/dev` config. Anyone with full read access to this config also has access to the council credential.
 2. Put it in the git-ignored `.env.local`: `DOPPLER_TOKEN=<your-read-only-dev-token>`.
 3. Start remote mode with the shared configuration.
 
@@ -383,7 +383,7 @@ Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's ow
 - **One plan.** SuaraPlan covers the 18 proposal maps of this one MBPJ draft. Other plans need their own catalogue, built the same way from their PDF.
 - **Closed consultation.** Feedback goes to SuaraPlan's council view, not to MBPJ. The real consultation closed on 27 October 2025.
 - **Manual MyKad review.** Reviewers compare the name and card photo. This cannot prove residency or identity ownership. Sign-up, approvals, resends and password recovery share 45 email attempts per day.
-- **One shared demo officer.** The live dashboard needs an assigned officer account. The public sample dashboard contains examples only.
+- **One shared officer account.** The council view uses a single assigned account (`name@example.gov.my`). Anyone with the password can read live feedback, and a second sign-in ends the first. Give each officer their own account before wider use.
 - **Personal details are removed by pattern.** `redact()` catches phone numbers, MyKad numbers, emails and long digit runs. A name or street address a resident types into their own words stays in the text.
 - **Voice falls back to Amazon Transcribe in Singapore.** Where the browser can't recognise speech, the microphone audio streams to Amazon Transcribe in `ap-southeast-1`, because Malay streaming isn't offered in Malaysia yet. The audio and words aren't stored; each tap is capped at 60 seconds.
 - **Not yet checked:** voice with a real microphone in every browser (the Transcribe path is checked with recorded speech in English and Malay mode), and every PDF link landing on the right page in every browser.

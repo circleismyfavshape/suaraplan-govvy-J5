@@ -3,6 +3,12 @@ Transform: AWS::Serverless-2016-10-31
 Description: SuaraPlan by Govvy - private S3 frontend behind CloudFront, API Gateway REST API, Python Lambda, Amazon Bedrock, DynamoDB counts per plan map.
 
 Parameters:
+  ReviewPinHash:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '([0-9a-f]{64})?'
+    Description: Keyed digest of the review PIN used on enrolled devices.
   ReviewKeyHash:
     Type: String
     Default: ''
@@ -129,7 +135,7 @@ Resources:
         Name: !Sub '${AWS::StackName}-session'
         CookiesConfig:
           CookieBehavior: whitelist
-          Cookies: [__Host-suaraplan]
+          Cookies: [__Host-suaraplan, __Host-suaraplan-review]
         HeadersConfig:
           HeaderBehavior: whitelist
           Headers: [CloudFront-Viewer-Address, Content-Type, Origin, Sec-Fetch-Site]
@@ -290,6 +296,7 @@ Resources:
           MODEL_ID: !Ref ModelId
           FALLBACK_MODEL_ID: !Ref FallbackModelId
           ALLOWED_ORIGIN: !Ref SiteOrigin
+          REVIEW_PIN_HASH: !Ref ReviewPinHash
           REVIEW_KEY_HASH: !Ref ReviewKeyHash
           REVIEW_TABLE: !ImportValue SuaraPlan-Reviews
           DOCUMENT_BUCKET: !ImportValue SuaraPlan-Documents

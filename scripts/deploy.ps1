@@ -45,6 +45,8 @@ if (-not $FrontendOnly) {
     $emails = @($env:ALERT_EMAILS -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 5)
     for ($i = 0; $i -lt $emails.Count; $i++) { $Overrides += "AlertEmail$($i + 1)=$($emails[$i])" }
   }
+  # Only needed when the review PIN changes. Otherwise the stack keeps its current value. See docs/accounts.md.
+  if ($env:REVIEW_PIN_HASH) { $Overrides += "ReviewPinHash=$($env:REVIEW_PIN_HASH)" }
   sam deploy --template-file infra/template.yaml --stack-name $Stack --resolve-s3 --capabilities CAPABILITY_IAM `
     @AwsArgs --no-confirm-changeset --no-fail-on-empty-changeset `
     --parameter-overrides $Overrides

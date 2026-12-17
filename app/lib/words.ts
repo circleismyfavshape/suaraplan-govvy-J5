@@ -49,7 +49,7 @@ export const DRAFT_TEXT = {
     sent: "Sent. Your reference is",
     filed: "Filed under",
     shown: "The council view shows it now.",
-    preview: "This demo isn't saving feedback right now, so it wasn't sent.",
+    preview: "Your feedback wasn’t saved. Please try again later.",
     failed: "Your feedback couldn't be sent. Try again in a moment.",
     historical:
       "Historical example: MBPJ's real consultation closed on 27 Oct 2025, so this goes to SuaraPlan's council view, not to MBPJ.",
@@ -84,7 +84,7 @@ export const DRAFT_TEXT = {
     sent: "Dihantar. Nombor rujukan anda ialah",
     filed: "Difailkan di bawah",
     shown: "Paparan majlis menunjukkannya sekarang.",
-    preview: "Demo ini tidak menyimpan maklum balas sekarang, jadi ia tidak dihantar.",
+    preview: "Maklum balas anda tidak disimpan. Sila cuba lagi nanti.",
     failed: "Maklum balas anda tidak dapat dihantar. Cuba lagi sebentar lagi.",
     historical:
       "Contoh sejarah: konsultasi sebenar MBPJ ditutup pada 27 Okt 2025, jadi ini dihantar ke paparan majlis SuaraPlan, bukan kepada MBPJ.",

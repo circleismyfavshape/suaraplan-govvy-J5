@@ -10,7 +10,7 @@ import { signOut } from "../resident/profile";
 import { BrandMark } from "../brand-mark";
 import { LinkButton } from "../link-button";
 import { figures, planDocument } from "../plan-records";
-import { samplePulse, templateBriefing } from "./sample-data";
+import { templateBriefing } from "./sample-data";
 import { buildIssues, clock } from "./model";
 import { MapsPage, ReportPage, type PageProps } from "./pages";
 import { SummaryPage } from "./summary";
@@ -70,26 +70,15 @@ function useRoute() {
   return { ...route, openMap };
 }
 
-type Source = "loading" | "live" | "counts" | "sample" | "preview";
-
-// An isolated preview leaves the local demo free for testing real submissions.
-function previewSamples() {
-  return new URLSearchParams(location.search).get("sample") === "1";
-}
+type Source = "loading" | "live" | "counts" | "unavailable";
 const REFRESH_MS = 15000;
 
-/**
- * The briefing carries the counts and the feedback forms in one request. It is fetched when the page opens and
- * again every 15 seconds while the page is on screen, so new feedback appears without a reload. If the briefing
- * fails the counts are tried alone, with template sentences. Once live data has loaded, a failed refresh keeps it;
- * if nothing live ever loads, clearly labelled sample data keeps the layout readable.
- */
+/** Keep the last successful result visible during a temporary outage. */
 function useCouncilData(language: Language, paused: boolean) {
   const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number; stale?: boolean }>({ source: "loading", at: 0 });
   const [tick, setTick] = useState(0);
-  const live = useRef(false);
   useEffect(() => {
-    if (paused || previewSamples()) return;
+    if (paused) return;
     const refresh = () => document.visibilityState === "visible" && setTick(t => t + 1);
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
@@ -100,22 +89,14 @@ function useCouncilData(language: Language, paused: boolean) {
   }, [paused]);
   useEffect(() => {
     if (paused) return;
-    const sample = (source: "sample" | "preview" = "sample") => {
-      if (live.current) {
-        setData(last => ({ ...last, stale: true }));
-        return;
-      }
-      const pulse = samplePulse();
-      setData({ pulse, briefing: templateBriefing(pulse, language), source, at: Date.now() });
+    const unavailable = () => {
+      setData(last => last.pulse ? { ...last, stale: true } : { source: "unavailable", at: 0 });
     };
-    if (previewSamples()) return sample("preview");
-
     const controller = new AbortController();
     getBriefing(language, controller.signal)
       .then(briefing => {
         if (controller.signal.aborted) return;
-        if (!briefing.pulse?.live) return sample();
-        live.current = true;
+        if (!briefing.pulse?.live) return unavailable();
         setData({ pulse: briefing.pulse, briefing, source: "live", at: Date.now() });
       })
       .catch(() => {
@@ -123,11 +104,10 @@ function useCouncilData(language: Language, paused: boolean) {
         getPulse(controller.signal).then(
           pulse => {
             if (controller.signal.aborted) return;
-            if (!pulse.live) return sample();
-            live.current = true;
+            if (!pulse.live) return unavailable();
             setData({ pulse, briefing: templateBriefing(pulse, language), source: "counts", at: Date.now() });
           },
-          () => !controller.signal.aborted && sample(),
+          () => !controller.signal.aborted && unavailable(),
         );
       });
     return () => controller.abort();
@@ -154,8 +134,7 @@ export function CouncilApp() {
   const issues = useMemo(() => pulse ? buildIssues(pulse, briefing, language) : [], [pulse, briefing, language]);
   const forms = pulse?.forms ?? [];
   const fresh = useArrivals(forms, source);
-  const sample = source === "sample" || source === "preview";
-  const props: PageProps | undefined = pulse && { issues, forms, pulse, briefing, language, openMap, sample, fresh };
+  const props: PageProps | undefined = pulse && { issues, forms, pulse, briefing, language, openMap, fresh };
 
 
   return (
@@ -177,8 +156,8 @@ export function CouncilApp() {
           ))}
         </nav>
         <div className={styles.railFoot}>
-          <p>Consultation closed on 27 Oct 2025. This demo uses the historical plan.</p>
-          {source !== "preview" && <button className={styles.signOut} type="button" onClick={signOut}><LogOut size={15} /> Sign out</button>}
+          <p>Consultation closed on 27 Oct 2025. Feedback stays in SuaraPlan.</p>
+          <button className={styles.signOut} type="button" onClick={() => signOut(true)}><LogOut size={15} /> Sign out</button>
         </div>
       </aside>
 
@@ -186,13 +165,8 @@ export function CouncilApp() {
         <header className={styles.top}>
           <div>
             <h1>{current.title}</h1>
-            {reviewing ? <p className={styles.quiet}>Check pending resident applications</p> : <p className={styles.status} data-stale={stale || sample}>
-              {sample && "Sample data · "}
-              {source === "preview" ? (
-                <a className={styles.link} href="/sign-in?role=officer">Exit preview</a>
-              ) : (
-                <span>{stale && "Refresh failed · "}{at ? `Updated ${clock(at)}` : "Loading feedback…"}</span>
-              )}
+            {reviewing ? <p className={styles.quiet}>Check pending resident applications</p> : <p className={styles.status} data-stale={stale || source === "unavailable"}>
+              {stale && "Refresh failed · "}{at ? `Updated ${clock(at)}` : source === "unavailable" ? "Offline" : "Loading feedback…"}
             </p>}
           </div>
           {!reviewing && <SegmentedControl label="Language of the summaries" options={[{ value: "en", label: "EN" }, { value: "ms", label: "BM" }]}
@@ -204,9 +178,8 @@ export function CouncilApp() {
           )}
         </header>
 
-        {!reviewing && source === "sample" && <p className={styles.notice} role="note">Couldn’t load the council data. All counts and comments below are examples.</p>}
         {!reviewing && source === "counts" && <p className={styles.notice} role="note">Showing counts only. We’ll retry the full briefing automatically.</p>}
-        {reviewing ? <ReviewDesk preview={previewSamples()} /> : !props ? <p role="status" className={styles.empty}>Loading council data…</p> : (
+        {reviewing ? <ReviewDesk /> : !props ? <p role="status" className={styles.empty}>{source === "unavailable" ? "Couldn’t load council data. We’ll retry automatically." : "Loading council data…"}</p> : (
           <>
             {current.page === "summary" && <SummaryPage {...props} />}
             {current.page === "feedback" && <FeedbackPage {...props} filters={filters} />}

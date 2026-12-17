@@ -15,7 +15,6 @@ export type PageProps = {
   briefing?: Briefing;
   language: Language;
   openMap: (id: string) => void;
-  sample: boolean;
   /** References of feedback that arrived after the page opened. */
   fresh: Set<string>;
 };
@@ -127,7 +126,7 @@ export function MapsPage({ issues, openMap, language }: PageProps) {
 }
 
 /** A printable report the officer can hand to the people in charge, or save as a PDF and send. */
-export function ReportPage({ issues, pulse, briefing, language, sample }: PageProps) {
+export function ReportPage({ issues, pulse, briefing, language }: PageProps) {
   const t = totals(pulse);
   const labels = pulse.issue_tags ?? ISSUE_TAGS;
   const overview = overviewText(t, briefing, language, labels);
@@ -136,7 +135,7 @@ export function ReportPage({ issues, pulse, briefing, language, sample }: PagePr
     <div className={styles.page}>
       <article className={styles.report} lang={language}>
         <header>
-          <p className={styles.ref}>SuaraPlan report for MBPJ, {stamp(Date.now())}{sample ? ", sample data" : ""}</p>
+          <p className={styles.ref}>SuaraPlan report for MBPJ, {stamp(Date.now())}</p>
           <h2>{planDocument.title}</h2>
           <p className={styles.quiet}>The consultation closed on 27 Oct 2025. SuaraPlan shows feedback without resident identities. These comments are separate from official submissions.</p>
         </header>

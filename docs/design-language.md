@@ -32,13 +32,11 @@ Officers read a briefing and pass it on to the people responsible for a proposal
 - **MyKad** opens the locked review queue. Keep sample IDs separate from private applications and exclude all IDs from reports.
 - **Feedback** lets officers follow a topic, stance or comment from the overview. Preserve filters when opening a map. Keep free-text searches out of the URL.
 - **Maps** lists the checked catalogue. Use the same detail panel from any page (`#/<page>?open=<map>`), with the PDF link, counts, summary and residents’ words together.
-- **Report** gives officers a printable briefing. Keep the source and sample data labels visible on paper.
+- **Report** gives officers a printable briefing. Keep the source label visible on paper.
 
 Use the same colours for concern (amber), question (blue) and support (teal) throughout. Pair colours with text and counts. The EN/BM switch changes summaries and topic labels. Leave comments in the resident’s original language.
 
-For an isolated sample preview, open `/council?sample=1`. It uses bundled examples without reading or changing the demo data. Open `/council` to test new submissions.
-
-Council sign-in uses preassigned accounts. Keep the sample dashboard separate from the live officer session.
+Council sign-in uses preassigned accounts at `/council/sign-in`. If live data can't load, say so and retry. Never fill the view with examples.
 
 ## Scroll story
 
