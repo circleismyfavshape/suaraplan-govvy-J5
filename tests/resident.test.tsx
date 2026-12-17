@@ -70,6 +70,41 @@ it("fills an editable starter for the resident's section without sending it", ()
   expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(0);
 });
 
+it("rejects blank questions by click and Enter and clears the warning on correction", () => {
+  render(<ResidentApp />);
+  const box = screen.getByLabelText<HTMLTextAreaElement>("Your concern");
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByText("Send"));
+  expect(screen.getByRole("alert").textContent).toContain("Enter a question");
+  expect(box.getAttribute("aria-describedby")).toBe("question-error");
+  expect(document.activeElement).toBe(box);
+  fireEvent.input(box, { target: { value: "Roads?" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.input(box, { target: { value: "  \n " } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(screen.getByRole("alert").textContent).toContain("Masukkan soalan");
+  expect(network).not.toHaveBeenCalled();
+});
+
+it("keeps an oversized paste editable, blocks both submit paths and accepts 4,000 Unicode characters", async () => {
+  render(<ResidentApp />);
+  const box = screen.getByLabelText<HTMLTextAreaElement>("Your concern");
+  const limit = "a".repeat(3999) + "🌳";
+  expect(box.hasAttribute("maxlength")).toBe(false);
+  fireEvent.input(box, { target: { value: limit + "?" }, inputType: "insertFromPaste" });
+  expect(box.value).toBe(limit + "?");
+  expect(screen.getByRole("alert").textContent).toContain("4,000");
+  fireEvent.click(screen.getByText("Send"));
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(network).not.toHaveBeenCalled();
+  fireEvent.input(box, { target: { value: limit } });
+  expect(box.hasAttribute("aria-invalid")).toBe(false);
+  await act(async () => { fireEvent.click(screen.getByText("Send")); });
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(1);
+  expect(box.value).toBe("");
+  expect(screen.queryByText(/Enter a question before sending/)).toBeNull();
+});
+
 it("accepts a mixed-language question after composition and renders the Malay answer", async () => {
   let respond!: (response: Response) => void;
   network.mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
@@ -158,6 +193,17 @@ it("shows the checked pages and opens a local map without sending a question", (
   fireEvent.click(screen.getByText(/give feedback on this map/));
   expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe("");
   expect((screen.getByText("Send to the council") as HTMLButtonElement).disabled).toBe(true);
+  const draft = screen.getByLabelText<HTMLTextAreaElement>(/Your feedback, in your own words/);
+  fireEvent.click(screen.getByLabelText(/I have a concern/));
+  fireEvent.input(draft, { target: { value: "x".repeat(4100) } });
+  expect(draft.value.length).toBe(4100);
+  expect(screen.getByText(/Shorten your feedback/)).toBeTruthy();
+  expect((screen.getByText("Send to the council") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.submit(draft.form!);
+  expect(network.mock.calls.filter(([url]) => url === "/api/feedback")).toHaveLength(0);
+  fireEvent.input(draft, { target: { value: "Keep the gate clear." } });
+  expect(screen.queryByText(/Shorten your feedback/)).toBeNull();
+  expect((screen.getByText("Send to the council") as HTMLButtonElement).disabled).toBe(false);
   expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "New question" }));
   fireEvent.click(screen.getByRole("button", { name: "Start new" }));

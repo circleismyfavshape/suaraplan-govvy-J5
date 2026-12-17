@@ -4,6 +4,7 @@ import { Button } from "@/components/arc/button/button";
 import { isOfficialUrl } from "@/components/suaraplan/plan-records";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { sendFeedback } from "../lib/api";
+import { exceedsInputLimit } from "../lib/input-limit";
 import {
   adaptBrowse,
   adaptReply,
@@ -539,7 +540,8 @@ export function Feedback({ card, language, concern }: Draft) {
   useEffect(() => {
     field.current?.focus({ preventScroll: true });
   }, []);
-  const ready = Boolean(stance && statement.trim());
+  const tooLong = exceedsInputLimit(statement);
+  const ready = Boolean(stance && statement.trim() && !tooLong);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -580,10 +582,12 @@ export function Feedback({ card, language, concern }: Draft) {
         <textarea
           id="draft-statement"
           ref={field}
-          maxLength={4000}
+          aria-invalid={tooLong || undefined}
+          aria-describedby={tooLong ? "draft-error" : undefined}
           defaultValue={concern}
           onInput={(e) => setStatement(e.currentTarget.value)}
         />
+        {tooLong && <div className="input-warning" id="draft-error" role="alert">{t.tooLong}</div>}
         {concern && <p className="hint">{t.prefilled}</p>}
       </fieldset>
       {state === "sent" && result ? (
@@ -619,7 +623,7 @@ export function Feedback({ card, language, concern }: Draft) {
         </div>
       )}
       <p className="hint" role={state === "failed" ? "alert" : undefined}>
-        {state === "failed" ? t.failed : state === "idle" && !ready ? t.needs : ""}
+        {tooLong ? "" : state === "failed" ? t.failed : state === "idle" && !ready ? t.needs : ""}
       </p>
       <p className="fine">{t.historical}</p>
     </form>

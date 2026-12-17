@@ -347,6 +347,8 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
   background: var(--surface-raised);
 }
 .composer-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-subtle); }
+.composer-box:has(textarea[aria-invalid="true"]) { border-color: var(--danger); }
+.input-warning { padding: var(--space-2) var(--space-1) 0; color: var(--danger); font-size: var(--text-sm); font-weight: 550; }
 .composer textarea {
   width: 100%;
   min-width: 0;

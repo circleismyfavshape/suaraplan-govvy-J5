@@ -5,6 +5,7 @@ import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import type { Send } from "../lib/plan";
 import { getVoiceUrl } from "../lib/api";
+import { exceedsInputLimit } from "../lib/input-limit";
 import { startTranscribe, type VoiceSession } from "../lib/transcribe";
 
 const LISTENING = "Listening. Speak now.";
@@ -34,6 +35,10 @@ export function Composer({
   const [language, setLanguage] = useState("en-US");
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const tooLong = exceedsInputLimit(text);
+  const empty = !text.trim();
+  const invalid = tooLong || (attempted && empty);
   const composing = useRef(false);
   const recording = useRef<VoiceSession | null>(null);
 
@@ -78,7 +83,7 @@ export function Composer({
 
     function applyTranscript(heard: string) {
       const previous = lastText;
-      lastText = (before ? before + " " + heard : heard).slice(0, 4000);
+      lastText = before ? before + " " + heard : heard;
       const next = lastText;
       setText((current) => current === previous ? next : current);
     }
@@ -144,7 +149,13 @@ export function Composer({
       id="form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || composing.current || !text.trim()) return;
+        if (busy || composing.current) return;
+        if (empty || tooLong) {
+          setAttempted(true);
+          input.current?.focus({ preventScroll: true });
+          return;
+        }
+        setAttempted(false);
         if (send(text) !== false) setText("");
       }}
     >
@@ -155,7 +166,8 @@ export function Composer({
           ref={input}
           rows={1}
           enterKeyHint="enter"
-          maxLength={4000}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "question-error" : undefined}
           placeholder="Ask about roads, parks, zoning, or another proposal…"
           value={text}
           onChange={(event) => {
@@ -206,11 +218,17 @@ export function Composer({
               setLanguage(next);
             }}
           />
-          <Button className="send" id="send" size="sm" type="submit" disabled={busy || !text.trim()}>
+          <Button className="send" id="send" size="sm" type="submit" disabled={busy}>
             Send <ArrowUp size={16} aria-hidden="true" />
           </Button>
         </div>
       </div>
+      {invalid && (
+        <div className="input-warning" id="question-error" role="alert">
+          {tooLong ? "Shorten your question to 4,000 characters or fewer." : "Enter a question before sending."}{" "}
+          <span lang="ms">{tooLong ? "Pendekkan soalan kepada 4,000 aksara atau kurang." : "Masukkan soalan sebelum menghantar."}</span>
+        </div>
+      )}
       <div id="voice-status" role="status">{status}</div>
       <p className="hint ai-notice">
         An AI picks the map; it can be wrong. Check the page numbers in the council's draft plan.
