@@ -103,7 +103,7 @@ export function Verification({ result, onReady, onExit }: Props) {
         <h1>All set!</h1>
         <p>MyKad review can take 1–2 business days.</p>
       </header>
-      <p>We’ll email you when your application is approved. Sign in with your email and password, then enter the code in that email.</p>
+      <p>We’ll email you when your application is approved. Sign in again, then enter the code in that email.</p>
       <LinkButton href="/sign-in" size="lg">Back to sign-in</LinkButton>
     </section>
   );

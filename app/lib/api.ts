@@ -2,7 +2,7 @@ import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance 
 
 type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
   "upload" | "activate" | "reissue" | "review-access" | "unlock" | "reviews" | "document" | "decision" |
-  "resend" | "login" | "officer" | "forgot" | "recover" | "logout";
+  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "auth/google/start";
 
 export class SessionExpired extends Error {}
 

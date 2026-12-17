@@ -63,13 +63,14 @@ function English() {
         <li><b>Answers and feedback topics</b> come from AI models on Amazon Bedrock. Your question or comment may be processed in another AWS Region to answer it. It is not stored there or used to train models.</li>
         <li><b>Speech</b> is turned into text by your browser&apos;s own speech service, which may be provided by your browser&apos;s maker. If that is unavailable, your audio streams to Amazon Transcribe in Singapore. We never store recordings.</li>
         <li><b>Emails</b> with your codes are sent by Amazon Cognito.</li>
+        <li><b>Google sign-in</b> is optional. If you choose it, Google shares your email address and its verification status so we can find or create your resident account. We keep that email with your account and discard the Google tokens after sign-in. We only request access to your email and basic sign-in information.</li>
       </ul>
       <p>We don&apos;t sell or rent personal data, and we don&apos;t share it for advertising.</p>
 
       <h2>Cookies</h2>
       <p>
         We use one essential cookie to keep you signed in. Council reviewers may also have a cookie that marks a
-        trusted device. We don&apos;t use analytics, advertising or tracking cookies, so there is nothing to opt out of.
+        trusted device. Google sign-in uses a separate cookie to complete the sign-in in the same browser. It expires after ten minutes. We don&apos;t use analytics, advertising or tracking cookies, so there is nothing to opt out of.
       </p>
 
       <h2>How we protect your data</h2>
@@ -160,13 +161,14 @@ function Malay() {
         <li><b>Jawapan dan topik maklum balas</b> dihasilkan oleh model AI di Amazon Bedrock. Soalan atau komen anda mungkin diproses di Rantau AWS lain untuk menjawabnya. Ia tidak disimpan di sana atau digunakan untuk melatih model.</li>
         <li><b>Pertuturan</b> ditukar kepada teks oleh perkhidmatan pertuturan pelayar anda sendiri, yang mungkin disediakan oleh pembuat pelayar anda. Jika tidak tersedia, audio anda distrim ke Amazon Transcribe di Singapura. Kami tidak menyimpan rakaman.</li>
         <li><b>E-mel</b> yang mengandungi kod anda dihantar oleh Amazon Cognito.</li>
+        <li><b>Log masuk dengan Google</b> ialah pilihan. Jika anda memilihnya, Google berkongsi alamat e-mel dan status pengesahannya supaya kami dapat mencari atau mewujudkan akaun penduduk anda. Kami menyimpan alamat e-mel itu bersama akaun anda dan membuang token Google selepas log masuk. Kami hanya meminta akses kepada e-mel dan maklumat asas log masuk.</li>
       </ul>
       <p>Kami tidak menjual atau menyewakan data peribadi, dan tidak berkongsinya untuk pengiklanan.</p>
 
       <h2>Kuki</h2>
       <p>
         Kami menggunakan satu kuki penting untuk memastikan anda kekal log masuk. Penyemak majlis mungkin juga mempunyai
-        kuki yang menandakan peranti dipercayai. Kami tidak menggunakan kuki analitik, pengiklanan atau penjejakan, jadi
+        kuki yang menandakan peranti dipercayai. Log masuk dengan Google menggunakan kuki berasingan supaya proses itu selesai dalam pelayar yang sama. Kuki ini tamat tempoh selepas sepuluh minit. Kami tidak menggunakan kuki analitik, pengiklanan atau penjejakan, jadi
         tiada apa yang perlu ditolak.
       </p>
 

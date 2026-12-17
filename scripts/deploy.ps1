@@ -47,6 +47,9 @@ if (-not $FrontendOnly) {
   }
   # Only needed when the review PIN changes. Otherwise the stack keeps its current value. See docs/accounts.md.
   if ($env:REVIEW_PIN_HASH) { $Overrides += "ReviewPinHash=$($env:REVIEW_PIN_HASH)" }
+  # Only needed to switch Google sign-in on or to change its OAuth client. Otherwise the stack keeps its values.
+  if ($env:GOOGLE_CLIENT_ID) { $Overrides += "GoogleClientId=$($env:GOOGLE_CLIENT_ID)" }
+  if ($env:GOOGLE_CLIENT_SECRET) { $Overrides += "GoogleClientSecret=$($env:GOOGLE_CLIENT_SECRET)" }
   sam deploy --template-file infra/template.yaml --stack-name $Stack --resolve-s3 --capabilities CAPABILITY_IAM `
     @AwsArgs --no-confirm-changeset --no-fail-on-empty-changeset `
     --parameter-overrides $Overrides
