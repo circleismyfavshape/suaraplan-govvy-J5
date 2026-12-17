@@ -20,6 +20,8 @@ export const NETWORK_ERROR_MESSAGE =
   "Your message couldn't be answered. Check your connection and try again.";
 export const RATE_LIMIT_ERROR_MESSAGE =
   "SuaraPlan is receiving too many requests. Please try again later.";
+export const SERVICE_REFUSED_MESSAGE =
+  "SuaraPlan's service refused this site's request. This is a setup problem on our side, not your account. Please try again later.";
 export const INCOMPLETE_REPLY_MESSAGE =
   "We couldn't prepare a complete answer. Please try again.";
 
@@ -117,14 +119,15 @@ export async function request<T>(
     if (response.status === 429) {
       throw new ApiError("rate-limit", RATE_LIMIT_ERROR_MESSAGE);
     }
+    const body = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    const serverError = typeof body.error === "string" && body.error.trim() ? body.error : null;
     if (response.status === 403) {
+      if (serverError) throw new ApiError("auth", serverError);
+      // API Gateway answers {"message": "Forbidden"} when it refuses the site's own key or route.
+      if (body.message === "Forbidden") throw new ApiError("server", SERVICE_REFUSED_MESSAGE);
       throw new ApiError("auth", "Access denied. Sign in with the right account.");
     }
-    const serverError =
-      data && typeof data === "object" ? (data as Record<string, unknown>).error : undefined;
-    if (typeof serverError === "string" && serverError.trim()) {
-      throw new ApiError("server", serverError);
-    }
+    if (serverError) throw new ApiError("server", serverError);
     throw new ApiError(
       "server",
       `The service had a problem (HTTP ${response.status}). Try again in a moment.`,

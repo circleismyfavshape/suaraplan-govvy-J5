@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ask, ApiError } from "../app/lib/api";
+import { ask, ApiError, SERVICE_REFUSED_MESSAGE } from "../app/lib/api";
 import {
   COMPLETED_ANNOUNCEMENT,
   DELAYED_COPY,
@@ -202,6 +202,20 @@ describe("api ask error guidance and abort support", () => {
       name: "ApiError",
       kind: "auth",
       message: "Access denied. Sign in with the right account.",
+    });
+
+    // The server's own reason wins over the generic wording, as on main.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "Invalid request." }, { status: 403 })));
+    await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
+      kind: "auth",
+      message: "Invalid request.",
+    });
+
+    // API Gateway refusing the site's key is a service problem, not the resident's account.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ message: "Forbidden" }, { status: 403 })));
+    await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
+      kind: "server",
+      message: SERVICE_REFUSED_MESSAGE,
     });
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "   " }, { status: 500 })));
