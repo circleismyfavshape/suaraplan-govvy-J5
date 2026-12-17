@@ -1,4 +1,4 @@
-import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
+import type { Briefing, FeedbackResult, Figure, Language, Message, Pulse, Reply, Stance } from "./plan";
 
 type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
   "upload" | "activate" | "reissue" | "review-access" | "unlock" | "reviews" | "document" | "decision" |
@@ -164,6 +164,29 @@ export function mapInContext(messages: Message[]): { id: string; outsideWindow: 
   if (index < 0) return null;
   const id = messages[index].content.match(MAP_REFERENCE)![1].toUpperCase();
   return { id, outsideWindow: index < messages.length - WINDOW };
+}
+
+/** The question and answer the page writes when a resident opens a map, so the classifier can see which map it is. */
+function openedMapMessages(figure: Figure): Message[] {
+  return [
+    { role: "user", content: `Show me map ${figure.id} (page ${figure.pdf_page}).`, auto: true, opened: true },
+    { role: "assistant", content: figure.caption_ms_exact + "\n" + figure.summary_en },
+  ];
+}
+
+/**
+ * The opened-map pair to send before a message about the proposal the resident selected.
+ * A newly opened map always goes first, as if the resident had just asked to see it; that also marks
+ * where a feedback draft stops looking for their words. Afterwards the pair is repeated only when
+ * another map has become the latest one, and never straight after SuaraPlan asked a clarifying
+ * question, so the question and the resident's answer stay next to each other.
+ */
+export function selectedMapContext(messages: Message[], figure: Figure | undefined, newlyOpened: boolean): Message[] {
+  if (!figure) return [];
+  if (newlyOpened) return openedMapMessages(figure);
+  const last = messages.at(-1);
+  if (last?.role === "assistant" && last.asked) return [];
+  return mapInContext(messages)?.id === figure.id ? [] : openedMapMessages(figure);
 }
 
 /**

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { STOPS } from "../lib/stops";
-import { byId, type Browse, type Send } from "../lib/plan";
+import { byId, type AskAbout, type Browse } from "../lib/plan";
 import "../lib/map.css";
 import styles from "./tour.module.css";
 
 const STOP_MS = 9000;
 
-export function Tour({ browse, send, focus }: { browse: Browse; send: Send; focus: () => void }) {
+/** `askAbout` opens Ask with the stop's map selected and its question ready to edit; nothing is sent until the resident sends it. */
+export function Tour({ browse, askAbout, focus }: { browse: Browse; askAbout: AskAbout; focus: () => void }) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -112,7 +113,7 @@ export function Tour({ browse, send, focus }: { browse: Browse; send: Send; focu
               {(figure || stop.final) && (
                 <div className={styles.actions}>
                   {figure && <button className="button primary" onClick={() => { setPlaying(false); browse(figure); }}>See the council&apos;s map</button>}
-                  {stop.ask && <button className="button" onClick={() => { setPlaying(false); send(stop.ask!); }}>Ask about this</button>}
+                  {stop.ask && <button className="button" onClick={() => { setPlaying(false); askAbout(figure, stop.ask!); }}>Ask about this</button>}
                   {stop.final && <button className="button yellow" onClick={focus}>Ask a question</button>}
                 </div>
               )}

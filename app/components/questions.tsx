@@ -1,6 +1,7 @@
 import type { Browse } from "../lib/plan";
-import { plan, colour, themeName } from "../lib/plan";
-import { useProfile, type Section } from "@/components/suaraplan/resident/profile";
+import { plan, colour, isWholeArea, themeName } from "../lib/plan";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { SECTIONS, useProfile, type Section } from "@/components/suaraplan/resident/profile";
 
 export function ResidentIntro() {
   const profile = useProfile();
@@ -24,17 +25,38 @@ export function ResidentIntro() {
   );
 }
 
-export function LocalMaps({ browse }: { browse: Browse }) {
-  const section = useProfile()?.section ?? "Seksyen 19";
-  const mine = plan.figures.filter((f) => f.area === section);
-  const shared = plan.figures.filter((f) => f.area.startsWith("Kawasan"));
+export type MapSection = Exclude<Section, "Other"> | "all";
+const MAP_SECTIONS: { value: MapSection; label: string }[] = [
+  ...SECTIONS.filter((s): s is Exclude<Section, "Other"> => s !== "Other").map((s) => ({ value: s, label: s })),
+  { value: "all", label: "All maps" },
+];
+const isMapSection = (value: string): value is MapSection => MAP_SECTIONS.some((option) => option.value === value);
+export const defaultMapSection = (section?: Section): MapSection =>
+  section === "Other" ? "all" : section ?? "Seksyen 19";
+
+export function LocalMaps({ browse, section, setSection }: {
+  browse: Browse;
+  section: MapSection;
+  setSection: (section: MapSection) => void;
+}) {
+  const place = section === "all" ? "the plan area" : section;
+  const maps = section === "all"
+    ? plan.figures
+    : plan.figures.filter((f) => f.area === section).concat(plan.figures.filter(isWholeArea));
   return (
     <section className="resident-maps" id="proposal-maps" aria-labelledby="proposal-maps-title">
       <div className="wrap">
-        <h2 className="section-title" id="proposal-maps-title">Proposal maps for {section}</h2>
-        <p className="section-lede">Open a map to see its proposal and the original page.</p>
-        <div className="r-maps" aria-label={`Maps for ${section}`}>
-          {mine.concat(shared).map((f) => (
+        <h2 className="section-title" id="proposal-maps-title">Proposal maps for {place}</h2>
+        <p className="section-lede">Open a map to see its proposal and the original page, then ask about it.</p>
+        <SegmentedControl
+          className="r-sections"
+          label="Section"
+          options={MAP_SECTIONS}
+          value={section}
+          onValueChange={(value) => { if (isMapSection(value)) setSection(value); }}
+        />
+        <div className="r-maps" aria-label={`Maps for ${place}`}>
+          {maps.map((f) => (
             <button key={f.id} type="button" className="r-map" style={colour(f.theme)} onClick={() => browse(f)}>
               <img src={"/" + f.image_preview} alt="" loading="lazy" />
               <span className="r-map-meta">
@@ -42,7 +64,9 @@ export function LocalMaps({ browse }: { browse: Browse }) {
                 {themeName(f.theme)} <small>Rajah {f.id}, page {f.pdf_page}</small>
               </span>
               <b>{f.summary_en}</b>
-              {f.area !== section && <small className="r-map-area">Whole plan area</small>}
+              {f.area !== section && (
+                <small className="r-map-area">{isWholeArea(f) ? "Whole plan area" : f.area}</small>
+              )}
             </button>
           ))}
         </div>
