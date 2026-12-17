@@ -145,8 +145,7 @@ export function Composer({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || composing.current || !text.trim()) return;
-        send(text);
-        setText("");
+        if (send(text) !== false) setText("");
       }}
     >
       <div className="composer-box">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, Plus } from "lucide-react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
@@ -12,29 +12,36 @@ import {
 } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/arc/button/button";
 import { ResidentMenu, ResidentSidebar, type ResidentView } from "@/components/suaraplan/resident/resident-shell";
-import { ask, getPulse } from "../lib/api";
+import { ask, getPulse, NETWORK_ERROR_MESSAGE } from "../lib/api";
+import {
+  DELAYED_COPY,
+  DELAYED_MS,
+  PENDING_COPY,
+  createConversationState,
+  inferPendingOperation,
+  transitionConversation,
+  type Turn,
+} from "../lib/conversation";
 import {
   cardFromPlan,
   concernBehind,
   plan,
   type Card,
+  type Language,
   type Message,
   type Draft,
+  type PendingOperation,
   type Pulse,
-  type Reply,
   type Figure,
   type Send,
 } from "../lib/plan";
+import type { SourceReference } from "../lib/citations";
 import { ResidentIntro, LocalMaps, Examples } from "./questions";
 import { Tour } from "./tour";
 import { PlanNotes, Waveform } from "./plan-view";
 import { Answer, Feedback, Sheet, Viewer } from "./answers";
+import { SourcePanel, type SourcePanelState, type SourcePanelTab } from "./source-panel";
 import { Composer } from "./composer";
-
-type Turn =
-  | { kind: "user"; text: string }
-  | { kind: "browse"; card: Card }
-  | { kind: "answer"; reply: Reply; concern: string };
 
 export function ResidentApp() {
   const [view, setView] = useState<ResidentView>("ask");
@@ -46,14 +53,38 @@ export function ResidentApp() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState<{ value: Draft; after: number }>();
   const [viewer, setViewer] = useState<Card>();
+  const [sourcePanel, setSourcePanel] = useState<SourcePanelState | null>(null);
+  const sourceOpener = useRef<HTMLElement | null>(null);
   const [pulse, setPulse] = useState<Pulse | null>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [convState, dispatch] = useReducer(transitionConversation, undefined, createConversationState);
   const history = useRef<Message[]>([]);
+  const answerRequests = useRef<
+    Map<number, { messages: Message[]; operation: PendingOperation; userTurnId: number }>
+  >(new Map());
   const input = useRef<HTMLTextAreaElement>(null);
   const conversation = useRef<StickToBottomContext>(null);
-  const pending = useRef(false);
+  const nextTurnId = useRef(1);
+  const nextRequestId = useRef(1);
+  const activeRequest = useRef<{ id: number; controller: AbortController } | null>(null);
+  const delayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resetConfirmed = useRef(false);
   const [revision, setRevision] = useState(0);
+  const busy = convState.request.phase === "pending";
+
+  const clearDelayTimer = useCallback(() => {
+    if (delayTimer.current) {
+      clearTimeout(delayTimer.current);
+      delayTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearDelayTimer();
+      activeRequest.current?.controller.abort();
+      activeRequest.current = null;
+    };
+  }, [clearDelayTimer]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -112,7 +143,7 @@ export function ResidentApp() {
   }, [turns, draft]);
 
   const browse = useCallback((figure: Figure) => {
-    if (pending.current) return;
+    if (activeRequest.current) return;
     const card = cardFromPlan(figure);
     history.current.push(
       {
@@ -123,49 +154,142 @@ export function ResidentApp() {
       },
       { role: "assistant", content: figure.caption_ms_exact + "\n" + figure.summary_en },
     );
-    setError("");
-    setTurns((old) => [...old, { kind: "browse", card }]);
+    dispatch({ type: "clearError" });
+    const id = nextTurnId.current++;
+    setTurns((old) => [...old, { id, kind: "browse", card }]);
     setView("ask");
     void conversation.current?.scrollToBottom("instant");
   }, []);
 
-  async function request() {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
+  async function startRequest(
+    turnId: number,
+    operation: PendingOperation,
+    replaceAnswerId?: number,
+    requestMessages?: Message[],
+  ) {
+    if (activeRequest.current) return;
+    const requestId = nextRequestId.current++;
+    const controller = new AbortController();
+    const snapshot = (requestMessages ?? history.current).map((message) => ({ ...message }));
+    activeRequest.current = { id: requestId, controller };
+    dispatch({ type: "start", requestId, turnId, operation });
+    clearDelayTimer();
+    delayTimer.current = setTimeout(() => {
+      if (activeRequest.current?.id === requestId) {
+        dispatch({ type: "delay", requestId });
+      }
+    }, DELAYED_MS);
     input.current?.focus({ preventScroll: true });
     try {
-      const reply = await ask(history.current);
-      if (reply.outcome === "EXPLAIN") history.current.at(-1)!.followUp = true;
-      const concern = concernBehind(history.current);
-      history.current.push({
+      const reply = await ask(snapshot, controller.signal);
+      if (activeRequest.current?.id !== requestId) return;
+      clearDelayTimer();
+      activeRequest.current = null;
+      if (reply.outcome === "EXPLAIN" && snapshot.length) {
+        snapshot.at(-1)!.followUp = true;
+        if (replaceAnswerId === undefined && history.current.length) {
+          history.current.at(-1)!.followUp = true;
+        }
+      }
+      const concern = concernBehind(snapshot);
+      const assistantMessage: Message = {
         role: "assistant",
         content: reply.text,
         asked: !!reply.question || reply.proposals.length > 1,
-      });
-      setTurns((old) => [...old, { kind: "answer", reply, concern }]);
+      };
+      if (replaceAnswerId !== undefined) {
+        if (history.current.at(-1)?.role === "assistant") {
+          history.current[history.current.length - 1] = assistantMessage;
+        } else {
+          history.current.push(assistantMessage);
+        }
+        answerRequests.current.set(replaceAnswerId, {
+          messages: snapshot,
+          operation,
+          userTurnId: turnId,
+        });
+        setTurns((old) =>
+          old.map((turn) =>
+            turn.id === replaceAnswerId ? { id: replaceAnswerId, kind: "answer", reply, concern } : turn,
+          ),
+        );
+      } else {
+        history.current.push(assistantMessage);
+        const answerId = nextTurnId.current++;
+        answerRequests.current.set(answerId, {
+          messages: snapshot,
+          operation,
+          userTurnId: turnId,
+        });
+        setTurns((old) => [...old, { id: answerId, kind: "answer", reply, concern }]);
+      }
+      dispatch({ type: "complete", requestId });
       setRevision((value) => value + 1);
-    } catch (e) {
-      setError(
-        e instanceof Error && !(e instanceof TypeError)
-          ? e.message
-          : "The request didn't go through. Check your connection and try again.",
-      );
-    } finally {
-      pending.current = false;
-      setBusy(false);
+    } catch (error) {
+      if (activeRequest.current?.id !== requestId) return;
+      clearDelayTimer();
+      activeRequest.current = null;
+      const message =
+        error instanceof Error && !(error instanceof TypeError)
+          ? error.message
+          : NETWORK_ERROR_MESSAGE;
+      dispatch({ type: "fail", requestId, message });
     }
   }
 
-  const send: Send = (text, shown, auto) => {
-    text = text.trim();
-    if (!text || pending.current) return;
-    history.current.push({ role: "user", content: text, auto });
-    setTurns((old) => [...old, { kind: "user", text: shown || text }]);
+  function retry() {
+    if (activeRequest.current || convState.request.phase !== "failed") return;
+    void startRequest(convState.request.turnId, convState.request.operation);
+  }
+
+  function retryAnswer(answerTurnId: number) {
+    if (activeRequest.current) return;
+    const saved = answerRequests.current.get(answerTurnId);
+    if (!saved) return;
+    void startRequest(saved.userTurnId, saved.operation, answerTurnId, saved.messages);
+  }
+
+  const inspectSource = useCallback(
+    (
+      source: SourceReference,
+      card: Card,
+      language: Language,
+      tab: SourcePanelTab,
+      trigger: HTMLElement | null,
+      options?: { fromExplain?: boolean; concern?: string },
+    ) => {
+      sourceOpener.current = trigger;
+      setSourcePanel({
+        source,
+        card,
+        language,
+        tab,
+        fromExplain: options?.fromExplain,
+        concern: options?.concern,
+      });
+    },
+    [],
+  );
+
+  const closeSourcePanel = useCallback(() => {
+    setSourcePanel(null);
+    const opener = sourceOpener.current;
+    if (opener && opener.isConnected && !window.matchMedia("(max-width: 1023px)").matches) {
+      opener.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const send: Send = (raw, shown, auto, explicitOperation) => {
+    const cleaned = raw.trim();
+    if (!cleaned || activeRequest.current) return false;
+    const operation = inferPendingOperation(history.current, cleaned, explicitOperation);
+    const turnId = nextTurnId.current++;
+    history.current.push({ role: "user", content: cleaned, auto });
+    setTurns((old) => [...old, { id: turnId, kind: "user", text: shown || cleaned }]);
     navigate("ask");
     void conversation.current?.scrollToBottom("instant");
-    void request();
+    void startRequest(turnId, operation);
+    return true;
   };
   function navigate(next: ResidentView) {
     if (view === next) return;
@@ -179,6 +303,8 @@ export function ResidentApp() {
       setDraft({ value, after: turns.length });
       void conversation.current?.scrollToBottom("instant");
     },
+    inspectSource,
+    activeSourceKey: sourcePanel?.source.key,
   };
   const latest = turns.findLast((t) => t.kind !== "user");
   const cards =
@@ -190,13 +316,22 @@ export function ResidentApp() {
           : latest.reply.proposals
         : [];
   function reset() {
+    resetConfirmed.current = true;
+    clearDelayTimer();
+    activeRequest.current?.controller.abort();
+    activeRequest.current = null;
     setConfirmReset(false);
     setText("");
     setComposerKey((key) => key + 1);
     history.current = [];
-    setError("");
+    answerRequests.current.clear();
+    dispatch({ type: "reset" });
     setDraft(undefined);
+    setViewer(undefined);
+    setSourcePanel(null);
+    sourceOpener.current = null;
     setTurns([]);
+    void conversation.current?.scrollToBottom("instant");
   }
 
   function renderTurn(turn: Turn, i: number) {
@@ -207,23 +342,38 @@ export function ResidentApp() {
         return (
           <div className="msg bot browse" tabIndex={-1}>
             <p className="note">You opened page {turn.card.pdf_page} of the plan.</p>
-            <Sheet card={turn.card} language="en" concern="" actions={actions} />
+            <Sheet card={turn.card} language="en" concern="" actions={actions} busy={busy} />
           </div>
         );
       case "answer":
         return (
           <Answer
+            messageId={`msg-${turn.id}`}
             reply={turn.reply}
             concern={turn.concern}
             actions={actions}
             active={i === turns.length - 1}
+            busy={busy}
+            onRetry={() => retryAnswer(turn.id)}
           />
         );
     }
   }
+  const hasStateToClear =
+    turns.length > 0 ||
+    text.trim().length > 0 ||
+    Boolean(draft) ||
+    Boolean(viewer) ||
+    Boolean(sourcePanel) ||
+    busy;
   const navigation = { view, navigate };
+  const panelVisible = Boolean(sourcePanel && view === "ask");
   return (
-    <div className="resident-workspace" ref={workspace}>
+    <div
+      className="resident-workspace"
+      data-panel-open={panelVisible ? "true" : undefined}
+      ref={workspace}
+    >
       <ResidentSidebar {...navigation} />
       <main className="workspace-main">
         <header className="workspace-header">
@@ -246,10 +396,14 @@ export function ResidentApp() {
           </div>
           {view === "ask" && (
             <Button id="reset" className="new-question" variant="secondary" size="sm" type="button"
-              aria-label="New question" disabled={busy}
+              aria-label="New question"
               onClick={() => {
-                if (turns.length || text.trim()) setConfirmReset(true);
-                else reset();
+                if (hasStateToClear) {
+                  resetConfirmed.current = false;
+                  setConfirmReset(true);
+                } else {
+                  reset();
+                }
               }}
             >
               <Plus size={18} aria-hidden="true" /><span>New question</span>
@@ -257,6 +411,17 @@ export function ResidentApp() {
           )}
         </header>
         <section className="chat" id="ask" hidden={view !== "ask"} aria-labelledby="workspace-title">
+          <div
+            className="visually-hidden"
+            id="conversation-status"
+            role="status"
+            aria-label="Conversation status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-announcement-seq={convState.announcementSeq}
+          >
+            {convState.announcement}
+          </div>
           <Conversation contextRef={conversation} aria-label="Conversation">
             <ConversationContent id="thread" tabIndex={turns.length ? 0 : undefined}>
               {!turns.length && (
@@ -271,18 +436,23 @@ export function ResidentApp() {
                 </ConversationEmptyState>
               )}
               {turns.map((turn, i) => (
-                <Fragment key={i}>
+                <Fragment key={turn.id}>
                   {renderTurn(turn, i)}
+                  {convState.request.phase === "failed" && convState.request.turnId === turn.id && (
+                    <div className="chat-error">
+                      <p>{convState.request.message}</p>
+                      <Button variant="secondary" size="sm" type="button" onClick={retry}>Retry</Button>
+                    </div>
+                  )}
                   {draft?.after === i + 1 && (
                     <Feedback key={draft.value.card.id + draft.value.concern} {...draft.value} />
                   )}
                 </Fragment>
               ))}
-              {busy && <div className="msg bot waiting">Finding the relevant proposal…</div>}
-              {error && (
-                <div className="chat-error">
-                  <p>{error}</p>
-                  <Button variant="secondary" size="sm" onClick={request}>Try again</Button>
+              {convState.request.phase === "pending" && (
+                <div className="msg bot waiting" data-operation={convState.request.operation}>
+                  <p className="waiting-text">{PENDING_COPY[convState.request.operation]}</p>
+                  {convState.request.delayed && <p className="waiting-delayed">{DELAYED_COPY}</p>}
                 </div>
               )}
             </ConversationContent>
@@ -314,12 +484,31 @@ export function ResidentApp() {
           </footer>
         </div>
       </main>
+      {sourcePanel && view === "ask" && (
+        <SourcePanel
+          state={sourcePanel}
+          openerRef={sourceOpener}
+          onTabChange={(tab) => setSourcePanel((current) => (current ? { ...current, tab } : null))}
+          onClose={closeSourcePanel}
+          onDraft={(value) => {
+            actions.draft(value);
+            if (window.matchMedia("(max-width: 1023px)").matches) {
+              setSourcePanel(null);
+            }
+          }}
+        />
+      )}
       <Dialog.Root open={confirmReset} onOpenChange={setConfirmReset}>
         <Dialog.Portal>
           <Dialog.Overlay className="reset-overlay" />
           <Dialog.Content className="reset-dialog" onCloseAutoFocus={(event) => {
             event.preventDefault();
-            document.getElementById("reset")?.focus();
+            if (resetConfirmed.current) {
+              resetConfirmed.current = false;
+              input.current?.focus({ preventScroll: true });
+            } else {
+              document.getElementById("reset")?.focus();
+            }
           }}>
             <Dialog.Title>Start a new question?</Dialog.Title>
             <Dialog.Description>This clears the current conversation and any text or feedback draft.</Dialog.Description>

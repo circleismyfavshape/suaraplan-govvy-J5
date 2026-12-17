@@ -1,13 +1,49 @@
 import { BrandMark } from "@/components/suaraplan/brand-mark";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/arc/badge/badge";
+import { Button } from "@/components/arc/button/button";
+import { isOfficialUrl } from "@/components/suaraplan/plan-records";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { sendFeedback } from "../lib/api";
+import {
+  adaptBrowse,
+  adaptReply,
+  missingSourceMessage,
+  type AdaptedItem,
+  type AdaptedProposal,
+  type SourceReference,
+} from "../lib/citations";
 import { colour, type Card, type Draft, type Language, type Reply, type Send, type Stance } from "../lib/plan";
 import { copyText, DRAFT_TEXT, draftRows, draftText, WORDS } from "../lib/words";
+import { CitationMarker } from "./citations";
+import type { SourcePanelTab } from "./source-panel";
 
-type Actions = { send: Send; view: (card: Card) => void; draft: (value: Draft) => void };
+type Actions = {
+  send: Send;
+  view: (card: Card) => void;
+  draft: (value: Draft) => void;
+  inspectSource?: (
+    source: SourceReference,
+    card: Card,
+    language: Language,
+    tab: SourcePanelTab,
+    trigger: HTMLElement | null,
+    options?: { fromExplain?: boolean; concern?: string },
+  ) => void;
+  activeSourceKey?: string;
+};
 type Content = { language: Language; concern: string; actions: Actions };
 
-function FollowUps({ card, language, send }: { card: Card; language: Language; send: Send }) {
+function FollowUps({
+  card,
+  language,
+  send,
+  disabled,
+}: {
+  card: Card;
+  language: Language;
+  send: Send;
+  disabled?: boolean;
+}) {
   const w = WORDS[language];
   const asks =
     language === "ms"
@@ -47,7 +83,7 @@ function FollowUps({ card, language, send }: { card: Card; language: Language; s
     <div className="next">
       <span>{w.next}</span>
       {asks.map(([label, text]) => (
-        <button key={label} onClick={() => send(text, label, true)}>
+        <button key={label} type="button" disabled={disabled} onClick={() => send(text, label, true, "explain")}>
           {label}
         </button>
       ))}
@@ -55,30 +91,60 @@ function FollowUps({ card, language, send }: { card: Card; language: Language; s
   );
 }
 
-function RoadItems({ card, language }: { card: Card; language: Language }) {
+function RoadItems({
+  items,
+  itemsLabel,
+  source,
+  language,
+  activeSourceKey,
+  onOpenSource,
+}: {
+  items: AdaptedItem[];
+  itemsLabel?: string;
+  source: SourceReference;
+  language: Language;
+  activeSourceKey?: string;
+  onOpenSource: (source: SourceReference, trigger: HTMLButtonElement | null) => void;
+}) {
   const w = WORDS[language];
-  const listed = [],
-    facts = [];
-  for (const item of card.items ?? []) {
-    const row = /^((?:PJ|PS|LB)\d+)\s+(.*)$/.exec(item);
-    if (row)
+  const listed = [];
+  const facts = [];
+  for (const item of items) {
+    if (!item.isFact && item.code) {
       listed.push(
-        <li key={row[1]}>
-          <b>{row[1]}</b>
-          <span>{row[2]}</span>
+        <li key={item.blockId}>
+          <b>{item.code}</b>
+          <span>
+            {item.text}
+            <CitationMarker
+              number={item.citationNumber}
+              source={source}
+              language={language}
+              active={activeSourceKey === source.key}
+              onOpen={onOpenSource}
+            />
+          </span>
         </li>,
       );
-    else
+    } else {
       facts.push(
-        <p key={item} className="fact">
-          {item}
+        <p key={item.blockId} className="fact">
+          {item.text}
+          <CitationMarker
+            number={item.citationNumber}
+            source={source}
+            language={language}
+            active={activeSourceKey === source.key}
+            onOpen={onOpenSource}
+          />
         </p>,
       );
+    }
   }
   return (
     <>
       <p className="items-title">
-        {card.items_label || w.items} ({listed.length})
+        {itemsLabel || w.items} ({listed.length})
       </p>
       <ul className="items">{listed.slice(0, 4)}</ul>
       {listed.length > 4 && (
@@ -94,82 +160,127 @@ function RoadItems({ card, language }: { card: Card; language: Language }) {
 
 export function Sheet({
   card,
+  proposal,
   language,
   concern,
   actions,
   followUps = true,
-}: Content & { card: Card; followUps?: boolean }) {
+  busy = false,
+}: Content & { card: Card; proposal?: AdaptedProposal; followUps?: boolean; busy?: boolean }) {
   const w = WORDS[language];
+  const fallbackAdapted = useMemo(
+    () => (proposal ? null : adaptBrowse(card, `browse-${card.id}`, language)),
+    [proposal, card, language],
+  );
+  const resolved = proposal ?? fallbackAdapted?.proposal ?? null;
+  if (!resolved) {
+    return (
+      <div className="missing-source" role="status">
+        <p>{missingSourceMessage(language)}</p>
+      </div>
+    );
+  }
+  const resolvedCard = resolved.card;
+  const openSource = (source: SourceReference, trigger: HTMLButtonElement | null) => {
+    if (actions.inspectSource) {
+      actions.inspectSource(source, resolvedCard, language, "details", trigger, { concern });
+    } else {
+      actions.view(resolvedCard);
+    }
+  };
   return (
     <article
-      className={["B1.4", "B1.5"].includes(card.id) ? "sheet dashed" : "sheet"}
-      style={colour(card.theme)}
+      className={["B1.4", "B1.5"].includes(resolvedCard.id) ? "sheet dashed" : "sheet"}
+      style={colour(resolvedCard.theme)}
     >
       <div className="sheet-head">
         <span className="topic">
           <i />
-          {card.theme_label}
-          <span>{card.area}</span>
+          {resolvedCard.theme_label}
+          <span>{resolvedCard.area}</span>
         </span>
         <span className="page-tab">
           {language === "ms"
-            ? `Halaman ${card.pdf_page} / ${card.page_count}`
-            : `Page ${card.pdf_page} of ${card.page_count}`}
+            ? `Halaman ${resolvedCard.pdf_page} / ${resolvedCard.page_count}`
+            : `Page ${resolvedCard.pdf_page} of ${resolvedCard.page_count}`}
         </span>
       </div>
       <div
         className="locator"
-        style={{ "--p": card.pdf_page, "--n": card.page_count } as React.CSSProperties}
+        style={{ "--p": resolvedCard.pdf_page, "--n": resolvedCard.page_count } as React.CSSProperties}
         aria-hidden="true"
       >
         <span />
       </div>
-      <h3>{card.summary}</h3>
-      {card.reason && (
+      <div className="cited-heading">
+        <h3>{resolvedCard.summary}</h3>
+        <CitationMarker
+          number={resolved.citationNumber}
+          source={resolved.source}
+          language={language}
+          active={actions.activeSourceKey === resolved.source.key}
+          onOpen={openSource}
+        />
+      </div>
+      {resolvedCard.reason && (
         <p className="why">
           <b>{w.why}: </b>
-          {card.reason}
+          {resolvedCard.reason}
         </p>
       )}
-      {card.difference && (
+      {resolvedCard.difference && (
         <p className="why">
-          <b>{card.difference_label}: </b>
-          {card.difference}
+          <b>{resolvedCard.difference_label}: </b>
+          {resolvedCard.difference}
         </p>
       )}
-      {!!card.items?.length && <RoadItems card={card} language={language} />}
+      {!!resolved.items.length && (
+        <RoadItems
+          items={resolved.items}
+          itemsLabel={resolvedCard.items_label}
+          source={resolved.source}
+          language={language}
+          activeSourceKey={actions.activeSourceKey}
+          onOpenSource={openSource}
+        />
+      )}
       <button
+        type="button"
         className="map-button"
-        aria-label={w.zoom + ": " + card.caption}
-        onClick={() => actions.view(card)}
+        aria-label={w.zoom + ": " + resolvedCard.caption}
+        onClick={() => actions.view(resolvedCard)}
       >
         <img
-          src={card.image_preview}
-          alt={card.image_alt}
+          src={resolvedCard.image_preview}
+          alt={resolvedCard.image_alt}
           onLoad={(e) => e.currentTarget.classList.add("ready")}
         />
         <span>{w.zoom}</span>
       </button>
       <p className="caption-line">
         <b>{w.caption}: </b>
-        <span lang="ms">{card.caption}</span>
+        <span lang="ms">{resolvedCard.caption}</span>
       </p>
-      {card.page_link?.startsWith("https://www.mbpj.gov.my/") && (
+      {isOfficialUrl(resolvedCard.page_link) && (
         <>
           <div className="sheet-actions">
-            <a className="button primary" href={card.page_link} target="_blank" rel="noopener">
-              {card.link_label}
+            <a className="button primary" href={resolvedCard.page_link} target="_blank" rel="noopener noreferrer">
+              {resolvedCard.link_label}
             </a>
-            <button className="button" onClick={() => actions.draft({ card, language, concern })}>
+            <button
+              type="button"
+              className="button"
+              onClick={() => actions.draft({ card: resolvedCard, language, concern })}
+            >
               {DRAFT_TEXT[language].confirm}
             </button>
           </div>
           <p className="fine">
-            {card.page_line}. {card.link_hint}
+            {resolvedCard.page_line}. {resolvedCard.link_hint}
           </p>
         </>
       )}
-      {followUps && <FollowUps card={card} language={language} send={actions.send} />}
+      {followUps && <FollowUps card={resolvedCard} language={language} send={actions.send} disabled={busy} />}
     </article>
   );
 }
@@ -179,92 +290,212 @@ export function Answer({
   concern,
   actions,
   active,
+  busy = false,
+  messageId = "answer",
+  onRetry,
 }: {
   reply: Reply;
   concern: string;
   actions: Actions;
   active: boolean;
+  busy?: boolean;
+  messageId?: string;
+  onRetry?: () => void;
 }) {
-  const { language, explain, proposals } = reply;
+  const adapted = useMemo(() => adaptReply(reply, messageId), [reply, messageId]);
+  const { language, explain, proposals } = adapted;
   const w = WORDS[language];
-  const [copyLabel, setCopyLabel] = useState(w.copy);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const fallbackField = useRef<HTMLTextAreaElement>(null);
+
   useEffect(() => {
-    if (copyLabel !== w.copied) return;
-    const timer = setTimeout(() => setCopyLabel(w.copy), 1500);
+    if (copyState !== "copied") return;
+    const timer = setTimeout(() => setCopyState("idle"), 2000);
     return () => clearTimeout(timer);
-  }, [copyLabel, w]);
+  }, [copyState]);
+
+  useEffect(() => {
+    if (copyState !== "failed") return;
+    const field = fallbackField.current;
+    if (field) {
+      field.focus({ preventScroll: true });
+      field.select();
+    }
+  }, [copyState]);
+
+  const copyStatus =
+    copyState === "copied" ? w.copied : copyState === "failed" ? w.nocopy : "";
 
   return (
     <div className="msg bot" lang={language}>
-      <p className="assistant-name"><BrandMark size={20} /> SuaraPlan</p>
-      {reply.intro.map((line) => (
-        <p key={line}>{line}</p>
+      <p className="assistant-name">
+        <BrandMark size={20} /> SuaraPlan
+      </p>
+      {adapted.intro.map((block) => (
+        <p key={block.blockId}>{block.text}</p>
       ))}
       {explain && (
         <section className="explain" style={colour(explain.source.theme)}>
-          <p className="label">{explain.label}</p>
-          <p className="answer">{explain.answer}</p>
+          <div className="explain-head">
+            <p className="label">{explain.label}</p>
+            <Badge tone="neutral" size="sm" outline>
+              {w.aiExplain}
+            </Badge>
+          </div>
+          <p className="answer">
+            {explain.answer}
+            <CitationMarker
+              number={explain.citationNumber}
+              source={explain.source}
+              language={language}
+              active={actions.activeSourceKey === explain.source.key}
+              onOpen={(source, trigger) => {
+                if (actions.inspectSource) {
+                  actions.inspectSource(source, explain.card, language, "details", trigger, {
+                    fromExplain: true,
+                    concern,
+                  });
+                } else {
+                  actions.view(explain.card);
+                }
+              }}
+            />
+          </p>
           <ul>
             {explain.points.map((point) => (
-              <li key={point}>{point}</li>
+              <li key={point.blockId}>
+                {point.text}
+                <CitationMarker
+                  number={point.citationNumber}
+                  source={explain.source}
+                  language={language}
+                  active={actions.activeSourceKey === explain.source.key}
+                  onOpen={(source, trigger) => {
+                    if (actions.inspectSource) {
+                      actions.inspectSource(source, explain.card, language, "details", trigger, {
+                        fromExplain: true,
+                        concern,
+                      });
+                    } else {
+                      actions.view(explain.card);
+                    }
+                  }}
+                />
+              </li>
             ))}
           </ul>
           <div className="source">
-            <img alt="" src={explain.source.image_preview} />
+            <img alt="" src={explain.source.imagePreview} />
             <p>
               <b>
-                {w.from}, {w.page} {explain.source.pdf_page}
+                {w.from}, {w.page} {explain.source.pdfPage}
               </b>
               <span lang="ms">{explain.source.caption}</span>
             </p>
-            <button className="button" onClick={() => actions.view(explain.source)}>
+            <button
+              type="button"
+              className="button"
+              onClick={(event) => {
+                if (actions.inspectSource) {
+                  actions.inspectSource(
+                    explain.source,
+                    explain.card,
+                    language,
+                    "map",
+                    event.currentTarget,
+                    { fromExplain: true, concern },
+                  );
+                } else {
+                  actions.view(explain.card);
+                }
+              }}
+            >
               {w.open}
             </button>
           </div>
           <p className="fine">{explain.note}</p>
-          <FollowUps card={explain.source} language={language} send={actions.send} />
+          <FollowUps card={explain.card} language={language} send={actions.send} disabled={busy} />
         </section>
       )}
-      {proposals.map((card) => (
+      {proposals.map((proposal) => (
         <Sheet
-          key={card.id}
-          {...{ card, language, concern, actions }}
+          key={proposal.blockId}
+          proposal={proposal}
+          card={proposal.card}
+          language={language}
+          concern={concern}
+          actions={actions}
+          busy={busy}
           followUps={proposals.length === 1}
         />
       ))}
-      {reply.question && <p className="question">{reply.question}</p>}
-      {!!reply.options.length && (
+      {adapted.missingSources.length > 0 && (
+        <div className="missing-source" role="status">
+          <p>{missingSourceMessage(language)}</p>
+          {onRetry && (
+            <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={onRetry}>
+              {w.retry}
+            </Button>
+          )}
+        </div>
+      )}
+      {adapted.question && <p className="question">{adapted.question.text}</p>}
+      {!!adapted.options.length && (
         <div className="options">
-          {reply.options.map((option) => (
+          {adapted.options.map((option) => (
             <button
               key={option.label}
-              disabled={!active}
-              onClick={() => actions.send(option.send, undefined, true)}
+              type="button"
+              disabled={!active || busy}
+              onClick={() => actions.send(option.send, undefined, true, "match")}
             >
               {option.label}
             </button>
           ))}
         </div>
       )}
-      {reply.outro.map((line) => (
-        <p className="note" key={line}>
-          {line}
+      {adapted.outro.map((block) => (
+        <p className="note" key={block.blockId}>
+          {block.text}
         </p>
       ))}
       <div className="reply-foot">
-        {reply.historical && <span>{reply.historical}</span>}
+        {adapted.historical && <span>{adapted.historical}</span>}
         <button
+          type="button"
           className="link-button"
           onClick={() =>
-            copyText(reply.text).then(
-              () => setCopyLabel(w.copied),
-              () => setCopyLabel(w.nocopy),
+            copyText(adapted.copyText).then(
+              () => setCopyState("copied"),
+              () => setCopyState("failed"),
             )
           }
         >
-          {copyLabel}
+          {w.copy}
         </button>
+        <span className="copy-status" role="status" aria-live="polite">
+          {copyStatus}
+        </span>
       </div>
+      {copyState === "failed" && (
+        <div className="copy-fallback">
+          <div className="copy-fallback-head">
+            <span>{w.copyFallbackLabel}</span>
+            <button type="button" className="link-button" onClick={() => setCopyState("idle")}>
+              {w.hide}
+            </button>
+          </div>
+          <textarea
+            ref={fallbackField}
+            className="copy-fallback-text"
+            aria-label={w.copyFallbackLabel}
+            readOnly
+            rows={Math.min(10, Math.max(4, adapted.copyText.split("\n").length))}
+            value={adapted.copyText}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </div>
+      )}
     </div>
   );
 }

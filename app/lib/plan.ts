@@ -64,6 +64,8 @@ export type Message = {
   followUp?: boolean;
 };
 export type Card = ReturnType<typeof cardFromPlan> & {
+  plan_revision?: string;
+  reason_label?: string;
   reason?: string;
   difference_label?: string;
   difference?: string;
@@ -83,7 +85,13 @@ export type Reply = {
   explain: { label: string; answer: string; points: string[]; source: Card; note: string } | null;
 };
 export type Draft = { card: Card; language: Language; concern: string };
-export type Send = (text: string, shown?: string, auto?: boolean) => void;
+export type PendingOperation = "match" | "explain";
+export type Send = (
+  text: string,
+  shown?: string,
+  auto?: boolean,
+  operation?: PendingOperation,
+) => boolean | void;
 export type Browse = (figure: Figure) => void;
 
 export function cardFromPlan(f: Figure) {

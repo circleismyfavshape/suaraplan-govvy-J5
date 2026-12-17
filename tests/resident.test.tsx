@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ResidentApp } from "../app/components/resident-app";
 import { ask } from "../app/lib/api";
 import { byId, cardFromPlan, concernBehind, type Message, type Reply } from "../app/lib/plan";
@@ -83,8 +83,10 @@ it("accepts a mixed-language question after composition and renders the Malay an
   expect(fireEvent.keyDown(box, { ...enter, shiftKey: true })).toBe(true);
   expect(network).not.toHaveBeenCalled();
   fireEvent.keyDown(box, enter);
-  expect(screen.getByText(question)).toBeTruthy();
-  expect(screen.getByText(/Finding the relevant proposal/)).toBeTruthy();
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(within(log).getByText(question)).toBeTruthy();
+  expect(within(log).getByText(/Finding the relevant proposal/)).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Conversation status" }).textContent).toMatch(/Finding the relevant proposal/);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   expect(JSON.parse(String(network.mock.calls[0][1]?.body))).toEqual({
     messages: [{ role: "user", content: question }],
@@ -95,9 +97,10 @@ it("accepts a mixed-language question after composition and renders the Malay an
     language: "ms",
     intro: ["Pelan ini mencadangkan laluan baharu di Seksyen 51A."],
   }));
-  const reply = await screen.findByText("Pelan ini mencadangkan laluan baharu di Seksyen 51A.");
+  const reply = await within(log).findByText("Pelan ini mencadangkan laluan baharu di Seksyen 51A.");
   expect(reply.closest("[lang]")?.getAttribute("lang")).toBe("ms");
-  expect(screen.queryByText(/Finding the relevant proposal/)).toBeNull();
+  expect(within(log).queryByText(/Finding the relevant proposal/)).toBeNull();
+  expect(screen.getByRole("status", { name: "Conversation status" }).textContent).toBe("Reply ready.");
   expect(box.value).toBe("Bila jalan itu akan dibina?");
 });
 
@@ -164,11 +167,16 @@ it("lets a resident retry without duplicating their question, then edit a local 
   network.mockResolvedValueOnce(Response.json({ error: "Please retry" }, { status: 429 }));
   render(<ResidentApp />);
   const question = "Could we get a new route?";
-  fireEvent.input(screen.getByLabelText("Your concern"), { target: { value: question } });
+  const box = screen.getByLabelText<HTMLTextAreaElement>("Your concern");
+  fireEvent.input(box, { target: { value: question } });
   fireEvent.click(screen.getByText("Send"));
-  fireEvent.click(await screen.findByText("Try again"));
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(await within(log).findByText(/too many requests/i)).toBeTruthy();
+  fireEvent.input(box, { target: { value: "Follow-up already typed" } });
+  fireEvent.click(within(log).getByRole("button", { name: "Retry" }));
   fireEvent.click(await screen.findByText(/prepare a feedback draft/));
   expect(screen.getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
+  expect(box.value).toBe("Follow-up already typed");
   const draft = screen.getByLabelText(/Your observation/);
   expect((draft as HTMLTextAreaElement).value).toBe(question);
   fireEvent.input(draft, { target: { value: "My revised question" } });
@@ -233,8 +241,332 @@ it("offers a retry if the upstream reply is incomplete", async () => {
   render(<ResidentApp />);
   fireEvent.click(screen.getByRole("button", { name: "What road upgrades are proposed for Seksyen 19?" }));
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  expect(await screen.findByText(/incomplete reply/)).toBeTruthy();
-  expect(screen.getByText("Try again")).toBeTruthy();
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(await within(log).findByText(/couldn't prepare a complete answer/i)).toBeTruthy();
+  expect(within(log).getByRole("button", { name: "Retry" })).toBeTruthy();
+});
+
+it("deduplicates repeated sends and describes explanation follow-ups truthfully", async () => {
+  let resolveFirst!: (response: Response) => void;
+  let resolveExplain!: (response: Response) => void;
+  let chatCall = 0;
+  network.mockImplementation((url) => {
+    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    chatCall += 1;
+    if (chatCall === 1) return new Promise((resolve) => { resolveFirst = resolve; });
+    return new Promise((resolve) => { resolveExplain = resolve; });
+  });
+
+  render(<ResidentApp />);
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+  const form = box.closest("form")!;
+  const question = "Is Jalan 51A/225 being widened?";
+  fireEvent.input(box, { target: { value: question } });
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  fireEvent.keyDown(box, { key: "Enter", cancelable: true });
+
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(within(log).getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
+  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(1);
+  expect(within(log).getByText("Finding the relevant proposal…")).toBeTruthy();
+
+  resolveFirst(Response.json(answer));
+  const explainButton = await within(log).findByRole("button", { name: "Explain in simple English" });
+  fireEvent.click(explainButton);
+  fireEvent.click(explainButton);
+
+  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(2);
+  expect(within(log).getAllByText("Explain in simple English", { selector: ".msg.user" })).toHaveLength(1);
+  expect(within(log).getByText("Preparing an explanation…")).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Conversation status" }).textContent).toBe(
+    "Preparing an explanation…",
+  );
+
+  resolveExplain(Response.json(answer));
+  await waitFor(() => expect(within(log).queryByText("Preparing an explanation…")).toBeNull());
+});
+
+it("announces delayed replies after 15 seconds while keeping earlier messages readable and composer editable", async () => {
+  vi.useFakeTimers();
+  try {
+    let resolveSlow!: (response: Response) => void;
+    let chatCall = 0;
+    network.mockImplementation((url) => {
+      if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+      chatCall += 1;
+      if (chatCall === 1) return Promise.resolve(Response.json(answer));
+      return new Promise((resolve) => { resolveSlow = resolve; });
+    });
+
+    render(<ResidentApp />);
+    const log = screen.getByRole("log", { name: "Conversation" });
+    const status = screen.getByRole("status", { name: "Conversation status" });
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+
+    fireEvent.input(box, { target: { value: "First question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(within(log).getByText(map.caption)).toBeTruthy();
+
+    fireEvent.input(box, { target: { value: "Second slow question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(status.textContent).toBe("Finding the relevant proposal…");
+    expect(status.getAttribute("data-announcement-seq")).toBe("3");
+
+    fireEvent.input(box, { target: { value: "Drafting third question while waiting" } });
+    expect(box.value).toBe("Drafting third question while waiting");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(14_999);
+    });
+    expect(within(log).queryByText("This is taking longer than usual.")).toBeNull();
+    expect(status.getAttribute("data-announcement-seq")).toBe("3");
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(within(log).getByText("This is taking longer than usual.")).toBeTruthy();
+    expect(status.textContent).toBe("This is taking longer than usual.");
+    expect(status.getAttribute("data-announcement-seq")).toBe("4");
+    expect(within(log).getByText("First question")).toBeTruthy();
+    expect(box.value).toBe("Drafting third question while waiting");
+
+    await act(async () => {
+      resolveSlow(Response.json(answer));
+      await Promise.resolve();
+    });
+    expect(within(log).queryByText("This is taking longer than usual.")).toBeNull();
+    expect(status.textContent).toBe("Reply ready.");
+    expect(status.getAttribute("data-announcement-seq")).toBe("5");
+    expect(box.value).toBe("Drafting third question while waiting");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows connection guidance on network failure, retries once, and preserves typed text", async () => {
+  let resolveRetry!: (response: Response) => void;
+  let chatCall = 0;
+  network.mockImplementation((url) => {
+    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    chatCall += 1;
+    if (chatCall === 1) return Promise.reject(new TypeError("Failed to fetch"));
+    return new Promise((resolve) => { resolveRetry = resolve; });
+  });
+
+  render(<ResidentApp />);
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const status = screen.getByRole("status", { name: "Conversation status" });
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+
+  const question = "Will Jalan 19/9 playground change?";
+  fireEvent.input(box, { target: { value: question } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+  expect(
+    await within(log).findByText(
+      "Your message couldn't be answered. Check your connection and try again.",
+    ),
+  ).toBeTruthy();
+  expect(status.textContent).toBe(
+    "Your message couldn't be answered. Check your connection and try again.",
+  );
+
+  fireEvent.input(box, { target: { value: "My next typed question" } });
+  const retryButton = within(log).getByRole("button", { name: "Retry" });
+  fireEvent.click(retryButton);
+  fireEvent.click(retryButton);
+
+  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(2);
+  expect(within(log).getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
+  expect(box.value).toBe("My next typed question");
+
+  resolveRetry(Response.json(answer));
+  expect(await within(log).findByText(map.caption)).toBeTruthy();
+  expect(within(log).queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(within(log).getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
+  expect(box.value).toBe("My next typed question");
+});
+
+it("retains state on New question cancel and ignores stale successes and failures after Start new", async () => {
+  let resolveStaleSuccess!: (response: Response) => void;
+  let rejectStaleFailure!: (reason: unknown) => void;
+  let resolveFresh!: (response: Response) => void;
+  let firstSignal: AbortSignal | undefined;
+  let chatCall = 0;
+
+  network.mockImplementation((url, init) => {
+    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    chatCall += 1;
+    if (chatCall === 1) {
+      firstSignal = init?.signal ?? undefined;
+      return new Promise((resolve) => { resolveStaleSuccess = resolve; });
+    }
+    if (chatCall === 2) {
+      return new Promise((_resolve, reject) => { rejectStaleFailure = reject; });
+    }
+    return new Promise((resolve) => { resolveFresh = resolve; });
+  });
+
+  render(<ResidentApp />);
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const status = screen.getByRole("status", { name: "Conversation status" });
+  const composer = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+
+  // Open a local map, draft, and map viewer, then start a pending request and type a draft message.
+  fireEvent.click(screen.getByRole("button", { name: "Explore the plan" }));
+  fireEvent.click(screen.getByLabelText(/^Page 114:/));
+  fireEvent.click(screen.getByText(/prepare a feedback draft/));
+  fireEvent.input(screen.getByLabelText(/Your observation/), { target: { value: "Unsaved draft note" } });
+  fireEvent.input(composer(), { target: { value: "First in-flight question" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.input(composer(), { target: { value: "Next message in composer" } });
+
+  // Cancel must retain everything, including the pending request, draft, and composer text.
+  fireEvent.click(screen.getByRole("button", { name: "New question" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(within(log).getByText("First in-flight question")).toBeTruthy();
+  expect(within(log).getByText("Finding the relevant proposal…")).toBeTruthy();
+  expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe("Unsaved draft note");
+  expect(composer().value).toBe("Next message in composer");
+  expect(firstSignal?.aborted).toBe(false);
+
+  // Confirming Start new clears conversation, draft, composer, and aborts the active request.
+  fireEvent.click(screen.getByRole("button", { name: "New question" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start new" }));
+  expect(firstSignal?.aborted).toBe(true);
+  expect(within(log).queryByText("First in-flight question")).toBeNull();
+  expect(within(log).queryByText("Finding the relevant proposal…")).toBeNull();
+  expect(screen.queryByLabelText(/Your observation/)).toBeNull();
+  expect(composer().value).toBe("");
+  expect(status.textContent).toBe("");
+
+  // Start request #2, then reset again so we can test stale failure too.
+  fireEvent.input(composer(), { target: { value: "Will be cancelled too" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.click(screen.getByRole("button", { name: "New question" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start new" }));
+
+  // Start request #3 in the fresh conversation.
+  fireEvent.input(composer(), { target: { value: "Fresh conversation question" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+  // Late resolution from request #1 and late rejection from request #2 must both be ignored.
+  await act(async () => {
+    resolveStaleSuccess(Response.json({
+      ...answer,
+      intro: ["STALE REPLY FROM OLD CONVERSATION"],
+    }));
+    rejectStaleFailure(new TypeError("Late network failure"));
+    await Promise.resolve();
+  });
+
+  expect(within(log).queryByText("STALE REPLY FROM OLD CONVERSATION")).toBeNull();
+  expect(within(log).queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(within(log).getByText("Finding the relevant proposal…")).toBeTruthy();
+
+  // Request #3 completes normally.
+  resolveFresh(Response.json({
+    ...answer,
+    intro: ["Fresh answer arrived."],
+  }));
+  expect(await within(log).findByText("Fresh answer arrived.")).toBeTruthy();
+  expect(within(log).queryByText("STALE REPLY FROM OLD CONVERSATION")).toBeNull();
+});
+
+it("preserves reading position when scrolled up and exposes a keyboard-accessible Latest message control", async () => {
+  let resolveSecond!: (response: Response) => void;
+  let chatCall = 0;
+  network.mockImplementation((url) => {
+    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    chatCall += 1;
+    if (chatCall === 1) return Promise.resolve(Response.json({ ...answer, intro: ["First reply"] }));
+    return new Promise((resolve) => { resolveSecond = resolve; });
+  });
+
+  const { container } = render(<ResidentApp />);
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(log.getAttribute("aria-live")).toBe("off");
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+
+  fireEvent.input(box, { target: { value: "Question 1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await within(log).findByText("First reply")).toBeTruthy();
+
+  const scroller = container.querySelector(".conversation-scroll") as HTMLDivElement;
+  let currentTop = 1200;
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1800 });
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 500 });
+  Object.defineProperty(scroller, "scrollTop", {
+    configurable: true,
+    get: () => currentTop,
+    set: (v: number) => { currentTop = v; },
+  });
+
+  // Start second request, then scroll up while reading an earlier message.
+  fireEvent.input(box, { target: { value: "Question 2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  currentTop = 120;
+  fireEvent.scroll(scroller);
+
+  const jump = await screen.findByRole("button", { name: /Latest message/ });
+  expect(jump).toBeTruthy();
+
+  // New reply arrives while reader is scrolled up: reading position stays at 120.
+  resolveSecond(Response.json({ ...answer, intro: ["Second reply"] }));
+  expect(await within(log).findByText("Second reply")).toBeTruthy();
+  expect(currentTop).toBe(120);
+  expect(screen.getByRole("button", { name: /Latest message/ })).toBeTruthy();
+
+  // Activating Latest message moves focus to the thread and scrolls to the bottom immediately under reduced motion.
+  fireEvent.click(jump);
+  expect(document.activeElement).toBe(document.getElementById("thread"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Latest message/ })).toBeNull());
+});
+
+it("keeps conversation text out of console logs and localStorage", async () => {
+  const secretQuestion = "Private resident concern about Jalan 19/9 house";
+  const secretReply = "Private answer payload";
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  let chatCall = 0;
+  network.mockImplementation((url) => {
+    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    chatCall += 1;
+    if (chatCall === 1) return Promise.reject(new TypeError("Failed to fetch"));
+    return Promise.resolve(Response.json({ ...answer, intro: [secretReply] }));
+  });
+
+  try {
+    render(<ResidentApp />);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+    fireEvent.input(box, { target: { value: secretQuestion } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(secretReply)).toBeTruthy();
+
+    const logged = [logSpy, infoSpy, warnSpy, errorSpy]
+      .flatMap((spy) => spy.mock.calls.flat())
+      .map(String)
+      .join(" ");
+    expect(logged).not.toContain(secretQuestion);
+    expect(logged).not.toContain(secretReply);
+
+    const stored = Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? "").join(" ");
+    expect(stored).not.toContain(secretQuestion);
+    expect(stored).not.toContain(secretReply);
+  } finally {
+    logSpy.mockRestore();
+    infoSpy.mockRestore();
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  }
 });
 
 it("shows map counts on the waveform without rendering the council panel", async () => {
