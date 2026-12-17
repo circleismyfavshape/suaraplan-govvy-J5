@@ -74,6 +74,8 @@ Officers sign in at `/council/sign-in`. No public page links to it and search en
 
 ### Best-practice checklist
 
+[Finale checklist and verification notes](docs/finale/README.md) · [Printable checklist](docs/finale/checklist.pdf) · [Three resident questions](docs/finale/checks.md#three-resident-questions) · [AWS diagram](docs/finale/architecture.jpg)
+
 Where each item of the event checklist is met, and how to show it. Items marked "console" are settings in the AWS account: the template defines them, and the console shows that they are deployed.
 
 | ID | Item | Where it is | How to show it |
