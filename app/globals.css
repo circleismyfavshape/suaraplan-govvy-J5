@@ -286,16 +286,16 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
 .source img { width: 76px; height: 56px; object-fit: cover; object-position: top; border-radius: 6px; flex: none; background: #fff; }
 .source p { margin: 0; font-size: .9rem; flex: 1; min-width: 0; }
 .source p b { display: block; font-weight: 700; }
-.source .button { padding: 7px 12px 5px; font-size: .9rem; flex: none; }
+.source .button { min-height: 44px; padding: 7px 12px 5px; font-size: .9rem; flex: none; }
 .missing-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-muted); color: var(--foreground); font-size: var(--text-base); }
 .missing-source p { margin: 0; }
 .missing-source button { min-height: 44px; min-width: 44px; flex: none; }
 .reply-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; font-size: .84rem; color: var(--muted); }
-.reply-foot .link-button { min-height: 44px; min-width: 44px; font-size: .84rem; }
+.reply-foot .link-button, .copy-fallback-head .link-button { min-height: 44px; min-width: 44px; font-size: .84rem; }
 .copy-status { font-size: var(--text-sm); color: var(--text-secondary); }
 .copy-fallback { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-muted); display: grid; gap: var(--space-2); }
 .copy-fallback-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--foreground); }
-.copy-fallback-text { width: 100%; padding: var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--space-2); background: var(--surface); color: var(--foreground); font: var(--text-sm)/var(--leading-body) var(--font-body); resize: vertical; }
+.copy-fallback-text { width: 100%; padding: var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--foreground); font: var(--text-sm)/var(--leading-body) var(--font-body); resize: vertical; }
 .sheet-actions .button, .next button { min-height: 44px; }
 .sheet-actions a { display: inline-flex; align-items: center; }
 @media (max-width: 560px) { .source { flex-wrap: wrap; } .items li { grid-template-columns: 1fr; gap: 0; } }

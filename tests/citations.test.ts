@@ -137,6 +137,7 @@ describe("adaptReply citation resolution and numbering", () => {
           note: "Based only on the council's map.",
           source: makeCard("E1.3"),
         },
+        proposals: [makeCard("E1.3"), makeCard("B1.5")],
       }),
       "msg-explain",
     );
@@ -144,11 +145,19 @@ describe("adaptReply citation resolution and numbering", () => {
     expect(adapted.explain).not.toBeNull();
     expect(adapted.explain!.citationNumber).toBe(1);
     expect(adapted.explain!.points.map((p) => p.citationNumber)).toEqual([1, 1, 1]);
-    expect(adapted.citations).toHaveLength(1);
+    expect(adapted.proposals.map((p) => [p.source.mapId, p.citationNumber])).toEqual([
+      ["E1.3", 1],
+      ["B1.5", 2],
+    ]);
+    expect(adapted.citations.map((c) => [c.number, c.source.mapId])).toEqual([
+      [1, "E1.3"],
+      [2, "B1.5"],
+    ]);
     expect(adapted.copyText).toContain("The plan proposes improving the playground on Jalan 19/9. [1]");
     expect(adapted.copyText).toContain("- Open space [1]");
     expect(adapted.copyText).toContain("- A gazebo [1]");
     expect(adapted.copyText).toContain(byId["E1.3"].page_link);
+    expect(adapted.copyText).toContain(byId["B1.5"].page_link);
   });
 
   it("leaves ungrounded introductory text, reasons, questions, and prompts uncited and treats generated text as plain text", () => {
@@ -177,6 +186,8 @@ describe("adaptReply citation resolution and numbering", () => {
     const wrongCaptionCard = { ...makeCard("H1.2"), caption: "Rajah H1.2| Tampered caption" };
     const wrongLinkCard = { ...makeCard("A1.1"), page_link: "https://evil.example/fake.pdf#page=47" };
     const wrongRevisionCard = { ...makeCard("B1.3"), plan_revision: "mbpj-rkk-2024-01" } as Card;
+    const nonStringRevisionCard = { ...makeCard("E1.1"), plan_revision: 123 as unknown as string } as Card;
+    const wrongAreaCard = { ...makeCard("C1.2"), area: "Seksyen 99" };
 
     const adapted = adaptReply(
       makeReply({
@@ -189,6 +200,8 @@ describe("adaptReply citation resolution and numbering", () => {
           wrongCaptionCard,
           wrongLinkCard,
           wrongRevisionCard,
+          nonStringRevisionCard,
+          wrongAreaCard,
           makeCard("B1.5"),
         ],
         outro: ["Check the maps."],
@@ -201,9 +214,11 @@ describe("adaptReply citation resolution and numbering", () => {
       [1, "E1.3"],
       [2, "B1.5"],
     ]);
-    expect(adapted.missingSources).toHaveLength(5);
+    expect(adapted.missingSources).toHaveLength(7);
     expect(adapted.missingSources.map((m) => m.reason)).toEqual([
       "missing",
+      "conflict",
+      "conflict",
       "conflict",
       "conflict",
       "conflict",

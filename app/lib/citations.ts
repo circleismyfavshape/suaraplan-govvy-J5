@@ -147,12 +147,11 @@ export function resolveCardSource(raw: Partial<Card> | null | undefined, languag
     return { ok: false, rawId, reason: "missing" };
   }
 
-  const incomingRevision = typeof raw.plan_revision === "string" ? raw.plan_revision : PLAN_REVISION;
-  if (incomingRevision !== PLAN_REVISION) {
+  if (raw.plan_revision !== undefined && raw.plan_revision !== PLAN_REVISION) {
     return { ok: false, rawId, reason: "conflict" };
   }
 
-  const record = resolveFigure(rawId, incomingRevision);
+  const record = resolveFigure(rawId, PLAN_REVISION);
   if (!record || !isOfficialUrl(record.page_link)) {
     return { ok: false, rawId, reason: "missing" };
   }
@@ -176,15 +175,22 @@ export function resolveCardSource(raw: Partial<Card> | null | undefined, languag
   if (raw.page_count !== undefined && raw.page_count !== planDocument.pages) {
     return { ok: false, rawId, reason: "conflict" };
   }
+  if (raw.area !== undefined && raw.area !== record.area) {
+    return { ok: false, rawId, reason: "conflict" };
+  }
+  if (raw.theme !== undefined && raw.theme !== record.theme) {
+    return { ok: false, rawId, reason: "conflict" };
+  }
   if (
-    typeof raw.image === "string" &&
-    stripLeadingSlash(raw.image) !== stripLeadingSlash(record.image_file)
+    raw.image !== undefined &&
+    (typeof raw.image !== "string" || stripLeadingSlash(raw.image) !== stripLeadingSlash(record.image_file))
   ) {
     return { ok: false, rawId, reason: "conflict" };
   }
   if (
-    typeof raw.image_preview === "string" &&
-    stripLeadingSlash(raw.image_preview) !== stripLeadingSlash(record.image_preview)
+    raw.image_preview !== undefined &&
+    (typeof raw.image_preview !== "string" ||
+      stripLeadingSlash(raw.image_preview) !== stripLeadingSlash(record.image_preview))
   ) {
     return { ok: false, rawId, reason: "conflict" };
   }

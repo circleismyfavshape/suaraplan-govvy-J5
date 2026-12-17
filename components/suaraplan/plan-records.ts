@@ -18,7 +18,13 @@ export const themes = plan.themes as Record<string, { en: string; ms: string }>;
 export const sections = ["Seksyen 19", "Seksyen 51", "Seksyen 51A"];
 
 export function isOfficialUrl(url: unknown): url is string {
-  return typeof url === "string" && url.startsWith(OFFICIAL_ORIGIN);
+  if (typeof url !== "string" || !url.startsWith(OFFICIAL_ORIGIN)) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.origin === "https://www.mbpj.gov.my";
+  } catch {
+    return false;
+  }
 }
 
 export function resolveFigure(id: unknown, revision: string = PLAN_REVISION): PlanFigure | null {

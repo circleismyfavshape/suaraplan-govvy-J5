@@ -132,8 +132,12 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     const pdfLink = within(panel).getByRole("link", { name: /Open official PDF \(page 114\)/ });
     expect(pdfLink.getAttribute("href")).toBe(byId["E1.3"].page_link);
 
-    // Switch to Map viewer tab hosted inside Source details, test image fallback & retry
-    fireEvent.click(within(panel).getByRole("button", { name: "Map" }));
+    // Switch to Map viewer tab via keyboard ArrowRight — focus stays on the segment button
+    const detailsTab = within(panel).getByRole("button", { name: "Source details" });
+    detailsTab.focus();
+    fireEvent.keyDown(detailsTab, { key: "ArrowRight" });
+    const mapTab = within(panel).getByRole("button", { name: "Map" });
+    expect(document.activeElement).toBe(mapTab);
     const img = within(panel).getByRole("img", { name: new RegExp("Rajah E1\\.3") });
     expect(img.getAttribute("src")).toBe("/images/E1-3_pdfpage114_150dpi.jpg");
     fireEvent.error(img);
@@ -142,10 +146,11 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     fireEvent.click(within(panel).getByRole("button", { name: "Retry image" }));
     expect(within(panel).getByRole("img", { name: new RegExp("Rajah E1\\.3") })).toBeTruthy();
 
-    // Closing desktop panel via Escape restores focus to the initiating citation marker
+    // Closing desktop panel via Escape restores focus to the initiating marker without popping up its tooltip
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Source details" })).toBeNull();
     expect(document.activeElement).toBe(enMarker);
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
     // Ask equivalent question in Bahasa Malaysia
     fireEvent.input(box, { target: { value: "Taman permainan di Jalan 19/9 akan dibaiki ke?" } });
@@ -203,9 +208,17 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     expect(dialog.textContent).toContain("D-66");
     expect(dialog.textContent).toContain("PDF page 114 of 164");
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close source details" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Back to chat/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Source details" })).toBeNull());
     expect(document.activeElement).toBe(marker);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    // Opening Prepare feedback draft from the mobile dialog focuses the draft textarea instead of the citation marker
+    fireEvent.click(marker);
+    const reopened = await screen.findByRole("dialog", { name: "Source details" });
+    fireEvent.click(within(reopened).getByRole("button", { name: "Prepare feedback draft" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Source details" })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByLabelText(/Your observation/));
   });
 
   it("reuses citation numbers for repeated items, copies numbered official links, and exposes selectable text on clipboard failure", async () => {
@@ -309,6 +322,9 @@ describe("Inline citations, source previews, Source details, and copy answer", (
           }),
         );
       }
+      if (chatCall === 2) {
+        throw new TypeError("Failed to fetch");
+      }
       return Response.json(
         makeReply({
           outcome: "MATCH",
@@ -332,14 +348,15 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     expect(within(log).queryByText(/999/)).toBeNull();
     expect(within(log).queryByText(byId["B1.5"].caption_ms_exact)).toBeNull();
 
-    // Retry replaces the degraded answer in place without duplicating the resident question
+    // Retry fails once with network error, then secondary Retry replaces the degraded answer cleanly
     fireEvent.click(within(log).getByRole("button", { name: "Try again" }));
+    fireEvent.click(await within(log).findByRole("button", { name: "Retry" }));
     await waitFor(() =>
       expect(within(log).queryByText("Source details are unavailable for this part of the answer.")).toBeNull(),
     );
     expect(screen.getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
-    expect(within(log).getByRole("button", { name: "Source 1, map E1.3, PDF page 114" })).toBeTruthy();
-    expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(2);
+    expect(within(log).getAllByRole("button", { name: "Source 1, map E1.3, PDF page 114" })).toHaveLength(1);
+    expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(3);
   });
 
   it("labels AI explanations, reuses citation [1] across answer and points, and opens Source details", async () => {

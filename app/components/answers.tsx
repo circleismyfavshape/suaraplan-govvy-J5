@@ -175,8 +175,8 @@ export function Sheet({
   const resolved = proposal ?? fallbackAdapted?.proposal ?? null;
   if (!resolved) {
     return (
-      <div className="missing-source" role="status">
-        <p>{missingSourceMessage(language)}</p>
+      <div className="missing-source">
+        <p role="status">{missingSourceMessage(language)}</p>
       </div>
     );
   }
@@ -230,7 +230,9 @@ export function Sheet({
       )}
       {resolvedCard.difference && (
         <p className="why">
-          <b>{resolvedCard.difference_label}: </b>
+          <b>
+            {resolvedCard.difference_label || (language === "ms" ? "Bezanya" : "How it differs")}:{" "}
+          </b>
           {resolvedCard.difference}
         </p>
       )}
@@ -307,6 +309,10 @@ export function Answer({
   const w = WORDS[language];
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const fallbackField = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setCopyState("idle");
+  }, [adapted.copyText]);
 
   useEffect(() => {
     if (copyState !== "copied") return;
@@ -430,8 +436,8 @@ export function Answer({
         />
       ))}
       {adapted.missingSources.length > 0 && (
-        <div className="missing-source" role="status">
-          <p>{missingSourceMessage(language)}</p>
+        <div className="missing-source">
+          <p role="status">{missingSourceMessage(language)}</p>
           {onRetry && (
             <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={onRetry}>
               {w.retry}

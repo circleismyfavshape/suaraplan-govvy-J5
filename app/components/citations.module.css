@@ -30,7 +30,7 @@
 }
 
 .marker:hover,
-.marker[aria-expanded="true"] {
+.marker[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-foreground);
@@ -61,12 +61,12 @@
   font-weight: 400;
   line-height: var(--leading-body);
   text-align: start;
-  pointer-events: none;
+  transform: translateX(var(--preview-shift, 0px));
 }
 
-.previewAlignEnd {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
+.previewBelow {
+  inset-block-end: auto;
+  inset-block-start: calc(100% + var(--space-2));
 }
 
 .previewScope {
@@ -90,4 +90,10 @@
   color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 550;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker {
+    transition: none;
+  }
 }

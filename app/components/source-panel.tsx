@@ -33,14 +33,14 @@ export type SourcePanelProps = {
 const COPY = {
   en: {
     checkedBadge: "Checked source",
-    scopeBadge: "Map/page reference",
     detailsTab: "Source details",
     mapTab: "Map",
     detailsHeading: "Source details",
     mapHeading: "Proposal map",
     close: "Close",
     backToChat: "Back to chat",
-    closeLabel: "Close source details",
+    closeLabelDesktop: "Close source details",
+    closeLabelMobile: "Back to chat — close source details",
     viewLabel: "Source view",
     scopeLead: "Map-level evidence:",
     scopeBody:
@@ -63,14 +63,14 @@ const COPY = {
   },
   ms: {
     checkedBadge: "Sumber disemak",
-    scopeBadge: "Rujukan peta/halaman",
     detailsTab: "Butiran sumber",
     mapTab: "Peta",
     detailsHeading: "Butiran sumber",
     mapHeading: "Peta cadangan",
     close: "Tutup",
     backToChat: "Kembali",
-    closeLabel: "Tutup butiran sumber",
+    closeLabelDesktop: "Tutup butiran sumber",
+    closeLabelMobile: "Kembali — tutup butiran sumber",
     viewLabel: "Paparan sumber",
     scopeLead: "Bukti tahap peta:",
     scopeBody:
@@ -93,6 +93,12 @@ const COPY = {
     retryImage: "Cuba muat semula peta",
   },
 } as const;
+
+export function restoreFocusToOpener(opener: HTMLElement | null) {
+  if (!opener || !opener.isConnected) return;
+  opener.dataset.suppressPreview = "1";
+  opener.focus({ preventScroll: true });
+}
 
 function useIsNarrowViewport() {
   const [narrow, setNarrow] = useState(() =>
@@ -128,11 +134,6 @@ function PanelContent({
   const [imageError, setImageError] = useState(false);
   const [imageAttempt, setImageAttempt] = useState(0);
 
-  useEffect(() => {
-    setImageError(false);
-    setImageAttempt(0);
-  }, [source.key]);
-
   const officialHref = isOfficialUrl(source.pageLink) ? source.pageLink : null;
   const heading = tab === "map" ? t.mapHeading : t.detailsHeading;
 
@@ -164,7 +165,7 @@ function PanelContent({
             size="sm"
             type="button"
             className={styles.closeButton}
-            aria-label={t.closeLabel}
+            aria-label={narrow ? t.closeLabelMobile : t.closeLabelDesktop}
             onClick={onClose}
           >
             {narrow ? (
@@ -181,6 +182,7 @@ function PanelContent({
           </Button>
         </div>
         <SegmentedControl
+          className={styles.viewSwitch}
           label={t.viewLabel}
           fullWidth
           value={tab}
@@ -192,7 +194,7 @@ function PanelContent({
         />
       </header>
 
-      <div className={styles.body} lang={language}>
+      <div className={styles.body}>
         {tab === "details" ? (
           <>
             <div className={styles.scopeNotice}>
@@ -269,8 +271,10 @@ function PanelContent({
           <>
             <div className={styles.mapFrame}>
               {imageError ? (
-                <div className={styles.mapFallback} role="status">
-                  <p className={styles.mapFallbackTitle}>{t.imageFailed}</p>
+                <div className={styles.mapFallback}>
+                  <p className={styles.mapFallbackTitle} role="status">
+                    {t.imageFailed}
+                  </p>
                   <p className={styles.mapFallbackCaption} lang="ms">
                     {source.caption}
                   </p>
@@ -345,18 +349,24 @@ export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }:
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
 
+  // Move focus to the desktop panel when opened or switched to a different source — not on tab switches.
   useEffect(() => {
     if (narrow) return;
     panelRef.current?.focus({ preventScroll: true });
+  }, [narrow, state.source.key]);
+
+  // Dismiss desktop panel on Escape only if no modal or tooltip already handled it.
+  useEffect(() => {
+    if (narrow) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open], [role="dialog"]')) return;
+      event.preventDefault();
+      onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [narrow, state.source.key, state.tab, onClose]);
+  }, [narrow, onClose]);
 
   if (narrow) {
     return (
@@ -370,13 +380,15 @@ export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }:
           <Dialog.Overlay className={styles.overlay} />
           <Dialog.Content
             className={styles.dialog}
+            lang={state.language}
             aria-describedby={undefined}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              openerRef.current?.focus({ preventScroll: true });
+              restoreFocusToOpener(openerRef.current);
             }}
           >
             <PanelContent
+              key={state.source.key}
               state={state}
               titleId={titleId}
               narrow
@@ -394,11 +406,13 @@ export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }:
     <section
       ref={panelRef}
       className={styles.panel}
+      lang={state.language}
       aria-labelledby={titleId}
       tabIndex={-1}
       data-source-panel="open"
     >
       <PanelContent
+        key={state.source.key}
         state={state}
         titleId={titleId}
         narrow={false}

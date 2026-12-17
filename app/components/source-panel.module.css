@@ -80,6 +80,16 @@
   min-height: 44px;
 }
 
+.viewSwitch button {
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .officialLink {
+    transition: none;
+  }
+}
+
 .body {
   overflow-y: auto;
   overflow-x: hidden;

@@ -35,12 +35,17 @@ import {
   type Figure,
   type Send,
 } from "../lib/plan";
-import type { SourceReference } from "../lib/citations";
+import { resolveCardSource, type SourceReference } from "../lib/citations";
 import { ResidentIntro, LocalMaps, Examples } from "./questions";
 import { Tour } from "./tour";
 import { PlanNotes, Waveform } from "./plan-view";
 import { Answer, Feedback, Sheet, Viewer } from "./answers";
-import { SourcePanel, type SourcePanelState, type SourcePanelTab } from "./source-panel";
+import {
+  SourcePanel,
+  restoreFocusToOpener,
+  type SourcePanelState,
+  type SourcePanelTab,
+} from "./source-panel";
 import { Composer } from "./composer";
 
 export function ResidentApp() {
@@ -59,8 +64,20 @@ export function ResidentApp() {
   const [convState, dispatch] = useReducer(transitionConversation, undefined, createConversationState);
   const history = useRef<Message[]>([]);
   const answerRequests = useRef<
-    Map<number, { messages: Message[]; operation: PendingOperation; userTurnId: number }>
+    Map<
+      number,
+      {
+        messages: Message[];
+        operation: PendingOperation;
+        userTurnId: number;
+        assistantHistoryIndex: number;
+      }
+    >
   >(new Map());
+  const failedRetryTarget = useRef<{
+    replaceAnswerId?: number;
+    requestMessages?: Message[];
+  } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const conversation = useRef<StickToBottomContext>(null);
   const nextTurnId = useRef(1);
@@ -172,6 +189,7 @@ export function ResidentApp() {
     const controller = new AbortController();
     const snapshot = (requestMessages ?? history.current).map((message) => ({ ...message }));
     activeRequest.current = { id: requestId, controller };
+    failedRetryTarget.current = null;
     dispatch({ type: "start", requestId, turnId, operation });
     clearDelayTimer();
     delayTimer.current = setTimeout(() => {
@@ -198,15 +216,22 @@ export function ResidentApp() {
         asked: !!reply.question || reply.proposals.length > 1,
       };
       if (replaceAnswerId !== undefined) {
-        if (history.current.at(-1)?.role === "assistant") {
-          history.current[history.current.length - 1] = assistantMessage;
+        const existing = answerRequests.current.get(replaceAnswerId);
+        let assistantHistoryIndex = existing?.assistantHistoryIndex ?? -1;
+        if (
+          assistantHistoryIndex >= 0 &&
+          assistantHistoryIndex < history.current.length &&
+          history.current[assistantHistoryIndex].role === "assistant"
+        ) {
+          history.current[assistantHistoryIndex] = assistantMessage;
         } else {
-          history.current.push(assistantMessage);
+          assistantHistoryIndex = history.current.push(assistantMessage) - 1;
         }
         answerRequests.current.set(replaceAnswerId, {
           messages: snapshot,
           operation,
           userTurnId: turnId,
+          assistantHistoryIndex,
         });
         setTurns((old) =>
           old.map((turn) =>
@@ -214,12 +239,13 @@ export function ResidentApp() {
           ),
         );
       } else {
-        history.current.push(assistantMessage);
+        const assistantHistoryIndex = history.current.push(assistantMessage) - 1;
         const answerId = nextTurnId.current++;
         answerRequests.current.set(answerId, {
           messages: snapshot,
           operation,
           userTurnId: turnId,
+          assistantHistoryIndex,
         });
         setTurns((old) => [...old, { id: answerId, kind: "answer", reply, concern }]);
       }
@@ -229,6 +255,8 @@ export function ResidentApp() {
       if (activeRequest.current?.id !== requestId) return;
       clearDelayTimer();
       activeRequest.current = null;
+      failedRetryTarget.current =
+        replaceAnswerId !== undefined ? { replaceAnswerId, requestMessages: snapshot } : null;
       const message =
         error instanceof Error && !(error instanceof TypeError)
           ? error.message
@@ -239,7 +267,13 @@ export function ResidentApp() {
 
   function retry() {
     if (activeRequest.current || convState.request.phase !== "failed") return;
-    void startRequest(convState.request.turnId, convState.request.operation);
+    const target = failedRetryTarget.current;
+    void startRequest(
+      convState.request.turnId,
+      convState.request.operation,
+      target?.replaceAnswerId,
+      target?.requestMessages,
+    );
   }
 
   function retryAnswer(answerTurnId: number) {
@@ -273,9 +307,8 @@ export function ResidentApp() {
 
   const closeSourcePanel = useCallback(() => {
     setSourcePanel(null);
-    const opener = sourceOpener.current;
-    if (opener && opener.isConnected && !window.matchMedia("(max-width: 1023px)").matches) {
-      opener.focus({ preventScroll: true });
+    if (!window.matchMedia("(max-width: 1023px)").matches) {
+      restoreFocusToOpener(sourceOpener.current);
     }
   }, []);
 
@@ -293,6 +326,10 @@ export function ResidentApp() {
   };
   function navigate(next: ResidentView) {
     if (view === next) return;
+    if (next !== "ask") {
+      setSourcePanel(null);
+      sourceOpener.current = null;
+    }
     setView(next);
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
@@ -307,7 +344,7 @@ export function ResidentApp() {
     activeSourceKey: sourcePanel?.source.key,
   };
   const latest = turns.findLast((t) => t.kind !== "user");
-  const cards =
+  const rawCards =
     latest?.kind === "browse"
       ? [latest.card]
       : latest?.kind === "answer"
@@ -315,11 +352,19 @@ export function ResidentApp() {
           ? [latest.reply.explain.source]
           : latest.reply.proposals
         : [];
+  const cards = rawCards.flatMap((candidate) => {
+    const resolved = resolveCardSource(
+      candidate,
+      latest?.kind === "answer" ? latest.reply.language : "en",
+    );
+    return resolved.ok ? [resolved.card] : [];
+  });
   function reset() {
     resetConfirmed.current = true;
     clearDelayTimer();
     activeRequest.current?.controller.abort();
     activeRequest.current = null;
+    failedRetryTarget.current = null;
     setConfirmReset(false);
     setText("");
     setComposerKey((key) => key + 1);
@@ -491,10 +536,11 @@ export function ResidentApp() {
           onTabChange={(tab) => setSourcePanel((current) => (current ? { ...current, tab } : null))}
           onClose={closeSourcePanel}
           onDraft={(value) => {
-            actions.draft(value);
             if (window.matchMedia("(max-width: 1023px)").matches) {
+              sourceOpener.current = null;
               setSourcePanel(null);
             }
+            actions.draft(value);
           }}
         />
       )}
