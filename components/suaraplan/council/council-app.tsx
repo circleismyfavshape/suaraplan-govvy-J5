@@ -1,55 +1,78 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Menu } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, FileText, LayoutDashboard, Map, MessageSquareText, Printer, RotateCcw } from "lucide-react";
 import { getBriefing, getPulse, resetDemo } from "@/app/lib/api";
 import type { Briefing, FeedbackForm, Language, Pulse } from "@/app/lib/plan";
+import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { BrandMark } from "../brand-mark";
-import { figures } from "../plan-records";
+import { LinkButton } from "../link-button";
+import { figures, planDocument } from "../plan-records";
 import { samplePulse, templateBriefing } from "./sample-data";
 import { buildIssues, clock } from "./model";
-import { MapsPage, ReportPage, SummaryPage, type PageProps } from "./pages";
+import { MapsPage, ReportPage, type PageProps } from "./pages";
+import { SummaryPage } from "./summary";
 import { FeedbackPage } from "./feedback";
 import { MapPanel } from "./map-panel";
 import styles from "./council.module.css";
 
-export type Page = "summary" | "feedback" | "maps" | "report";
-const PAGES: Array<{ page: Page; label: string; title: string }> = [
-  { page: "summary", label: "Summary", title: "Briefing for planning officers" },
-  { page: "feedback", label: "Feedback", title: "What residents sent" },
-  { page: "maps", label: "Maps", title: "The plan's 18 maps" },
-  { page: "report", label: "Report", title: "Report to print or send" },
-];
+const PAGES = [
+  { page: "summary", label: "Overview", title: "Council overview", icon: LayoutDashboard },
+  { page: "feedback", label: "Feedback", title: "Resident feedback", icon: MessageSquareText },
+  { page: "maps", label: "Maps", title: "Proposal maps", icon: Map },
+  { page: "report", label: "Report", title: "Council report", icon: FileText },
+] as const;
 
-/* --------------------------------------------------------------- routing */
-
-type Route = { page: Page; open?: string };
-function parse(hash: string): Route {
+function parseRoute(hash: string) {
   const [path, query] = hash.replace(/^#\/?/, "").split("?");
-  const page = PAGES.find(p => p.page === path)?.page ?? "summary";
-  const open = new URLSearchParams(query).get("open") ?? undefined;
-  return { page, open: open && figures.some(f => f.id === open) ? open : undefined };
+  const current = PAGES.find(p => p.page === path) ?? PAGES[0];
+  const filters = new URLSearchParams(query);
+  const open = figures.find(f => f.id === filters.get("open"))?.id;
+  filters.delete("open");
+  return { current, open, filters };
 }
+
 function useRoute() {
-  const [route, setRoute] = useState<Route>({ page: "summary" });
+  const [route, setRoute] = useState(() => parseRoute(""));
+  const openedHere = useRef(false);
   useEffect(() => {
-    const read = () => setRoute(parse(location.hash));
+    const read = () => {
+      const next = parseRoute(location.hash);
+      if (!next.open) openedHere.current = false;
+      setRoute(next);
+    };
     read();
     addEventListener("hashchange", read);
     return () => removeEventListener("hashchange", read);
   }, []);
-  const go = useCallback((page: Page, open?: string) => {
-    location.hash = `/${page}${open ? `?open=${open}` : ""}`;
-  }, []);
-  return { route, go };
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [route.current]);
+
+  function openMap(id?: string) {
+    const params = new URLSearchParams(route.filters);
+    if (id) params.set("open", id);
+    const hash = `#/${route.current.page}${params.size ? "?" + params : ""}`;
+    if (id) {
+      openedHere.current = true;
+      location.hash = hash;
+    } else if (openedHere.current) {
+      history.back();
+    } else {
+      // A shared map link has no council page to go back to.
+      location.replace(hash);
+    }
+  }
+  return { ...route, openMap };
 }
 
-/* ------------------------------------------------------------------ data */
+type Source = "loading" | "live" | "counts" | "sample" | "preview";
 
-type Source = "loading" | "live" | "counts" | "sample";
+// An isolated development preview leaves the local demo free for testing real submissions.
+function previewSamples() {
+  return process.env.NODE_ENV === "development" && new URLSearchParams(location.search).get("sample") === "1";
+}
 const REFRESH_MS = 15000;
 
 /**
@@ -59,24 +82,34 @@ const REFRESH_MS = 15000;
  * if nothing live ever loads, clearly labelled sample data keeps the layout readable.
  */
 function useCouncilData(language: Language, version: number) {
-  const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number }>({ source: "loading", at: 0 });
+  const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number; stale?: boolean }>({ source: "loading", at: 0 });
   const [tick, setTick] = useState(0);
   const live = useRef(false);
   useEffect(() => {
+    if (previewSamples()) return;
     const refresh = () => document.visibilityState === "visible" && setTick(t => t + 1);
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
-    return () => (clearInterval(timer), document.removeEventListener("visibilitychange", refresh));
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
   useEffect(() => {
-    const controller = new AbortController();
-    const sample = () => {
-      if (live.current) return;
+    const sample = (source: "sample" | "preview" = "sample") => {
+      if (live.current) {
+        setData(last => ({ ...last, stale: true }));
+        return;
+      }
       const pulse = samplePulse();
-      setData({ pulse, briefing: templateBriefing(pulse, language), source: "sample", at: Date.now() });
+      setData({ pulse, briefing: templateBriefing(pulse, language), source, at: Date.now() });
     };
+    if (previewSamples()) return sample("preview");
+
+    const controller = new AbortController();
     getBriefing(language, controller.signal)
       .then(briefing => {
+        if (controller.signal.aborted) return;
         if (!briefing.pulse?.live) return sample();
         live.current = true;
         setData({ pulse: briefing.pulse, briefing, source: "live", at: Date.now() });
@@ -85,6 +118,7 @@ function useCouncilData(language: Language, version: number) {
         if (controller.signal.aborted) return;
         getPulse(controller.signal).then(
           pulse => {
+            if (controller.signal.aborted) return;
             if (!pulse.live) return sample();
             live.current = true;
             setData({ pulse, briefing: templateBriefing(pulse, language), source: "counts", at: Date.now() });
@@ -98,95 +132,92 @@ function useCouncilData(language: Language, version: number) {
 }
 
 /** References of feedback that arrived after the page opened, so the officer can see what is new. */
-function useArrivals(forms: FeedbackForm[], loaded: boolean) {
-  const seen = useRef<Set<string> | null>(null);
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+function useArrivals(forms: FeedbackForm[], source: Source) {
+  const [initial, setInitial] = useState<Set<string>>();
   useEffect(() => {
-    if (!loaded) return;
-    if (!seen.current) {
-      seen.current = new Set(forms.map(f => f.reference));
-      return;
-    }
-    const arrived = forms.filter(f => !seen.current!.has(f.reference)).map(f => f.reference);
-    if (!arrived.length) return;
-    arrived.forEach(ref => seen.current!.add(ref));
-    setFresh(prev => new Set([...prev, ...arrived]));
-  }, [forms, loaded]);
-  return fresh;
+    if (source === "live" && !initial) setInitial(new Set(forms.map(form => form.reference)));
+  }, [forms, source, initial]);
+  return new Set(forms.map(form => form.reference).filter(ref => initial && !initial.has(ref)));
 }
-
-/* ------------------------------------------------------------------- app */
 
 export function CouncilApp() {
   const [language, setLanguage] = useState<Language>("en");
   const [version, setVersion] = useState(0);
-  const { route, go } = useRoute();
+  const { current, open, openMap, filters } = useRoute();
   const data = useCouncilData(language, version);
-  const [navOpen, setNavOpen] = useState(false);
-  const issues = useMemo(() => (data.pulse ? buildIssues(data.pulse, data.briefing, language) : []), [data.pulse, data.briefing, language]);
-  const forms = useMemo(() => data.pulse?.forms ?? [], [data.pulse]);
-  const fresh = useArrivals(forms, data.source !== "loading");
-  const current = PAGES.find(p => p.page === route.page)!;
-  useEffect(() => setNavOpen(false), [route.page]);
+  const { pulse, source, at, stale } = data;
+  const briefing = data.briefing?.language === language ? data.briefing : undefined;
+  const issues = useMemo(() => pulse ? buildIssues(pulse, briefing, language) : [], [pulse, briefing, language]);
+  const forms = pulse?.forms ?? [];
+  const fresh = useArrivals(forms, source);
+  const sample = source === "sample" || source === "preview";
+  const props: PageProps | undefined = pulse && { issues, forms, pulse, briefing, language, openMap, sample, fresh };
 
   async function reset() {
     await resetDemo();
-    go("summary");
+    location.hash = "/summary";
     setVersion(v => v + 1);
   }
 
-  const props: PageProps = { issues, forms, pulse: data.pulse, briefing: data.briefing, language, go, route, loading: data.source === "loading", source: data.source, fresh };
-
   return (
     <div className={styles.app}>
-      <aside className={styles.rail} data-open={navOpen || undefined} aria-label="Council view">
-        <a href="/" className={styles.brand}><BrandMark size={18} />SuaraPlan</a>
-        <p className={styles.railPlan}>MBPJ draft plan for Seksyen 19, 51 and 51A</p>
-        <nav className={styles.nav}>
-          {PAGES.map(({ page, label }) => (
-            <a key={page} href={`#/${page}`} aria-current={route.page === page ? "page" : undefined}>
-              {label}
-              {page === "feedback" && forms.length > 0 && <span>{fresh.size ? `${fresh.size} new` : forms.length}</span>}
+      <aside className={styles.rail} aria-label="Council view">
+        <a href="/" className={styles.brand}><BrandMark size={22} />SuaraPlan</a>
+        <div className={styles.plan}>
+          <a href={planDocument.pdf} target="_blank" rel="noreferrer">MBPJ draft plan <ArrowUpRight size={15} /></a>
+          <p>Seksyen 19, 51 and 51A</p>
+        </div>
+        <nav className={styles.nav} aria-label="Council pages">
+          {PAGES.map(({ page, label, icon: Icon }) => (
+            <a key={page} href={`#/${page}`} aria-current={current.page === page ? "page" : undefined}>
+              <Icon size={18} />{label}
+              {page === "feedback" && !!pulse?.feedback_total && (
+                <span>{fresh.size ? `${fresh.size} new` : pulse.feedback_total}</span>
+              )}
             </a>
           ))}
         </nav>
         <div className={styles.railFoot}>
-          <p>Officers see what residents said and their section, never who they are.</p>
-          <p>The consultation closed on 27 Oct 2025. This is a historical example.</p>
-          <ResetDemo onReset={reset} />
+          <p>Consultation closed on 27 Oct 2025. This demo uses the historical plan.</p>
+          {pulse && !sample && <ResetDemo onReset={reset} />}
         </div>
       </aside>
-      {navOpen && <button type="button" className={styles.scrim} aria-label="Close menu" onClick={() => setNavOpen(false)} />}
 
-      <div className={styles.work}>
+      <main className={styles.work}>
         <header className={styles.top}>
-          <button type="button" className={styles.menuButton} aria-label="Open menu" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
           <div>
             <h1>{current.title}</h1>
-            {data.at > 0 && <p>Updated {clock(data.at)}{data.source === "live" || data.source === "counts" ? ". New feedback appears on its own." : ""}</p>}
+            <p className={styles.status} data-stale={stale || sample}>
+              {sample && "Sample data · "}
+              {source === "preview" ? (
+                <a className={styles.link} href="/council">Exit preview</a>
+              ) : (
+                <span>{stale && "Refresh failed · "}{at ? `Updated ${clock(at)}` : "Loading feedback…"}</span>
+              )}
+            </p>
           </div>
-          <SegmentedControl label="Language of the summaries" options={[{ value: "en", label: "EN" }, { value: "ms", label: "BM" }]} value={language}
-            onValueChange={value => setLanguage(value as Language)} />
+          <SegmentedControl label="Language of the summaries" options={[{ value: "en", label: "EN" }, { value: "ms", label: "BM" }]}
+            value={language} onValueChange={value => setLanguage(value as Language)} />
+          {current.page === "report" ? (
+            <Button size="sm" disabled={!pulse} onClick={() => window.print()}><Printer size={16} /> Print or save PDF</Button>
+          ) : (
+            <LinkButton size="sm" className={styles.reportLink} href="#/report"><FileText size={16} /> View report</LinkButton>
+          )}
         </header>
 
-        {data.source === "sample" && (
-          <p className={styles.sampleNote} role="note"><b>Sample data.</b> The live feedback couldn&apos;t be loaded, so every number here is made up to show the layout.</p>
+        {source === "sample" && <p className={styles.notice} role="note">Couldn’t load the council data. All counts and comments below are examples.</p>}
+        {source === "counts" && <p className={styles.notice} role="note">Showing counts only. We’ll retry the full briefing automatically.</p>}
+        {!props ? <p role="status" className={styles.empty}>Loading council data…</p> : (
+          <>
+            {current.page === "summary" && <SummaryPage {...props} />}
+            {current.page === "feedback" && <FeedbackPage {...props} filters={filters} />}
+            {current.page === "maps" && <MapsPage {...props} />}
+            {current.page === "report" && <ReportPage {...props} />}
+          </>
         )}
+      </main>
 
-        <main className={styles.content}>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={route.page} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              transition={{ duration: motionTokens.duration.fast }}>
-              {route.page === "summary" && <SummaryPage {...props} />}
-              {route.page === "feedback" && <FeedbackPage {...props} />}
-              {route.page === "maps" && <MapsPage {...props} />}
-              {route.page === "report" && <ReportPage {...props} />}
-            </motion.div>
-          </AnimatePresence>
-        </main>
-      </div>
-
-      <MapPanel {...props} onClose={() => go(route.page)} />
+      {open && props && <MapPanel key={open} {...props} id={open} onClose={() => openMap()} />}
     </div>
   );
 }
@@ -215,6 +246,7 @@ function ResetDemo({ onReset }: { onReset: () => Promise<void> }) {
   }
   return (
     <button type="button" className={styles.resetButton} onClick={() => setState("asking")}>
+      <RotateCcw size={14} />
       {state === "done" ? "Demo reset" : state === "failed" ? "Reset failed, try again" : "Reset demo"}
     </button>
   );

@@ -40,6 +40,8 @@ const TEMPLATE = {
   en: {
     headline: { concern: (t: string) => `Most feedback on this map is a concern, mainly about ${t}.`, question: (t: string) => `Residents mostly have questions about this map, mainly about ${t}.`, support: (t: string) => `Most feedback on this map supports it, with ${t} mentioned most.` },
     action: { concern: (t: string) => `Address the concern about ${t} at the next public session and in the response report.`, question: (t: string) => `Publish a plain explanation of this proposal, starting with ${t}.`, support: () => "Record the support in the response report." },
+    mixed: "No single view accounts for a majority of the feedback on this map.",
+    mixedAction: "Review the different views together before drafting a response.",
     asksOnly: "Residents have asked about this map, but nobody has sent feedback on it yet.",
     asksAction: "Check that the plan's explanation of this map is easy to follow.",
     general: "residents' views",
@@ -47,6 +49,8 @@ const TEMPLATE = {
   ms: {
     headline: { concern: (t: string) => `Kebanyakan maklum balas tentang peta ini ialah kebimbangan, terutamanya tentang ${t}.`, question: (t: string) => `Penduduk kebanyakannya ada soalan tentang peta ini, terutamanya tentang ${t}.`, support: (t: string) => `Kebanyakan maklum balas menyokong peta ini, dan ${t} paling banyak disebut.` },
     action: { concern: (t: string) => `Tangani kebimbangan tentang ${t} dalam sesi awam akan datang dan laporan maklum balas.`, question: (t: string) => `Terbitkan penjelasan mudah tentang cadangan ini, bermula dengan ${t}.`, support: () => "Catat sokongan ini dalam laporan maklum balas." },
+    mixed: "Tiada satu pendirian yang mewakili majoriti maklum balas tentang peta ini.",
+    mixedAction: "Teliti pandangan yang berbeza sebelum menyediakan jawapan.",
     asksOnly: "Penduduk bertanya tentang peta ini, tetapi belum ada yang menghantar maklum balas.",
     asksAction: "Pastikan penjelasan pelan tentang peta ini mudah difahami.",
     general: "pandangan penduduk",
@@ -71,7 +75,9 @@ export function buildIssues(pulse: Pulse, briefing: Briefing | undefined, langua
       const lead = leadOf(stance);
       const words = TEMPLATE[language];
       const topic = tags[0] ? tagLabel(tags[0].tag, language, labels).toLowerCase() : words.general;
-      const ai = written.get(row.id);
+      const summary = written.get(row.id);
+      // The fallback template breaks ties for ranking. That doesn't establish a majority.
+      const mixed = views > 0 && stance[lead] <= views / 2 && !(summary && briefing?.ai);
       const record = figure(row.id);
       return {
         id: row.id,
@@ -86,9 +92,9 @@ export function buildIssues(pulse: Pulse, briefing: Briefing | undefined, langua
         tags,
         forms: forms.filter(f => f.proposal_id === row.id),
         lastActivity: Math.max(row.updated ?? 0, fb?.updated ?? 0) * 1000,
-        headline: ai?.headline ?? (views ? words.headline[lead](topic) : words.asksOnly),
-        action: ai?.action ?? (views ? words.action[lead](topic) : words.asksAction),
-        ai: Boolean(ai && briefing?.ai),
+        headline: mixed ? words.mixed : summary?.headline ?? (views ? words.headline[lead](topic) : words.asksOnly),
+        action: mixed ? words.mixedAction : summary?.action ?? (views ? words.action[lead](topic) : words.asksAction),
+        ai: Boolean(summary && briefing?.ai),
       };
     })
     .sort((a, b) => b.views - a.views || b.stance.concern - a.stance.concern || b.asks - a.asks);
@@ -112,12 +118,29 @@ export function totals(pulse?: Pulse) {
   };
 }
 
+/** A factual lead for the overview and printout when the model is unavailable. */
+export function overviewText(
+  { topics, views }: ReturnType<typeof totals>,
+  briefing: Briefing | undefined,
+  language: Language,
+  labels = ISSUE_TAGS,
+) {
+  if (briefing?.ai && briefing.language === language && briefing.overview) return briefing.overview;
+  if (!views || !topics[0]?.[1]) return "";
+  const [tag, count] = topics[0];
+  const topic = tagLabel(tag, language, labels).toLowerCase();
+  if (language === "ms") return `Penduduk menyebut ${topic} dalam ${count} daripada ${views} maklum balas.`;
+  if (views === 1) return `The first response is about ${topic}.`;
+  return `Residents mentioned ${topic} in ${count} of ${views} responses.`;
+}
+
 /** Plain text an officer can paste into an email or a minute for the people in charge. */
 export function briefingText(issue: Issue, language: Language) {
   const lines = [
     `Rajah ${issue.id}: ${issue.title}`,
     `${issue.section}, page ${issue.page} of the draft plan: ${pageLink(issue.page)}`,
-    `${issue.views} pieces of feedback (${STANCES.map(s => `${issue.stance[s]} ${STANCE_LABEL[s].toLowerCase()}`).join(", ")}), ${issue.asks} questions`,
+    `Feedback (${issue.views}): ${STANCES.map(s => `${issue.stance[s]} ${STANCE_LABEL[s].toLowerCase()}`).join(", ")}`,
+    `Chat questions: ${issue.asks}`,
     issue.tags.length ? `Topics: ${issue.tags.map(t => `${tagLabel(t.tag, language)} (${t.count})`).join(", ")}` : "",
     `Summary: ${issue.headline}`,
     `Suggested next step: ${issue.action}`,
@@ -132,6 +155,7 @@ const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 export function ago(ms: number, now = Date.now()) {
   if (!ms) return "No activity";
   const minutes = Math.round((ms - now) / 60000);
+  if (minutes === 0) return "Just now";
   if (Math.abs(minutes) < 60) return RELATIVE.format(minutes, "minute");
   const hours = Math.round(minutes / 60);
   if (Math.abs(hours) < 48) return RELATIVE.format(hours, "hour");

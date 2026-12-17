@@ -32,8 +32,8 @@ const SAMPLE_ASKS: Record<string, number> = { "B1.3": 21, "E1.3": 14, "H1.2": 11
 const SAMPLE_FORMS: Array<[string, Stance, Language, string, string, string, number]> = [
   ["B1.3", "concern", "ms", "traffic", "Seksyen 51A", "Simpang ini sudah sesak waktu pagi. Kalau jalan dilebarkan, bagaimana dengan laluan pejalan kaki?", 2],
   ["E1.3", "concern", "en", "parking", "Seksyen 19", "Parking near the playground is already full in the evenings.", 5],
-  ["E1.3", "support", "ms", "green", "Seksyen 19", "Bagus, buaian lama sudah rosak. Tolong tambah pokok untuk teduhan.", 30],
   ["H1.2", "question", "en", "transit", "Seksyen 51", "Will there be a covered walkway from the station to the shops?", 26],
+  ["E1.3", "support", "ms", "green", "Seksyen 19", "Bagus, buaian lama sudah rosak. Tolong tambah pokok untuk teduhan.", 30],
 ];
 const SAMPLE_HOURS_AGO: Record<string, number> = { "B1.3": 2, "E1.3": 5, "H1.2": 26, "C1.1": 50, "A1.3": 74, "B1.5": 30, "E1.1": 120 };
 
