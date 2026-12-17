@@ -64,20 +64,21 @@ These are the features the demo is built around. Keep them working when you chan
 | **Ask in BM, English or a mix** | SuaraPlan picks one of the 18 maps and shows the council's map, caption, printed page and a link to that page of the PDF. Unclear questions get one short clarifying question instead of a guess. | `app/components/resident-app.tsx`, `answers.tsx` |
 | **Voice in both languages** | Tap **Speak** and talk in English or BM. The browser's own speech recognition is used first; where it's missing or refuses, the audio goes to Amazon Transcribe. | `app/components/composer.tsx`, `app/lib/transcribe.ts` |
 | **Plain-language follow-ups** | "Explain it more simply" or "how much will it cost?" gets 3 to 5 points taken from that map's own record, with the map and page kept beside the answer. | `POST /chat`, outcome `EXPLAIN` |
-| **Send feedback to the council** | **This is the one: give feedback on this map** opens a form with the document, map, page and link filled in. The resident picks support, concern or question, writes in their own words and taps **Send to the council**. They get a reference such as `SP-3F9A1C` and the topic it was filed under, and it shows up in the council view within seconds. **The council hears you, never who you are:** only the resident's section goes with it, and phone numbers, MyKad numbers and emails typed into the words are removed before saving. The text can still be copied. | `app/components/answers.tsx`, `POST /feedback` |
+| **Send feedback to the council** | **This is the one: give feedback on this map** opens a form with the document, map, page and link filled in. The resident picks support, concern or question, writes in their own words and taps **Send to the council**. They get a reference such as `SP-3F9A1C` and the topic it was filed under, and it shows up in the council view the next time an officer opens it. **The council hears you, never who you are:** only the resident's section goes with it, and phone numbers, MyKad numbers and emails typed into the words are removed before saving. The text can still be copied. | `app/components/answers.tsx`, `POST /feedback` |
 
 ### For the council
 
 | Feature | What it does |
 | --- | --- |
-| **Live updates** | The view refreshes every 15 seconds while it is open. New feedback raises a notice, gets a "New" mark and a count beside **Feedback** in the menu. |
-| **Overview** | Feedback from residents, share of concerns, questions asked and open issues; the issues that need attention first; the latest feedback; what residents raise most, by topic. |
-| **Feedback** | Every resident's form, newest first: stance, their section, their words, the map and the topic, filtered by stance, section, topic or words. Never a name, MyKad, phone number or address. |
-| **AI summary** | A one-line summary of all feedback so far, in English or BM, written by the model from the counts only. If the AI is unavailable, a template summary from the same counts is shown and labelled as such. |
-| **Issues, Maps, Activity, Report** | Every map residents raise, with stance, topics, the residents' feedback on it, a suggested next step, a status and notes, and a printable report. |
-| **Reset demo** | Deletes every question count, feedback form, status and note, for everyone, after a confirmation, so a demo starts clean. |
+| **Summary** | One sentence on what residents are raising most, the numbers behind it in words, where residents stand (concern, question, support), the topics they raise as a ranked list, and the maps they talk about most with a resident's own words beside each. |
+| **Feedback** | Every resident's feedback, newest first: their words, stance, section, the map and the topic, filtered by stance, section, topic or words. Never a name, MyKad, phone number or address. |
+| **Maps** | All 18 of the plan's maps by theme, with how much each has heard from residents. Open any map for its summary, a suggested next step, the residents' words and its page in the plan. |
+| **Copy for the team** | Each map puts everything above into plain text for an email or a minute, so the officer can take it to the people in charge. Following up happens outside SuaraPlan. |
+| **Report** | One printable page, or a PDF to send: the summary, topics, the busiest maps and what residents said. |
+| **AI summary** | Summary sentences are written by the model from the counts only, in English or BM, and labelled. If the AI is unavailable, template sentences from the same counts are used. |
+| **Reset demo** | Deletes every question count and piece of feedback, for everyone, after a confirmation, so a demo starts clean. |
 
-The council view is at `/council` (`components/suaraplan/council/`).
+The council view loads once when it opens; reloading the page shows new feedback. The council view is at `/council` (`components/suaraplan/council/`).
 
 ### The landing page
 
@@ -162,7 +163,7 @@ The browser sends the map, the stance, the language, the resident's words and th
 
 ### The council view (`GET /briefing`, `POST /reset`)
 
-The briefing returns the counts and the newest 200 forms in one response, and the council view fetches it again every 15 seconds while it is visible. **Reset demo** calls `POST /reset`, which deletes every item in the table.
+The briefing returns the counts and the newest 200 forms in one response. The council view fetches it once when it opens; reloading the page shows anything new. **Reset demo** calls `POST /reset`, which deletes every item in the table.
 
 ### The council briefing (`GET /briefing?lang=en|ms`)
 
@@ -350,7 +351,7 @@ The upload order is deliberate: new assets first, then every page whatever its s
 - **One plan.** SuaraPlan covers the 18 proposal maps of this one MBPJ draft. Other plans need their own catalogue, built the same way from their PDF.
 - **Closed consultation.** Feedback goes to SuaraPlan's council view, not to MBPJ. The real consultation closed on 27 October 2025.
 - **Resident sign-up is simulated.** Joining asks for a phone code, an address, a MyKad number and two photos, but it all runs in the browser: the demo code is 246810, the MyKad number is only checked for a valid format and date, and the photos are never uploaded. Only a first name, a section and a "verified" flag are kept, in that browser's storage, so a resident joins again on each device. Counts are not tied to sign-up, so they are signals, not votes. Don't use a real MyKad.
-- **The council view is public.** It has no sign-in, so anyone with the link can read residents' feedback (without who sent it) and press **Reset demo**, which deletes everything for everyone. Officer statuses, team assignments and notes are saved in the browser they were made in, so they are not shared between officers yet.
+- **The council view is public.** It has no sign-in, so anyone with the link can read residents' feedback (without who sent it) and press **Reset demo**, which deletes everything for everyone.
 - **Personal details are removed by pattern.** `redact()` catches phone numbers, MyKad numbers, emails and long digit runs. A name or street address a resident types into their own words stays in the text.
 - **Voice falls back to Amazon Transcribe in Singapore.** Where the browser can't recognise speech, the microphone audio streams to Amazon Transcribe in `ap-southeast-1`, because Malay streaming isn't offered in Malaysia yet. The audio and words aren't stored; each tap is capped at 60 seconds.
 - **Not yet checked:** voice with a real microphone in every browser (the Transcribe path is checked with recorded speech in English and Malay mode), and every PDF link landing on the right page in every browser.

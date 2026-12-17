@@ -892,6 +892,17 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(len(body["pulse"]["figures"]), 18)
         self.assertEqual(body["pulse"]["feedback_total"], 14)
 
+    def test_a_tie_is_led_by_the_concern_and_the_overview_follows_all_the_top_maps(self):
+        issues = [{"id": "E1.3", "theme": "parks", "lead": app._lead({"support": 1, "concern": 1, "question": 0}),
+                   "stance": {"support": 1, "concern": 1, "question": 0}, "tags": []},
+                  {"id": "B1.3", "theme": "roads", "lead": "concern",
+                   "stance": {"support": 0, "concern": 1, "question": 0}, "tags": []}]
+        self.assertEqual(issues[0]["lead"], "concern")
+        overview, _ = app.fallback_briefing(issues, "en")
+        self.assertTrue(overview.startswith("Residents are mostly raising concerns about "), overview)
+        support = [{**issues[0], "lead": "support", "stance": {"support": 3, "concern": 0, "question": 0}}]
+        self.assertTrue(app.fallback_briefing(support, "en")[0].startswith("Residents mostly support the proposals on "))
+
     def test_a_bm_briefing_drops_model_sentences_written_in_english(self):
         app.MODEL_ID, real = "m", app.call_briefer
         app.call_briefer = lambda issues, language: {"overview": "Residents are mainly concerned about traffic.", "issues": [

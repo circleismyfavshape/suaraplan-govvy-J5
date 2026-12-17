@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@/app/lib/map.css";
 import { STOPS } from "@/app/lib/stops";
@@ -108,7 +107,7 @@ export function FlyOver() {
           <div className={styles.outro}>
             <h3>Ask about your own street.</h3>
             <p>Sign in as a resident to explore this map yourself, ask in BM or English, and add your view.</p>
-            <LinkButton href="/join" size="lg">Join as a resident <ArrowRight size={16} aria-hidden="true" /></LinkButton>
+            <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
           </div>
         </div>
       </div>

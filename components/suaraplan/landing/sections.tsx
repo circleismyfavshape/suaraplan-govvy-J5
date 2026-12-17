@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import {
   animate, AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue,
 } from "motion/react";
-import { ArrowRight, Mic } from "lucide-react";
+import { Mic } from "lucide-react";
 import { Badge } from "@/components/arc/badge/badge";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LinkButton } from "../link-button";
@@ -303,7 +303,7 @@ export function CouncilReveal() {
         </motion.div>
       </div>
       <div className={styles.councilFoot}>
-        <LinkButton href="/council" variant="secondary" size="lg">Open the council view <ArrowRight size={16} aria-hidden="true" /></LinkButton>
+        <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
         <p>Public preview. Officer sign-in would come with a real rollout.</p>
       </div>
     </section>
@@ -361,7 +361,7 @@ export function Closing() {
         <h2 id="closing-title" className={styles.display}>Ask about the lot next door.</h2>
         <p className={styles.lede}>SuaraPlan shows you the council&apos;s own map, and the page it is on.</p>
         <div className={styles.actions}>
-          <LinkButton href="/join" size="lg">Join as a resident <ArrowRight size={16} aria-hidden="true" /></LinkButton>
+          <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
           <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
         </div>
         <p className={styles.small}>Free for residents of Seksyen 19, 51 and 51A, who sign in once with their MyKad. A historical example: the consultation closed on 27 October 2025.</p>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowRight, Check, Mic, X } from "lucide-react";
+import { ArrowLeft, Check, Mic, X } from "lucide-react";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { BrandMark } from "../brand-mark";
 import { figure, imageUrl, themes } from "../plan-records";
@@ -134,7 +134,7 @@ export function Practice() {
               <div className={styles.nav}>
                 <button type="button" className={styles.backButton} onClick={() => go(index - 1)} disabled={index === 0}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
                 <button type="button" className={styles.next} onClick={() => go(index + 1)}>
-                  {index === SCENES.length - 1 ? "Ask my first question" : "Next"} <ArrowRight size={16} aria-hidden="true" />
+                  {index === SCENES.length - 1 ? "Ask my first question" : "Next"}
                 </button>
               </div>
               {index === 0 && <button type="button" className={styles.skip} onClick={close}>Skip, I know how it works</button>}

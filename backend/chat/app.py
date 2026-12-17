@@ -1245,7 +1245,9 @@ BRIEFING_TOOL = {
 
 _FALLBACK = {
     "en": {
-        "overview": "Residents are mostly raising {top} about {theme}.",
+        "overview": {"concern": "Residents are mostly raising concerns about {theme}.",
+                     "question": "Residents mostly have questions about {theme}.",
+                     "support": "Residents mostly support the proposals on {theme}."},
         "headline": {"concern": "Most feedback on this map is a concern, mainly about {tag}.",
                      "question": "Residents mostly have questions about this map, mainly about {tag}.",
                      "support": "Most feedback on this map supports it, with {tag} mentioned most."},
@@ -1255,7 +1257,9 @@ _FALLBACK = {
         "general": "residents' views",
     },
     "ms": {
-        "overview": "Penduduk kebanyakannya membangkitkan {top} tentang {theme}.",
+        "overview": {"concern": "Penduduk kebanyakannya membangkitkan kebimbangan tentang {theme}.",
+                     "question": "Penduduk kebanyakannya ada soalan tentang {theme}.",
+                     "support": "Penduduk kebanyakannya menyokong cadangan tentang {theme}."},
         "headline": {"concern": "Kebanyakan maklum balas tentang peta ini ialah kebimbangan, terutamanya tentang {tag}.",
                      "question": "Penduduk kebanyakannya ada soalan tentang peta ini, terutamanya tentang {tag}.",
                      "support": "Kebanyakan maklum balas menyokong peta ini, dan {tag} paling banyak disebut."},
@@ -1265,8 +1269,12 @@ _FALLBACK = {
         "general": "pandangan penduduk",
     },
 }
-_STANCE_WORDS = {"en": {"concern": "concerns", "question": "questions", "support": "support"},
-                 "ms": {"concern": "kebimbangan", "question": "soalan", "support": "sokongan"}}
+# On a tie, a concern leads: it is the stance an officer most needs to act on.
+LEAD_ORDER = ("concern", "question", "support")
+
+
+def _lead(stance):
+    return max(LEAD_ORDER, key=lambda s: (stance[s], -LEAD_ORDER.index(s)))
 
 
 def top_issues(summary, limit=MAX_BRIEFING_ISSUES):
@@ -1282,7 +1290,7 @@ def top_issues(summary, limit=MAX_BRIEFING_ISSUES):
             "id": row["id"], "theme": row["theme"], "area": row["area"], "pdf_page": row["pdf_page"],
             "summary_en": figure["summary_en"], "summary_ms": figure.get("summary_ms", figure["summary_en"]),
             "total": fb["total"], "stance": fb["stance"], "asks": row["asks"],
-            "lead": max(STANCES, key=lambda s: (fb["stance"][s], -STANCES.index(s))),
+            "lead": _lead(fb["stance"]),
             "tags": [{"tag": t, "count": n} for t, n in tags],
         })
     issues.sort(key=lambda i: (-i["total"], -i["stance"]["concern"], FIGURE_IDS.index(i["id"])))
@@ -1308,8 +1316,10 @@ def fallback_briefing(issues, language):
                     "action": words["action"][issue["lead"]].format(tag=tag)})
     overview = ""
     if issues:
-        overview = words["overview"].format(top=_STANCE_WORDS[language][issues[0]["lead"]],
-                                            theme=_theme_label(issues[0]["theme"], language).lower())
+        # The overall stance across these maps, about the theme of the busiest map that leans that way.
+        lead = _lead({s: sum(i["stance"][s] for i in issues) for s in STANCES})
+        about = next((i for i in issues if i["lead"] == lead), issues[0])
+        overview = words["overview"][lead].format(theme=_theme_label(about["theme"], language).lower())
     return overview, out
 
 

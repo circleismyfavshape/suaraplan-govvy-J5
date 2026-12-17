@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Camera, Check, CreditCard, Home, IdCard, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
+import { ArrowLeft, Camera, Check, CreditCard, Home, IdCard, ShieldCheck, Smartphone } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
@@ -168,7 +168,7 @@ export function JoinFlow() {
             ))}
           </ol>
         </div>
-        <p className={styles.demoNote}><Sparkles size={14} aria-hidden="true" /> Demo sign-up. Nothing you enter leaves this browser. Please don&apos;t use your real MyKad.</p>
+        <p className={styles.demoNote}><ShieldCheck size={14} aria-hidden="true" /> Demo sign-up. Nothing you enter leaves this browser. Please don&apos;t use your real MyKad.</p>
       </aside>
 
       <main className={styles.main}>

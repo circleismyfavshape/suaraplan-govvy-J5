@@ -53,7 +53,7 @@ function Page({ p, index, id, lift: liftAt, rest }: { p: MotionValue<number>; in
   return (
     <motion.figure className={styles.page} style={{ ...vars({ "--lift": lift, "--done": done, "--arc": arc, "--tilt": `${-2.5 + index * 2}deg` }), zIndex }} aria-hidden="true">
       <img src={imageUrl(record.image_preview)} alt="" decoding="async" />
-      <figcaption className={styles.tag}>Rajah {record.id} · page {record.pdf_page}</figcaption>
+      <figcaption className={styles.tag}>Rajah {record.id}, page {record.pdf_page}</figcaption>
     </motion.figure>
   );
 }
