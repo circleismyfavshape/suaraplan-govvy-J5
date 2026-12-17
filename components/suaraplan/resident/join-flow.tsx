@@ -13,8 +13,8 @@ import styles from "./join.module.css";
 
 const steps = [
   { title: "Your details", icon: UserRound },
-  { title: "Email and password", icon: ShieldCheck },
-  { title: "Verify your email", icon: Mail },
+  { title: "Your email", icon: Mail },
+  { title: "Verify and set a password", icon: ShieldCheck },
 ];
 
 export function JoinFlow() {
@@ -45,10 +45,10 @@ export function JoinFlow() {
     setBusy(true);
     try {
       if (step === 1) {
-        await request("signup", { name, section, phone, email, password });
+        await request("signup", { name, section, phone, email });
         setStep(2);
       } else {
-        await request("confirm", { email, code });
+        await request("confirm", { email, code, password });
         await request("login", { email, password });
         enterApp("resident", true);
       }
@@ -111,14 +111,15 @@ export function JoinFlow() {
             {step === 1 && <>
               <Input label="Email address" type="email" autoComplete="username" required maxLength={254}
                 value={email} onChange={e => setEmail(e.target.value)} />
-              <Input label="Password" type="password" autoComplete="new-password" required minLength={15} maxLength={128}
-                value={password} onChange={e => setPassword(e.target.value)} description="At least 15 characters, without spaces. Use a unique password." />
               <p className={styles.small}>We save your name, email, mobile and section in Amazon Cognito. Your email is used for verification and password recovery.</p>
             </>}
             {step === 2 && <>
               <p>If this is a new account, check <b>{email}</b> for a six-digit code. Already registered? Use sign-in below.</p>
               <OtpInput label="Email code" value={code} onChange={setCode} autoFocus />
               <Button type="button" variant="ghost" disabled={busy} onClick={resend}>Resend code</Button>
+              <input type="hidden" autoComplete="username" value={email} />
+              <Input label="Create a password" type="password" autoComplete="new-password" required minLength={15} maxLength={128}
+                value={password} onChange={e => setPassword(e.target.value)} description="At least 15 characters, without spaces. Use a unique password." />
             </>}
             {notice && <p role="status">{notice}</p>}
             {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -126,7 +127,7 @@ export function JoinFlow() {
               {["Continue", "Email me a code", "Verify and sign in"][step]}
             </Button>
             {step > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={() => {
-              setError(""); setNotice(""); setCode(""); setStep(step - 1);
+              setError(""); setNotice(""); setCode(""); setPassword(""); setStep(step - 1);
             }}>Back</Button>}
           </form>
           {step === 0 && <TryDemo />}

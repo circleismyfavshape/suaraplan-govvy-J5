@@ -91,7 +91,7 @@ export function SignInPanel() {
     forgot: "Reset your password",
     recover: "Choose a new password",
     resend: "Request a new code",
-    confirm: "Verify your email",
+    confirm: "Verify and set a password",
   }[step];
 
   return (
@@ -118,10 +118,11 @@ export function SignInPanel() {
           <Input label={officer ? "Work email" : "Email address"} type="email" autoComplete="username" required
             value={email} maxLength={254} onChange={e => setEmail(e.target.value)} />
         )}
-        {(step === "login" || step === "recover") && (
+        {verifying && <input type="hidden" autoComplete="username" value={email} />}
+        {(step === "login" || verifying) && (
           <Input label={step === "login" ? "Password" : "New password"} type="password" required
-            minLength={step === "recover" ? 15 : 1} maxLength={128}
-            description={step === "recover" ? "At least 15 characters, without spaces." : undefined}
+            minLength={verifying ? 15 : 1} maxLength={128}
+            description={verifying ? "At least 15 characters, without spaces." : undefined}
             autoComplete={step === "login" ? "current-password" : "new-password"}
             value={password} onChange={e => setPassword(e.target.value)} />
         )}

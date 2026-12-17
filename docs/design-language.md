@@ -35,9 +35,9 @@ Officers read a briefing and pass it on to the people responsible for a proposal
 
 Use the same colours for concern (amber), question (blue) and support (teal) throughout. Pair colours with text and counts. The EN/BM switch changes summaries and topic labels. Leave comments in the resident’s original language.
 
-For a populated preview during development, open `/council?sample=1`. It uses bundled examples without reading or changing the demo data. Open `/council` to test new submissions.
+For an isolated sample preview, open `/council?sample=1`. It uses bundled examples without reading or changing the demo data. Open `/council` to test new submissions.
 
-Council sign-in is a design preview. It does not create an officer account.
+Council sign-in uses preassigned accounts. Keep the sample dashboard separate from the live officer session.
 
 ## Scroll story
 

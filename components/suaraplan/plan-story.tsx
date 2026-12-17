@@ -193,7 +193,7 @@ export function PlanStory() {
 
         <Beat p={p} at={[0.695, 0.81]}>
           <h2 className={styles.title}>The council sees what matters to you.</h2>
-          <p className={styles.lede}>Your feedback goes straight to the planning team, sorted by topic. Never your name, MyKad or phone number.</p>
+          <p className={styles.lede}>Officers see your feedback grouped by topic. Your account details stay private.</p>
           <motion.div className={styles.chart} style={vars({ "--grow": bars })}>
             <div className={styles.chartHead}><span>Questions by topic</span><Badge tone="warning" size="sm">Sample numbers</Badge></div>
             {sampleTopics.map(topic => (

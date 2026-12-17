@@ -6,7 +6,7 @@
 
 <p align="center"><strong>So every resident's voice lands on the right page.</strong></p>
 
-<p align="center">Residents ask about a council plan in their own words. They get the council's own map and page back, in plain language, and can send their feedback straight to the council. Officers read what residents say, never who they are.</p>
+<p align="center">Residents ask about a council plan in their own words. They get the council's own map and page back, in plain language, and can send their feedback to SuaraPlan’s council dashboard. Officers see feedback without account details.</p>
 
 <p align="center">
   <a href="https://d3b0vix8fuzkad.cloudfront.net">Live site</a> ·
@@ -22,7 +22,7 @@
 
 Petaling Jaya's council, MBPJ, is replanning three neighbourhoods: Seksyen 19, 51 and 51A. Zoning, road upgrades, new routes, public wifi, parks and development around the train stations are all in one 164-page draft plan. A resident who wants to comment has simple questions: **is my street in this, what exactly are they proposing, and how do I say something the council can act on?**
 
-SuaraPlan answers those questions in one flow. A resident signs in once with their MyKad, flies through the plan on a 3D map, then asks in English, Bahasa Malaysia or a mix. SuaraPlan finds which of the plan's 18 proposal maps the question belongs to and shows that map with its caption, page and a link to the exact page of the official PDF. The resident can ask for a simpler explanation, then send their feedback to the council. The council view updates live: it ranks what residents raise most, with an AI summary for planning officers, and shows each resident's feedback without who sent it.
+SuaraPlan answers those questions in one flow. A resident creates an account with a verified email, flies through the plan on a 3D map, then asks in English, Bahasa Malaysia or a mix. SuaraPlan finds which of the plan's 18 proposal maps the question belongs to and shows that map with its caption, page and a link to the exact page of the official PDF. The resident can ask for a simpler explanation, then send their feedback to the council dashboard. The council view updates live: it ranks what residents raise most, with an AI summary for planning officers, and shows each resident's feedback without who sent it.
 
 Built by team Govvy for **AWS CendekiAwan 2026** (GovTech and Social Impact, "AI for Malaysia"), fully serverless on AWS in the Asia Pacific (Malaysia) Region.
 
@@ -32,9 +32,9 @@ Built by team Govvy for **AWS CendekiAwan 2026** (GovTech and Social Impact, "AI
 | --- | --- |
 | ![Landing page: understand the plan for your neighbourhood](docs/screenshots/01-landing.jpg) | ![Scroll-driven 3D fly-over at the station areas, with the caption from map H1.2](docs/screenshots/02-fly-over.jpg) |
 
-| Resident sign-up | Resident home | An answer |
-| --- | --- | --- |
-| ![Join as a resident: phone, address, MyKad and a photo check](docs/screenshots/03-join.jpg) | ![Personal home: what's planned for Seksyen 19, with that section's maps](docs/screenshots/04-resident-home.jpg) | ![A BM question about the Jalan 19/9 playground answered with Rajah E1.3, page 114](docs/screenshots/05-answer.jpg) |
+| Resident home | An answer |
+| --- | --- |
+| ![Personal home: what's planned for Seksyen 19, with that section's maps](docs/screenshots/04-resident-home.jpg) | ![A BM question about the Jalan 19/9 playground answered with Rajah E1.3, page 114](docs/screenshots/05-answer.jpg) |
 
 | Council view |
 | --- |
@@ -57,26 +57,26 @@ These are the features the demo is built around. Keep them working when you chan
 
 | Feature | What it does | Where |
 | --- | --- | --- |
-| **Sign in with MyKad** | Residents join once: phone and one-time code, address and section, MyKad number, and a photo check. These details only prove the resident is a real person who lives in the plan area, so feedback comes from eligible residents; the council never sees them. There is no visitor mode: `/ask` sends anyone not signed in to `/join`. The whole flow is a browser-only simulation (see [Current limits](#current-limits)), with a **Use a sample resident** button for demos. | `/join`, `components/suaraplan/resident/` |
+| **Resident accounts** | Register with a first name, phone, section and email. Enter the email code and choose a password. Sign back in on another device or recover access by email. **Try the resident demo** opens a practice session with feedback submission disabled. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
 | **Practice run** | A five-step guide that opens after sign-up: ask in your own words, check it found the right map, ask for a simpler explanation, send your feedback, and what the council sees. It can be reopened from the header at any time. | `components/suaraplan/resident/practice.tsx` |
 | **A home that knows your section** | "What's planned for Seksyen 19?", with that section's maps and the whole-area maps one tap away. | `app/components/questions.tsx` |
 | **3D tour of the plan** | A seven-stop guided tour on a 3D map: the three sections, the Seksyen 51A road upgrades (B1.3), the new routes (B1.5), the station areas (H1.2), the Beacon Hospital health hub (H1.3) and the Jalan 19/9 playground (E1.3). It plays by itself while on screen; each stop has **See the council's map** and **Ask about this**. | `app/components/tour.tsx`, `app/lib/map.js` |
 | **Ask in BM, English or a mix** | SuaraPlan picks one of the 18 maps and shows the council's map, caption, printed page and a link to that page of the PDF. Unclear questions get one short clarifying question instead of a guess. | `app/components/resident-app.tsx`, `answers.tsx` |
 | **Voice in both languages** | Tap **Speak** and talk in English or BM. The browser's own speech recognition is used first; where it's missing or refuses, the audio goes to Amazon Transcribe. | `app/components/composer.tsx`, `app/lib/transcribe.ts` |
-| **Plain-language follow-ups** | "Explain it more simply" or "how much will it cost?" gets 3 to 5 points taken from that map's own record, with the map and page kept beside the answer. | `POST /chat`, outcome `EXPLAIN` |
-| **Send feedback to the council** | **This is the one: give feedback on this map** opens a form with the document, map, page and link filled in. The resident picks support, concern or question, writes in their own words and taps **Send to the council**. They get a reference such as `SP-3F9A1C` and the topic it was filed under, and it shows up in the council view within 15 seconds. **The council hears you, never who you are:** only the resident's section goes with it, and phone numbers, MyKad numbers and emails typed into the words are removed before saving. The text can still be copied. | `app/components/answers.tsx`, `POST /feedback` |
+| **Plain-language follow-ups** | "Explain it more simply" or "how much will it cost?" gets 3 to 5 points taken from that map's own record, with the map and page kept beside the answer. | `POST /api/chat`, outcome `EXPLAIN` |
+| **Send feedback to the council** | **This is the one: give feedback on this map** opens a form with the document, map, page and link filled in. The resident picks support, concern or question, writes in their own words and taps **Send to the council**. They get a reference such as `SP-3F9A1C` and the topic it was filed under, and it shows up in the council view within 15 seconds. **The council hears you, never who you are:** only the resident's section goes with it, and phone numbers, MyKad numbers and emails typed into the words are removed before saving. The text can still be copied. | `app/components/answers.tsx`, `POST /api/feedback` |
 
 ### For the council
 
 | Feature | What it does |
 | --- | --- |
 | **Summary** | One sentence on what residents are raising most, the numbers behind it in words, where residents stand (concern, question, support), the topics they raise as a ranked list, and the maps they talk about most with a resident's own words beside each. |
-| **Feedback** | Every resident's feedback, newest first: their words, stance, section, the map and the topic, filtered by stance, section, topic or words. Never a name, MyKad, phone number or address. |
+| **Feedback** | Officers can search recent forms by words or filter them by stance, section or topic. Account details stay separate. |
 | **Maps** | All 18 of the plan's maps by theme, with how much each has heard from residents. Open any map for its summary, a suggested next step, the residents' words and its page in the plan. |
 | **Copy for the team** | Each map puts everything above into plain text for an email or a minute, so the officer can take it to the people in charge. Following up happens outside SuaraPlan. |
 | **Report** | One printable page, or a PDF to send: the summary, topics, the busiest maps and what residents said. |
 | **AI summary** | Summary sentences are written by the model from the counts only, in English or BM, and labelled. If the AI is unavailable, template sentences from the same counts are used. |
-| **Reset demo** | Deletes every question count and piece of feedback, for everyone, after a confirmation, so a demo starts clean. |
+| **Sample dashboard** | `/council?sample=1` shows bundled examples. Live forms at `/council` require an assigned officer account. |
 
 The council view fetches the briefing when it opens and again every 15 seconds while it is on screen, so new feedback appears without a reload; feedback that arrived while it was open is marked **New** and counted beside **Feedback** in the menu. The council view is at `/council` (`components/suaraplan/council/`).
 
@@ -94,13 +94,13 @@ One scroll-driven story, paced for someone reading as they scroll (`app/(arc)/pa
 These are the promises the product makes. The UI states them, so the code must keep them.
 
 - **The AI picks the map. It never writes the reference.** Every caption, page number, map image and link comes from records checked against the council's PDF. The model only decides which map fits.
-- **The council hears you, never who you are.** Officers read a resident's feedback and see their section. They never see a name, MyKad number, phone number, address or photo: those stay in the resident's browser, and numbers like them typed into the feedback are removed before it is saved.
-- **Sign-up proves eligibility, nothing more.** The MyKad, address and photo check exist to show the resident is a real person who lives in the plan area. They are never sent with feedback.
+- **Keep account details separate.** Only the resident’s section accompanies the form. Remind residents to omit identifying information from the words they submit.
+- **Email verification proves access to the inbox.** Phone and section are self-reported. SuaraPlan does not collect identity documents.
 - **Questions are counted, never kept.** A chat question adds one to its map's count. Only feedback a resident chooses to send is kept, and it is deleted after 90 days.
-- **Counts are signals, not votes.** Sign-up is simulated in this demo. Say so wherever counts are shown.
+- **Use counts as indicators of activity.** A single resident can raise several issues.
 - **Don't guess.** No invented page numbers, map details or effects on individual streets. When the plan doesn't cover something, say so.
 - **BM and English are equal.** Every answer follows the resident's language; mixed messages get BM.
-- **Be honest about the demo.** The consultation is closed and shown as a historical example; sign-up is a demo; sample numbers are labelled.
+- **Explain the demo.** The consultation is closed. Label samples and keep practice feedback out of the live dashboard.
 
 ## What is real?
 
@@ -114,7 +114,7 @@ These are the promises the product makes. The UI states them, so the code must k
 | Topic of feedback | Picked from the resident's words by the model, from a fixed list of 12 topics. The words are never logged. |
 | Feedback forms | What residents sent from the live site, with personal numbers removed by pattern checks. They catch phone numbers, MyKad numbers, emails and long digit runs, not a name someone types into their own words. |
 | Council counts and AI summary | Real counts from the live site. Test traffic carries `x-suaraplan-test: 1` and is not counted or saved. The summary is written from the counts only; the model never sees residents' words for it. |
-| Resident sign-up | Simulated in the browser. See [Current limits](#current-limits). |
+| Resident accounts | [Amazon Cognito](docs/accounts.md) verifies the email and stores the profile. |
 
 **SuaraPlan does not judge whether a proposal will happen, or how it affects a specific house or street.** It shows what the council's map says and where to find it.
 
@@ -123,17 +123,19 @@ These are the promises the product makes. The UI states them, so the code must k
 ```mermaid
 flowchart LR
     R[Resident's browser] -->|website| CF[Amazon CloudFront + private S3 bucket]
-    R -->|POST /chat, POST /feedback, POST /reset,<br/>GET /pulse, GET /briefing, GET /voice| AG[Amazon API Gateway<br/>API key + usage plan]
+    CF -->|/api/*| AG[Amazon API Gateway<br/>origin key + usage plan]
+    L <-->|accounts| ID[Amazon Cognito]
     AG --> L[AWS Lambda<br/>Python 3.13]
     L -->|Converse API, tool use| B[Amazon Bedrock<br/>Amazon Nova 2 Lite]
     L --> C[(Checked catalogue<br/>figures.json, proposals.json)]
-    L <-->|counts and feedback forms,<br/>no identity| D[(Amazon DynamoDB)]
+    L <-->|sessions and limits| S[(DynamoDB sessions)]
+    L <-->|counts and feedback| D[(DynamoDB forms)]
     R -.->|voice fallback, signed 60 s link| T[Amazon Transcribe<br/>ap-southeast-1]
     PDF[MBPJ draft plan PDF] -->|build_catalogue.py| C
     OSM[OpenStreetMap] -->|build_geo.py| CF
 ```
 
-### Asking a question (`POST /chat`)
+### Asking a question (`POST /api/chat`)
 
 1. The browser sends the last 10 messages of the conversation.
 2. The Lambda asks Amazon Bedrock to classify the concern with a tool, so the model can only return an outcome, a map ID, candidate maps, a language and a short reason.
@@ -152,24 +154,24 @@ flowchart LR
 | `OUT_OF_SCOPE` | Not about this plan or these sections | What SuaraPlan can help with |
 | `TUNNEL_NOT_MENTIONED` | Any question about a tunnel | The 2025 draft does not mention one |
 
-### Sending feedback (`POST /feedback`)
+### Sending feedback (`POST /api/feedback`)
 
-The browser sends the map, the stance, the language, the resident's words and their section. Nothing else: no name, MyKad, phone or address.
+The server checks the verified resident session and takes the section from it. The form contains a map, stance, language and comment. Account identifiers stay separate.
 
 1. The model reads the words once to pick one topic from a fixed list (`ISSUE_TAGS`).
 2. The Lambda adds one to the map's stance, language and topic counts.
 3. It runs `redact()` over the words, which replaces phone numbers, MyKad numbers, emails and other long digit runs with `[removed]`, and saves the form with a reference and a 90-day expiry. DynamoDB's TTL deletes it after that.
 4. It returns the reference and the topic. The log records the map, stance and topic, never the words.
 
-### The council view (`GET /briefing`, `POST /reset`)
+### The council view (`GET /api/briefing`)
 
-The briefing returns the counts and the newest 200 forms in one response. The council view fetches it again every 15 seconds while it is on screen. **Reset demo** calls `POST /reset`, which deletes every item in the table.
+The briefing returns the counts and newest 200 forms to signed-in officers. The sample view uses examples bundled with the website. There is no public reset endpoint.
 
-### The council briefing (`GET /briefing?lang=en|ms`)
+### The council briefing (`GET /api/briefing?lang=en|ms`)
 
-Code ranks the maps with the most feedback. The model then writes a short overview, a headline and a suggested next step per issue from those counts only, in the requested language. Lines in the wrong language, or that fail validation, are replaced with template sentences. `GET /pulse` returns the counts and forms without the AI sentences.
+Code ranks the maps with the most feedback. The model then writes a short overview, a headline and a suggested next step per issue from those counts only, in the requested language. Lines in the wrong language, or that fail validation, are replaced with template sentences. `GET /api/pulse` returns aggregate counts to residents and demo users. Only officers can retrieve forms.
 
-### Voice (`GET /voice?lang=en|ms`)
+### Voice (`GET /api/voice?lang=en|ms`)
 
 The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser has none (Firefox, some in-app browsers) or its speech service refuses, the composer asks the API for a presigned WebSocket link to Amazon Transcribe streaming, valid for 60 seconds. The browser streams 16 kHz audio straight to Transcribe in Singapore and only the words come back. Nothing passes through the Lambda and nothing is stored. Transcribe streaming for Malay isn't offered in the Malaysia Region yet, which is why it runs in `ap-southeast-1`.
 
@@ -181,13 +183,14 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | --- | --- |
 | Amazon Bedrock | Runs Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`, a global cross-Region inference profile) through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
 | Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
-| AWS Lambda | One Python 3.13 function (`backend/chat/app.py`, 512 MB, 25 s timeout). Uses only the standard library and boto3. |
-| Amazon API Gateway | REST API with `POST /chat`, `POST /feedback`, `POST /reset`, `GET /pulse`, `GET /briefing` and `GET /voice`. Needs an API key. A usage plan limits it to 5 requests a second (burst 10) and 10,000 a day, which leaves room for the council view's live refresh. CORS only allows the CloudFront site. |
-| Amazon DynamoDB | On-demand table of counts per map (by stance, language and topic) and the feedback forms residents send, which expire after 90 days through TTL. It never stores a name, MyKad, phone number, address or chat message. |
+| AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
+| Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan targets 5 requests per second, a burst of 10 and 10,000 per day. |
+| Amazon Cognito Lite | Separate user pools for residents and preassigned council accounts. |
+| Amazon DynamoDB | One provisioned table tracks sessions and limits. The existing on-demand table stores counts and feedback forms with a 90-day expiry for forms. |
 | Amazon Transcribe | Streaming speech-to-text for the voice fallback, in `en-US` or `ms-MY`, in `ap-southeast-1`. |
 | Amazon S3 and CloudFront | A private bucket holds the static site, plan data and map images; CloudFront serves it over HTTPS through Origin Access Control. |
-| AWS SAM and CloudFormation | `infra/template.yaml` defines the application stack; `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |
-| AWS IAM | The Lambda's role can only invoke the chosen model, apply its own guardrail, read and write its own table, and sign Transcribe streaming links. GitHub Actions uses OIDC; developers use IAM Identity Center sign-in. |
+| AWS SAM and CloudFormation | `infra/accounts.yaml` defines accounts and sessions. `infra/template.yaml` defines the app. `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |
+| AWS IAM | Lambda uses scoped permissions for Cognito, DynamoDB, Bedrock, guardrails and Transcribe. GitHub Actions uses OIDC. Developers use IAM Identity Center. |
 | Amazon CloudWatch Logs | Lambda logs, kept for 14 days. They record outcomes, never resident messages. |
 
 ### Website
@@ -208,7 +211,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 ### Development and testing
 
 - **Varlock** validates `.env.schema` and injects configuration; **Doppler** holds the shared `dev` configuration.
-- **Vitest** and React Testing Library for the website; Python `unittest` for the Lambda; `tests/live_acceptance.py` against the deployed API; `tests/browser_check.mjs` in headless Chrome or Edge.
+- **Vitest** and React Testing Library for the website and Python `unittest` for the Lambda. See the [account release checks](docs/accounts.md#release-checks).
 - **Kiro** for spec-driven development, with project rules in `.kiro/steering/project.md`.
 
 ## Working on the code
@@ -218,7 +221,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 The full list is in `.kiro/steering/project.md` and [`AGENTS.md`](AGENTS.md). The ones that matter most:
 
 - **References come from code, never from the model.** Never edit `backend/chat/figures.json` by hand; change `scripts/build_catalogue.py` and rebuild it from the PDF.
-- **Never store who a resident is.** Feedback forms keep the words (after `redact()`) and the section, nothing that identifies the resident. Chat questions are only counted. Logs never hold residents' words. Browser storage holds only the first name, section and verified flag of the simulated sign-up.
+- **Keep account details out of feedback.** Cognito holds profiles. The sessions table holds the role and minimal display details. Avoid logging credentials, cookies, contact details and free text.
 - **Never edit anything in `AWS cendi/`.** It is the original PartyRock evidence.
 - **Infrastructure as code.** Keep the application stack in `infra/template.yaml`. Use profile `sandbox` and region `ap-southeast-5`.
 - **Never send `temperature` or `topP` to Bedrock.**
@@ -232,7 +235,7 @@ app/
   (resident)/ask/          The resident app at /ask (signed-in residents only)
   components/              Resident app: tour, chat, answer cards, composer, plan waveform
   lib/                     API client, plan data, 3D map (map.js, map.css), tour stops, voice (transcribe.ts), wording
-  {chat,feedback,pulse,briefing,voice,reset}/route.ts   Dev-server routes that forward to the Lambda API
+  api/[action]/route.ts    Dev-server proxy for the authenticated API
 components/
   arc/                     Arc UI components and design tokens
   suaraplan/landing/       Landing sections and the 3D fly-over
@@ -240,6 +243,7 @@ components/
   suaraplan/council/       Council view
   suaraplan/plan-story.tsx The landing page's opening folder story
 backend/chat/
+  entry.py, accounts.py    HTTP access rules, sign-in, sessions and rate limits
   app.py                   The Lambda: Bedrock calls, validation, replies, counts, briefing, voice links
   figures.json             All 18 proposal maps, built from the PDF (do not edit by hand)
   proposals.json           Hand-verified road records for B1.3 and B1.5
@@ -264,7 +268,7 @@ bun install --frozen-lockfile
 bun run dev:mock
 ```
 
-Open [localhost:8766](http://localhost:8766), choose **Join as a resident**, then **Use a sample resident**. Ask "Is there a new road in Seksyen 51A?" to try the chat. Mock mode uses a keyword classifier, the real reply validation and in-memory counts, so it needs no AWS access. The 3D basemap loads its tiles from OpenFreeMap. Voice works through the browser; the Transcribe fallback needs the deployed API.
+Open [localhost:8766](http://localhost:8766), choose **Join as a resident**, then **Try the resident demo**. Ask "Is there a new road in Seksyen 51A?" to try the chat. Real accounts need the deployed API. Mock mode uses a keyword classifier, the real reply validation and in-memory counts, so it needs no AWS access. The 3D basemap loads its tiles from OpenFreeMap. Voice works through the browser; the Transcribe fallback needs the deployed API.
 
 | What you're working on | Command | What you need |
 | --- | --- | --- |
@@ -274,21 +278,20 @@ Open [localhost:8766](http://localhost:8766), choose **Join as a resident**, the
 
 ### Environment configuration
 
-[`.env.schema`](.env.schema) defines the variables. Varlock fetches values from Doppler's `my-partyrock-app` project, `dev` config, and injects them into commands such as `dev:remote` and `test:live`. Values in `.env.local` or your shell take precedence.
+[`.env.schema`](.env.schema) defines the variables. Varlock reads the shared `my-partyrock-app` project’s `dev` config for `dev:remote`. Local environment overrides take precedence. Remove stale overrides after a key rotation.
 
-1. Ask a maintainer for a read-only Doppler service token scoped to `my-partyrock-app` → `dev`.
+1. Use a read-only service token for the shared `my-partyrock-app/dev` config. Anyone with full read access to this config also has access to the council demo credential.
 2. Put it in the git-ignored `.env.local`: `DOPPLER_TOKEN=<your-read-only-dev-token>`.
-3. Check the API settings are present, then start remote mode:
+3. Start remote mode with the shared configuration.
 
    ```sh
-   bun run env:load --agent --filter=SUARAPLAN_API_URL,SUARAPLAN_API_KEY
    bun run dev:remote
    ```
 
 | Setting | Value |
 | --- | --- |
 | `SUARAPLAN_API_URL` | The API Gateway stage URL, including `/prod` |
-| `SUARAPLAN_API_KEY` | The API Gateway usage-plan key value |
+| `SUARAPLAN_API_KEY` | Server-only usage key. Keep it out of static assets and logs. |
 
 | Symptom | What to check |
 | --- | --- |
@@ -318,16 +321,13 @@ bun run check         # Type checking, Vitest and Lambda tests: run before every
 bun run test          # Vitest only (bun test would pick Bun's own runner)
 bun run test:lambda   # Python regression tests
 bun run build:static  # Check the static export that goes to S3
-bun run test:browser  # Headless browser checks, with dev:mock or start:mock running
 ```
 
 | Additional check | Command |
 | --- | --- |
-| Live model acceptance cases | `bun run test:live` |
-| Browser checks against the live site | `bun run test:browser:live` |
 | The catalogue against the official PDF (needs PyMuPDF) | `python3 tests/verify_catalogue.py "AWS cendi/source_dl/plan_official_current.pdf"` |
 
-The saved results in `test-results/` are from the deployed site on 8 December: 18 of 18 acceptance cases passed, and every case passed 3 of 3 times in the consistency run.
+Use the [release checks](docs/accounts.md#release-checks) for live accounts. The older browser and model scripts and saved results predate the authenticated API.
 
 ### Deploying
 
@@ -351,17 +351,17 @@ The upload order is deliberate: new assets first, then every page whatever its s
 
 - **One plan.** SuaraPlan covers the 18 proposal maps of this one MBPJ draft. Other plans need their own catalogue, built the same way from their PDF.
 - **Closed consultation.** Feedback goes to SuaraPlan's council view, not to MBPJ. The real consultation closed on 27 October 2025.
-- **Resident sign-up is simulated.** Joining asks for a phone code, an address, a MyKad number and two photos, but it all runs in the browser: the demo code is 246810, the MyKad number is only checked for a valid format and date, and the photos are never uploaded. Only a first name, a section and a "verified" flag are kept, in that browser's storage, so a resident joins again on each device. Counts are not tied to sign-up, so they are signals, not votes. Don't use a real MyKad.
-- **The council view is public.** It has no sign-in, so anyone with the link can read residents' feedback (without who sent it) and press **Reset demo**, which deletes everything for everyone.
+- **Email verification only.** Residents choose their section and supply an unverified phone number. Sign-up, resends and recovery share 45 email attempts per day.
+- **One shared demo officer.** The live dashboard needs an assigned officer account. The public sample dashboard contains examples only.
 - **Personal details are removed by pattern.** `redact()` catches phone numbers, MyKad numbers, emails and long digit runs. A name or street address a resident types into their own words stays in the text.
 - **Voice falls back to Amazon Transcribe in Singapore.** Where the browser can't recognise speech, the microphone audio streams to Amazon Transcribe in `ap-southeast-1`, because Malay streaming isn't offered in Malaysia yet. The audio and words aren't stored; each tap is capped at 60 seconds.
 - **Not yet checked:** voice with a real microphone in every browser (the Transcribe path is checked with recorded speech in English and Malay mode), and every PDF link landing on the right page in every browser.
 - **Road items are in English only.** The itemised list on the B1.3 and B1.5 cards comes from the hand-verified record, which is written in English.
-- **The daily limit is shared.** Every visitor uses the same API key and the same 10,000 requests a day. A question uses two (the answer, then the refreshed counts), and an open council view uses four a minute.
+- **Shared usage allowance.** The 10,000-request daily API target includes sign-in, questions and council refreshes. Usage plans provide best-effort throttling.
 - **Explanations of the other 16 maps are thinner.** Only B1.3 and B1.5 have a hand-verified record. For the rest, the model explains from the caption and the words printed on the map. The number checks stop invented figures, but the wording can still be loose.
 - **The model can still pick the wrong map.** Validation stops it from inventing a reference and corrects known traps, but it can't catch every valid map that doesn't fit.
 
-Moving to production would need the council's own feeds, a review of the catalogue by planners, real identity checks for residents (such as MyDigital ID) in place of the simulated sign-up, sign-in for the council view (and for Reset demo), named-entity redaction of residents' words, and a way to pass feedback to the council's official channel.
+Production use would need official council data and submission channels, planner review, individual officer accounts with MFA, a decision on residency checks and a privacy review of free-text feedback.
 
 ## Project history
 
@@ -370,7 +370,7 @@ SuaraPlan started as an **Amazon PartyRock** app with two widgets, then was rebu
 | PartyRock widget | AWS version |
 | --- | --- |
 | Widget 1, Static Text "SuaraPlan" | The landing page and the resident home (`app/components/questions.tsx`) |
-| Widget 2, Chat Box "Tanya SuaraPlan" | The resident chat (`app/components/resident-app.tsx`), `POST /chat`, `backend/chat/app.py` |
+| Widget 2, Chat Box "Tanya SuaraPlan" | The resident chat (`app/components/resident-app.tsx`), `POST /api/chat`, `backend/chat/app.py` |
 
 The Lambda's system prompt is adapted from the Widget 2 prompt. It keeps the catalogue facts and the case rules, and replaces the free-text answer format with a structured outcome, because the code now writes the captions and links. The first version covered the two Seksyen 51A road maps. It then grew to all 18 maps, a 3D tour, plain-language follow-ups, feedback sent to a live council view with an AI briefing, resident sign-up, voice in both languages and the scroll-driven landing page.
 

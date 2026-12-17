@@ -38,7 +38,7 @@ export const DRAFT_TEXT = {
     confirm: "This is the one: give feedback on this map",
     heading: "Feedback to the council",
     privacy:
-      "Goes straight to the council view. Officers see your section, this map, your words and the topic. They never see your name, MyKad, phone number or address, and any numbers like those you type are removed before it's saved.",
+      "Officers see your section, this map, your comment and the topic. Your account details stay separate. Leave names, addresses, MyKad numbers and contact details out of your comment.",
     stance: "Where do you stand?",
     stances: { concern: "I have a concern", question: "I have a question", support: "I support it" },
     label: "Your feedback, in your own words",
@@ -73,7 +73,7 @@ export const DRAFT_TEXT = {
     confirm: "Ya, ini cadangannya: beri maklum balas tentang peta ini",
     heading: "Maklum balas kepada majlis",
     privacy:
-      "Dihantar terus ke paparan majlis. Pegawai melihat seksyen anda, peta ini, kata-kata anda dan topiknya. Mereka tidak sekali-kali melihat nama, MyKad, nombor telefon atau alamat anda, dan nombor seperti itu yang anda taip dibuang sebelum disimpan.",
+      "Pegawai melihat seksyen anda, peta ini, ulasan anda dan topiknya. Maklumat akaun disimpan berasingan. Jangan sertakan nama, alamat, nombor MyKad atau maklumat hubungan dalam ulasan anda.",
     stance: "Apakah pendirian anda?",
     stances: { concern: "Saya ada kebimbangan", question: "Saya ada soalan", support: "Saya menyokong" },
     label: "Maklum balas anda, dalam kata-kata anda sendiri",
