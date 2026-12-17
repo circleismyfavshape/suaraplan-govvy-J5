@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { Verification, type LoginResult } from "./resident/verification";
 import { request } from "@/app/lib/api";
+import { GoogleButton, googleSignInEnabled, takeGoogleOutcome } from "./google-sign-in";
 import { LinkButton } from "./link-button";
 import styles from "./sign-in-panel.module.css";
 
@@ -29,6 +30,14 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  // Google returns residents to this page. The council form never reads the outcome: officers have no Google path.
+  useEffect(() => {
+    if (officer) return;
+    const outcome = takeGoogleOutcome();
+    if (outcome?.result) setResult(outcome.result);
+    else if (outcome?.message) setError(outcome.message);
+  }, [officer]);
 
   function change(next: Step, message = "") {
     setStep(next);
@@ -109,6 +118,7 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
       </form>
       {step === "login" && !officer && (
         <div className={styles.actions}>
+          {googleSignInEnabled() && <GoogleButton onError={setError} />}
           <Button type="button" variant="ghost" onClick={() => change("forgot")}>Forgot password?</Button>
           <Button type="button" variant="ghost" onClick={() => change("resend")}>Finish verifying my email</Button>
           <LinkButton href="/join" variant="secondary" size="lg">Create a resident account</LinkButton>
