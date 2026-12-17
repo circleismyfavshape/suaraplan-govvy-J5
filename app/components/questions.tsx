@@ -10,7 +10,7 @@ export function ResidentIntro() {
     <header className="r-hero" id="top">
       <div className="wrap">
         <p className="r-hello">
-          Selamat datang{profile ? `, ${profile.firstName}` : ""}. <span>{profile?.role === "demo" ? "Demo" : "Email verified"} · {section}</span>
+          Selamat datang{profile ? `, ${profile.firstName}` : ""}. <span>Email verified · {section}</span>
         </p>
         <h1>What&apos;s planned for {section}?</h1>
         <p className="lede">

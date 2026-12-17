@@ -4,46 +4,25 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Verification, type LoginResult } from "./resident/verification";
 import { request } from "@/app/lib/api";
+import { GoogleButton, googleSignInEnabled, takeGoogleOutcome } from "./google-sign-in";
 import { LinkButton } from "./link-button";
 import styles from "./sign-in-panel.module.css";
 
 type Step = "login" | "forgot" | "recover" | "resend" | "confirm";
 
-export function enterApp(role: "resident" | "officer", welcome = false) {
+export function enterApp(role: "resident" | "officer") {
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel("suaraplan-auth");
     channel.postMessage("changed");
     channel.close();
   }
-  location.replace(role === "officer" ? "/council" : welcome ? "/ask?welcome" : "/ask");
+  location.replace(role === "officer" ? "/council" : "/ask");
 }
 
-export function TryDemo() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <>
-      <Button type="button" size="lg" variant="secondary" loading={busy} onClick={async () => {
-        setBusy(true);
-        try {
-          await request("demo", {});
-          enterApp("resident", true);
-        } catch {
-          setError("Demo unavailable. Please try again shortly.");
-          setBusy(false);
-        }
-      }}>Try the resident demo</Button>
-      {error && <p role="alert">{error}</p>}
-    </>
-  );
-}
-
-export function SignInPanel() {
+export function SignInPanel({ officer = false }: { officer?: boolean }) {
   const [result, setResult] = useState<LoginResult>();
-  const [officer, setOfficer] = useState(false);
   const [step, setStep] = useState<Step>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,9 +31,13 @@ export function SignInPanel() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  // Google returns residents to this page. The council form never reads the outcome: officers have no Google path.
   useEffect(() => {
-    setOfficer(new URLSearchParams(location.search).get("role") === "officer");
-  }, []);
+    if (officer) return;
+    const outcome = takeGoogleOutcome();
+    if (outcome?.result) setResult(outcome.result);
+    else if (outcome?.message) setError(outcome.message);
+  }, [officer]);
 
   function change(next: Step, message = "") {
     setStep(next);
@@ -91,7 +74,7 @@ export function SignInPanel() {
 
   if (result) return (
     <section className={styles.panel}>
-      <Verification result={result} onReady={() => enterApp("resident", true)}
+      <Verification result={result} onReady={() => enterApp("resident")}
         onExit={() => { setResult(undefined); change("login"); }} />
     </section>
   );
@@ -107,16 +90,6 @@ export function SignInPanel() {
 
   return (
     <section className={styles.panel} aria-labelledby="sign-in-title">
-      {step === "login" && (
-        <SegmentedControl fullWidth label="I am a" value={officer ? "officer" : "resident"}
-          onValueChange={value => {
-            if (busy) return;
-            setOfficer(value === "officer");
-            setEmail("");
-            change("login");
-          }}
-          options={[{ value: "resident", label: "Resident" }, { value: "officer", label: "Council officer" }]} />
-      )}
       <form className={styles.form} onSubmit={submit}>
         <header className={styles.head}>
           <h1 id="sign-in-title">{title}</h1>
@@ -143,16 +116,14 @@ export function SignInPanel() {
         </Button>
         {step !== "login" && <Button type="button" variant="ghost" onClick={() => change("login")}>Back to sign-in</Button>}
       </form>
-      {step === "login" && (officer ? (
-        <LinkButton variant="secondary" href="/council?sample=1">Explore the sample dashboard</LinkButton>
-      ) : (
+      {step === "login" && !officer && (
         <div className={styles.actions}>
+          {googleSignInEnabled() && <GoogleButton onError={setError} />}
           <Button type="button" variant="ghost" onClick={() => change("forgot")}>Forgot password?</Button>
           <Button type="button" variant="ghost" onClick={() => change("resend")}>Finish verifying my email</Button>
           <LinkButton href="/join" variant="secondary" size="lg">Create a resident account</LinkButton>
-          <TryDemo />
         </div>
-      ))}
+      )}
     </section>
   );
 }

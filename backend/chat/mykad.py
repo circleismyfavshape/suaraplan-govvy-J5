@@ -1,5 +1,6 @@
 """Private, short-lived ID review. Only approved and activated accounts get resident access."""
 import base64
+import hashlib
 import hmac
 import os
 import re
@@ -100,7 +101,7 @@ def remove_photo(version):
 
 
 def upload(profile, data):
-    if not os.environ.get("REVIEW_KEY_HASH"):
+    if not os.environ.get("REVIEW_KEY_HASH") or not os.environ.get("REVIEW_PIN_HASH"):
         raise Denied(503, "MyKad review is currently unavailable.")
     if data.get("consent") is not True:
         raise Denied(400, "Confirm that you agree to the review.")
@@ -168,14 +169,14 @@ def activate(profile, code):
 
 
 def applicant(action, profile, data, headers, ip):
-    accounts.limit("application-ip", ip, 20, 900)
+    accounts.limit("application-ip", ip, 100, 900)
     if action == "upload":
         upload(profile, data)
         return {"next": "pending"}, accounts.logout(headers)
     if action == "reissue":
         if find(profile["id"]).get("state") != "approved":
             raise Denied(403, "Approval is required first.")
-        accounts.limit("delivery-ip", ip, 6, 3600)
+        accounts.limit("delivery-ip", ip, 40, 3600)
         send_code(profile["email"])
         return {"ok": True}, None
     activate(profile, data.get("code"))
@@ -197,13 +198,62 @@ def pending():
         options["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
-def officer(action, data, owner, ip):
-    secret = data.get("reviewKey")
+DEVICE = "__Host-suaraplan-review"
+DEVICE_LIFETIME = 30 * 86400
+
+
+def trusted(headers, owner):
+    key = accounts.cookie_key(headers, DEVICE)
+    if not key:
+        return False
+    item = accounts.table().get_item(Key={"id": key}, ConsistentRead=True).get("Item", {})
+    return item.get("owner") == owner and item.get("expires", 0) > time.time()
+
+
+def unlock(data, owner, ip, headers):
+    # Require the private enrollment key on a new browser. A PIN alone cannot enroll one.
+    accounts.limit("review-unlock-ip", ip, 40, 900)
+    accounts.limit("review-unlock", owner, 40, 900)
     expected = os.environ.get("REVIEW_KEY_HASH", "")
-    if not expected or not isinstance(secret, str) or not hmac.compare_digest(accounts.digest(secret), expected):
-        accounts.limit("review-key", ip, 6, 900)
-        raise Denied(403, "Enter the private MyKad review key.")
-    accounts.limit("review", owner, 60, 600)
+    expected_pin = os.environ.get("REVIEW_PIN_HASH", "")
+    if not expected or not expected_pin:
+        raise Denied(503, "Private review is unavailable.")
+    enrolled = trusted(headers, owner)
+    key, pin = data.get("reviewKey"), data.get("pin")
+    if not enrolled and (not isinstance(key, str) or not hmac.compare_digest(accounts.digest(key), expected)):
+        raise Denied(403, "This browser needs the private review key.")
+    if not isinstance(pin, str) or not re.fullmatch("[0-9]{6,16}", pin):
+        raise Denied(403, "Check the review PIN.")
+    actual = hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(expected), 300000).hex()
+    if not hmac.compare_digest(actual, expected_pin):
+        raise Denied(403, "Check the review PIN.")
+
+    now = int(time.time())
+    cookie = None
+    if not enrolled:
+        token = secrets.token_urlsafe(32)
+        accounts.table().put_item(Item={"id": "device:" + accounts.digest(token), "owner": owner,
+                                       "expires": now + DEVICE_LIFETIME})
+        cookie = accounts.cookie(token, DEVICE_LIFETIME, DEVICE)
+
+    grant = secrets.token_urlsafe(32)
+    accounts.table().put_item(Item={"id": "review:" + accounts.digest(grant), "session": accounts.cookie_key(headers),
+                                   "expires": now + 300})
+    return {"grant": grant}, cookie
+
+
+def require_grant(grant, headers, owner):
+    session = accounts.cookie_key(headers)
+    if session and isinstance(grant, str) and len(grant) == 43 and trusted(headers, owner):
+        record = accounts.table().get_item(Key={"id": "review:" + accounts.digest(grant)},
+                                           ConsistentRead=True).get("Item", {})
+        if record.get("expires", 0) > time.time() and record.get("session") == session:
+            return
+    raise Denied(403, "Unlock the private queue again.")
+
+
+def officer(action, data, owner):
+    accounts.limit("review", owner, 300, 600)
     if action == "reviews":
         return {"items": pending()}
     identity = data.get("id")

@@ -91,7 +91,7 @@ button.trigger { min-height: 44px; min-width: 44px; }
 @media (1024px <= width < 1280px) {
   .sidebar .navigation { padding-inline: var(--space-2); }
   .sidebar .brand, .sidebar button { justify-content: center; padding-inline: 0; }
-  .sidebar .brand span, .sidebar button span, .sidebar .profile { display: none; }
+  .sidebar .brand span, .sidebar button span, .sidebar .profile, .sidebar .account > small { display: none; }
 }
 @media (width < 1024px) {
   .sidebar { display: none; }

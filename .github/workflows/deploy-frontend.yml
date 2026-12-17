@@ -30,6 +30,7 @@ jobs:
     env:
       AWS_DEFAULT_REGION: ap-southeast-5
       STACK_NAME: my-partyrock-app-app
+      NEXT_PUBLIC_GOOGLE_SIGN_IN: ${{ vars.NEXT_PUBLIC_GOOGLE_SIGN_IN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

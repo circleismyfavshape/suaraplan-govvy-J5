@@ -30,6 +30,20 @@ def post(messages, model_output):
     return response["statusCode"], json.loads(response["body"])
 
 
+def post_choice(messages, choice, model_output):
+    """A resident's answer to a clarification: the button's text plus the maps it stands for."""
+    app.call_model = lambda _messages: model_output
+    event = {"httpMethod": "POST", "body": json.dumps({"messages": messages, "choice": choice})}
+    response = app.handler(event, None)
+    return response["statusCode"], json.loads(response["body"])
+
+
+ROAD_QUESTION_MS = [
+    {"role": "user", "content": "Saya dengar jalan dekat Seksyen 51A akan berubah."},
+    {"role": "assistant", "content": app.TEXT["ms"]["question"]},
+]
+
+
 def user(text):
     return [{"role": "user", "content": text}]
 
@@ -128,12 +142,15 @@ class ClarifyTests(unittest.TestCase):
             user("Saya dengar jalan dekat Seksyen 51A akan berubah."),
             {"outcome": "CLARIFY", "proposal_id": "B1.5", "language": "ms"},
         )
+        # Nothing is selected: the two road maps are shown side by side as candidates, with what sets them apart.
         self.assertEqual(body["outcome"], "CLARIFY")
-        self.assertEqual(body["proposals"], [])
+        self.assertIsNone(body["proposals"][0].get("reason"))
+        self.assertEqual([c["id"] for c in body["proposals"]], ["B1.3", "B1.5"])
+        self.assertEqual([c["caption"] for c in body["proposals"]], [B13_CAPTION, B15_CAPTION])
+        self.assertEqual(body["proposals"][0]["difference"], "Ini tentang perubahan pada jalan dan simpang yang sudah wujud.")
+        self.assertEqual(body["proposals"][1]["difference"], "Ini tentang jalan dan laluan baru yang belum wujud.")
         self.assertEqual(len(body["options"]), 3)
-        self.assertIsNone(body["historical"])
-        for forbidden in ("Rajah", "mbpj.gov.my", "D-23", "D-27"):
-            self.assertNotIn(forbidden, json.dumps(body, ensure_ascii=False))
+        self.assertEqual(body["question"], app.TEXT["ms"]["question"])
 
     def test_road_in_both_proposals_without_a_kind_of_change_is_never_preselected(self):
         _, body = post(
@@ -141,7 +158,8 @@ class ClarifyTests(unittest.TestCase):
             {"outcome": "MATCH", "proposal_id": "B1.3", "language": "en", "reason": "It is listed as PJ13."},
         )
         self.assertEqual(body["outcome"], "CLARIFY")
-        self.assertEqual(body["proposals"], [])
+        self.assertEqual([c["id"] for c in body["proposals"]], ["B1.3", "B1.5"])
+        self.assertFalse(any(c.get("reason") for c in body["proposals"]))
         self.assertEqual(len(body["options"]), 3)
 
     def test_shared_road_with_a_kind_of_change_still_matches(self):
@@ -166,6 +184,89 @@ class ClarifyTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in body["proposals"]], ["B1.3", "B1.5"])
         self.assertTrue(all(c["difference"] for c in body["proposals"]))
         self.assertIn("jalan di Seksyen 51A yang akan berubah", body["intro"][0])
+
+
+class ChoiceTests(unittest.TestCase):
+    def test_a_choice_shows_that_map_whatever_the_model_picked(self):
+        status, body = post_choice(
+            ROAD_QUESTION_MS + [{"role": "user", "content": "Maksud saya laluan baru."}], ["B1.5"],
+            {"outcome": "MATCH", "proposal_id": "B1.3", "language": "ms", "reason": "Anda menyebut simpang sedia ada."})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["outcome"], "MATCH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["B1.5"])
+        self.assertEqual(body["proposals"][0]["caption"], B15_CAPTION)
+        # The model's reason was written for another map, so it is dropped.
+        self.assertIsNone(body["proposals"][0].get("reason"))
+        self.assertEqual(body["language"], "ms")
+
+    def test_the_models_reason_is_kept_when_it_is_about_the_chosen_map(self):
+        _, body = post_choice(
+            ROAD_QUESTION_MS + [{"role": "user", "content": "Maksud saya laluan baru."}], ["B1.5"],
+            {"outcome": "MATCH", "proposal_id": "B1.5", "language": "ms", "reason": "Anda bertanya tentang laluan baru."})
+        self.assertEqual(body["proposals"][0]["reason"], "Anda bertanya tentang laluan baru.")
+
+    def test_a_choice_is_answered_even_when_the_model_output_is_unusable(self):
+        _, body = post_choice(
+            ROAD_QUESTION_MS + [{"role": "user", "content": "Maksud saya jalan atau simpang sedia ada."}], ["B1.3"],
+            {"outcome": "NONSENSE"})
+        self.assertEqual((body["outcome"], [c["id"] for c in body["proposals"]]), ("MATCH", ["B1.3"]))
+
+    def test_a_choice_is_answered_when_the_model_is_unavailable(self):
+        def unavailable(_messages):
+            raise RuntimeError("Bedrock is down")
+        app.call_model = unavailable
+        event = {"httpMethod": "POST", "body": json.dumps({
+            "messages": ROAD_QUESTION_MS + [{"role": "user", "content": "Maksud saya laluan baru."}], "choice": ["B1.5"]})}
+        response = app.handler(event, None)
+        body = json.loads(response["body"])
+        self.assertEqual(response["statusCode"], 200)
+        self.assertEqual((body["outcome"], [c["id"] for c in body["proposals"]], body["language"]), ("MATCH", ["B1.5"], "ms"))
+
+    def test_not_sure_compares_both_road_maps_with_their_difference(self):
+        _, body = post_choice(
+            ROAD_QUESTION_MS + [{"role": "user", "content": "Tak pasti."}], ["B1.5", "B1.3"],
+            {"outcome": "BOTH", "proposal_id": "NONE", "language": "ms", "concern_summary": "jalan di Seksyen 51A yang akan berubah"})
+        self.assertEqual(body["outcome"], "BOTH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["B1.3", "B1.5"])
+        self.assertTrue(all(c["difference"] for c in body["proposals"]))
+        self.assertIn("jalan di Seksyen 51A yang akan berubah", body["intro"][0])
+
+    def test_not_sure_between_other_maps_shows_those_maps(self):
+        messages = [{"role": "user", "content": "Ada wifi awam ke?"},
+                    {"role": "assistant", "content": app.TEXT["ms"]["clarify_question"]},
+                    {"role": "user", "content": "Tak pasti. Tunjukkan semua."}]
+        _, body = post_choice(messages, ["C1.3", "C1.1"], {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "ms"})
+        self.assertEqual(body["outcome"], "BOTH")
+        self.assertEqual([c["id"] for c in body["proposals"]], ["C1.1", "C1.3"])
+
+    def test_a_typed_answer_to_a_clarification_is_never_an_explanation_of_a_candidate(self):
+        # The clarification shows the candidate maps, so a typed answer can look like a follow-up about one.
+        _, clarification = post(user("Saya dengar jalan dekat Seksyen 51A akan berubah."),
+                                {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "ms"})
+        messages = [{"role": "user", "content": "Saya dengar jalan dekat Seksyen 51A akan berubah."},
+                    {"role": "assistant", "content": clarification["text"]},
+                    {"role": "user", "content": "Maksud saya jalan baru."}]
+        _, body = post(messages, {"outcome": "EXPLAIN", "proposal_id": "B1.5", "language": "ms"})
+        self.assertEqual((body["outcome"], [c["id"] for c in body["proposals"]]), ("MATCH", ["B1.5"]))
+        self.assertIsNone(body["explain"])
+
+    def test_a_follow_up_after_an_answered_clarification_can_still_be_explained(self):
+        self.addCleanup(setattr, app, "call_explainer", app.call_explainer)
+        app.call_explainer = lambda *_a: {"answer": "Ini laluan baru.", "points": ["Laluan baru di Seksyen 51A."]}
+        messages = [{"role": "user", "content": "Saya dengar jalan dekat Seksyen 51A akan berubah."},
+                    {"role": "assistant", "content": app.TEXT["ms"]["question"]},
+                    {"role": "user", "content": "Maksud saya laluan baru."},
+                    {"role": "assistant", "content": B15_CAPTION},
+                    {"role": "user", "content": "Terangkan dalam bahasa mudah."}]
+        _, body = post(messages, {"outcome": "EXPLAIN", "proposal_id": "B1.5", "language": "ms"})
+        self.assertEqual(body["outcome"], "EXPLAIN")
+
+    def test_a_choice_must_name_one_to_three_catalogue_maps(self):
+        messages = ROAD_QUESTION_MS + [{"role": "user", "content": "Tak pasti."}]
+        for bad in ([], ["Z9.9"], ["B1.3", "B1.3"], ["B1.3", "B1.5", "C1.1", "C1.2"], "B1.3", [3], {"id": "B1.3"}):
+            status, body = post_choice(messages, bad, {"outcome": "MATCH", "proposal_id": "B1.3", "language": "ms"})
+            self.assertEqual(status, 400, bad)
+            self.assertIn("error", body)
 
 
 class ScopeTests(unittest.TestCase):
@@ -387,18 +488,26 @@ class FullPlanTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in body["proposals"]], ["C1.1"])
         self.assertEqual(body["proposals"][0]["theme"], "wifi")
 
-    def test_clarify_between_other_maps_names_no_map(self):
+    def test_clarify_between_other_maps_shows_each_candidate(self):
         _, body = post(user("Ada wifi awam ke?"),
                        {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["C1.3", "C1.1", "C1.1", "Z9.9"], "language": "ms"})
         self.assertEqual(body["outcome"], "CLARIFY")
-        self.assertEqual(body["proposals"], [])
+        self.assertEqual([c["id"] for c in body["proposals"]], ["C1.1", "C1.3"])
+        self.assertFalse(any(c.get("reason") for c in body["proposals"]))
         self.assertEqual(len(body["options"]), 3)  # two maps plus "not sure"
-        self.assertNotIn("Rajah", json.dumps(body, ensure_ascii=False))
 
     def test_clarify_with_one_candidate_becomes_a_match(self):
         _, body = post(user("playground on Jalan 19/9"), {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["E1.3"], "language": "en"})
         self.assertEqual(body["outcome"], "MATCH")
         self.assertEqual([c["id"] for c in body["proposals"]], ["E1.3"])
+
+    def test_each_choice_names_the_maps_it_stands_for(self):
+        _, road = post(user("Saya dengar jalan dekat Seksyen 51A akan berubah."),
+                       {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "ms"})
+        self.assertEqual([o["choice"] for o in road["options"]], [["B1.3"], ["B1.5"], ["B1.3", "B1.5"]])
+        _, wifi = post(user("Ada wifi awam ke?"),
+                       {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["C1.3", "C1.1"], "language": "ms"})
+        self.assertEqual([o["choice"] for o in wifi["options"]], [["C1.1"], ["C1.3"], ["C1.1", "C1.3"]])
 
     def test_road_pair_candidates_keep_the_tested_road_question(self):
         _, body = post(user("What is happening to the roads in Seksyen 51A?"),
@@ -437,7 +546,7 @@ class StationTests(unittest.TestCase):
         _, body = post(user("Will the zoning near LRT Asia Jaya change?"),
                        {"outcome": "MATCH", "proposal_id": "A1.3", "language": "en", "reason": "You asked about zoning."})
         self.assertEqual(body["outcome"], "CLARIFY")
-        self.assertEqual(body["proposals"], [])
+        self.assertEqual([c["id"] for c in body["proposals"]], ["A1.3", "H1.2"])
         self.assertEqual([o["label"] for o in body["options"]][:2],
                          [app._map_option("A1.3", "en"), app._map_option("H1.2", "en")])
 
@@ -509,12 +618,25 @@ class PulseTests(unittest.TestCase):
         # A tunnel question is not a question about the new-routes map shown beside the notice.
         post(user("Is the Smart Tunnel still in the plan?"), {"outcome": "TUNNEL_NOT_MENTIONED", "proposal_id": "NONE", "language": "en"})
         post(user("Will the bus stop on Jalan 51a/223 move?"), {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "language": "en"})
+        # A clarification shows candidate maps but has not settled on one.
+        post(user("Saya dengar jalan dekat Seksyen 51A akan berubah."), {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "ms"})
+        post(user("Ada wifi awam ke?"), {"outcome": "CLARIFY", "proposal_id": "NONE", "candidates": ["C1.3", "C1.1"], "language": "ms"})
         self.assertEqual(self.calls, [])
         # A reply that settles on one map counts once, for that map.
         post(user("Will the crossing on Jalan 51A/224 be removed?"), {"outcome": "TOO_SPECIFIC", "proposal_id": "NONE", "language": "en"})
         post(user("Bila lori sampah datang?"), {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "ms"})
         self.assertEqual([c["Key"]["figure"] for c in self.calls], ["B1.3", "OUTSIDE"])
         self.assertEqual(self.calls[1]["ExpressionAttributeNames"], {"#lang": "ms"})
+
+    def test_a_clarification_answer_counts_once_for_the_map_it_settles_on(self):
+        post(user("Saya dengar jalan dekat Seksyen 51A akan berubah."), {"outcome": "CLARIFY", "proposal_id": "NONE", "language": "ms"})
+        post_choice(ROAD_QUESTION_MS + [{"role": "user", "content": "Tak pasti."}], ["B1.3", "B1.5"],
+                    {"outcome": "BOTH", "proposal_id": "NONE", "language": "ms"})
+        self.assertEqual(self.calls, [])
+        post_choice(ROAD_QUESTION_MS + [{"role": "user", "content": "Maksud saya laluan baru."}], ["B1.5"],
+                    {"outcome": "MATCH", "proposal_id": "B1.5", "language": "ms"})
+        self.assertEqual([c["Key"]["figure"] for c in self.calls], ["B1.5"])
+        self.assertNotIn("laluan", json.dumps(self.calls, default=str))
 
     def test_pulse_lists_every_map(self):
         response = app.handler({"httpMethod": "GET"}, None)
@@ -1138,6 +1260,22 @@ class BusyModelTests(unittest.TestCase):
             app._with_retry(always_busy)
         self.assertEqual(self.slept, [])
 
+    def test_a_model_that_hung_is_not_tried_again_when_a_second_try_could_not_finish(self):
+        class ReadTimeoutError(Exception):
+            pass
+
+        calls = []
+
+        def hung():
+            calls.append(1)
+            raise ReadTimeoutError("timed out")
+
+        # What is left of the request after one call hung for its whole read timeout.
+        app._deadline = app.time.monotonic() + app.REQUEST_BUDGET - app.READ_TIMEOUT
+        with self.assertRaises(ReadTimeoutError):
+            app._with_retry(hung)
+        self.assertEqual((len(calls), self.slept), (1, []))
+
     def test_slow_or_busy_model_shows_the_busy_message(self):
         class ReadTimeoutError(Exception):
             pass
@@ -1153,14 +1291,18 @@ class FallbackModelTests(unittest.TestCase):
     """When the main model fails, the fallback model answers once."""
 
     class Fake:
-        def __init__(self, fail_for):
-            self.fail_for, self.seen = fail_for, []
+        def __init__(self, fail_for, error=None):
+            self.fail_for, self.error, self.seen = fail_for, error or RuntimeError("main model down"), []
 
         def converse(self, **kw):
             self.seen.append(kw["modelId"])
             if kw["modelId"] in self.fail_for:
-                raise RuntimeError("main model down")
+                raise self.error
             return {"output": {"message": {"content": []}}, "stopReason": "end_turn"}
+
+    class Refused(Exception):
+        def __init__(self, code):
+            self.response = {"Error": {"Code": code, "Message": "the resident's words must stay out of the log"}}
 
     def setUp(self):
         self._old = (app._client, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION, app.FALLBACK_MODEL_ID)
@@ -1190,3 +1332,30 @@ class FallbackModelTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             app._converse(modelId="main-model", messages=[])
         self.assertEqual(app._client.seen, ["main-model", "fallback-model"])
+
+    def test_no_fallback_when_it_could_not_finish_in_time(self):
+        app._deadline = app.time.monotonic() + app.ATTEMPT_SECONDS - 1
+        app._client = self.Fake({"main-model"})
+        with self.assertRaises(RuntimeError):
+            app._converse(modelId="main-model", messages=[])
+        self.assertEqual(app._client.seen, ["main-model"])
+
+    def test_a_refused_main_model_is_logged_as_an_error_with_its_code_only(self):
+        # The fallback keeps the site answering, so the log is the only place a broken main model shows.
+        app._client = self.Fake({"main-model"}, self.Refused("AccessDeniedException"))
+        with self.assertLogs(level="WARNING") as captured:
+            app._converse(modelId="main-model", messages=[])
+        self.assertEqual([r.levelname for r in captured.records], ["ERROR"])
+        self.assertIn("AccessDeniedException", captured.output[0])
+        self.assertNotIn("resident's words", captured.output[0])
+
+    def test_a_busy_main_model_is_logged_as_a_warning(self):
+        old_sleep, app.time.sleep = app.time.sleep, lambda _seconds: None
+        try:
+            app._client = self.Fake({"main-model"}, self.Refused("ThrottlingException"))
+            with self.assertLogs(level="WARNING") as captured:
+                app._converse(modelId="main-model", messages=[])
+        finally:
+            app.time.sleep = old_sleep
+        self.assertEqual({r.levelname for r in captured.records}, {"WARNING"})
+        self.assertEqual(app._client.seen[-1], "fallback-model")

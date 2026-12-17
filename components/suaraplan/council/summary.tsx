@@ -48,7 +48,6 @@ export function SummaryPage({ issues, forms, pulse, briefing, language, openMap 
         <p className={styles.quiet}>Questions and feedback will appear here automatically. You can browse the proposal maps now.</p>
         <div className={styles.emptyLinks}>
           <a className={styles.link} href="#/maps">Browse all {figures.length} maps <ArrowRight size={15} /></a>
-          {process.env.NODE_ENV === "development" && <a className={styles.link} href="?sample=1">Preview sample data</a>}
         </div>
       </section>
     );

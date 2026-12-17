@@ -2,7 +2,6 @@ import { BrandMark } from "@/components/suaraplan/brand-mark";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { isOfficialUrl } from "@/components/suaraplan/plan-records";
-import { useProfile } from "@/components/suaraplan/resident/profile";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { sendFeedback } from "../lib/api";
 import {
@@ -177,7 +176,15 @@ export function Sheet({
   actions,
   followUps = true,
   busy = false,
-}: Content & { card: Card; proposal?: AdaptedProposal; followUps?: boolean; busy?: boolean }) {
+  candidate = false,
+}: Content & {
+  card: Card;
+  proposal?: AdaptedProposal;
+  followUps?: boolean;
+  busy?: boolean;
+  /** Shown beside other maps for the resident to choose from: nothing has been selected yet. */
+  candidate?: boolean;
+}) {
   const w = WORDS[language];
   const fallbackAdapted = useMemo(
     () => (proposal ? null : adaptBrowse(card, `browse-${card.id}`, language)),
@@ -210,6 +217,11 @@ export function Sheet({
           {resolvedCard.theme_label}
           <span>{resolvedCard.area}</span>
         </span>
+        {candidate && (
+          <Badge className="candidate-tag" tone="neutral" size="sm" outline>
+            {w.candidate}
+          </Badge>
+        )}
         <span className="page-tab">
           {language === "ms"
             ? `Halaman ${resolvedCard.pdf_page} / ${resolvedCard.page_count}`
@@ -315,6 +327,8 @@ export function Answer({
   onRetry?: () => void;
 }) {
   const adapted = useMemo(() => adaptReply(reply, messageId), [reply, messageId]);
+  // The clarification answer the resident picked. Once picked, no choice in this reply can be sent again.
+  const [chosen, setChosen] = useState<string | null>(null);
   const { language, explain, proposals } = adapted;
   const w = WORDS[language];
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -429,6 +443,7 @@ export function Answer({
           actions={actions}
           busy={busy}
           followUps={proposals.length === 1}
+          candidate={reply.outcome === "CLARIFY"}
         />
       ))}
       {adapted.missingSources.length > 0 && (
@@ -448,8 +463,13 @@ export function Answer({
             <button
               key={option.label}
               type="button"
-              disabled={!active || busy}
-              onClick={() => actions.send(option.send, undefined, true, "match")}
+              aria-pressed={chosen === option.label}
+              disabled={!active || busy || chosen !== null}
+              onClick={() => {
+                if (actions.send(option.send, option.label, true, "match", option.choice) !== false) {
+                  setChosen(option.label);
+                }
+              }}
             >
               {option.label}
             </button>
@@ -510,7 +530,6 @@ const STANCES: Stance[] = ["concern", "question", "support"];
  */
 export function Feedback({ card, language, concern }: Draft) {
   const t = DRAFT_TEXT[language];
-  const profile = useProfile();
   const [stance, setStance] = useState<Stance>();
   const [statement, setStatement] = useState(concern);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -527,9 +546,7 @@ export function Feedback({ card, language, concern }: Draft) {
     if (!stance || !ready) return;
     setState("sending");
     try {
-      const sent = profile?.role === "demo"
-        ? { recorded: false, tag: null, tag_label: null }
-        : await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim() });
+      const sent = await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim() });
       setResult(sent);
       setState("sent");
     } catch {
@@ -584,7 +601,7 @@ export function Feedback({ card, language, concern }: Draft) {
       ) : (
         <div className="draft-actions">
           <button className="button primary" type="submit" disabled={!ready || state === "sending"}>
-            {state === "sending" ? t.sending : profile?.role === "demo" ? (language === "ms" ? "Cuba hantar (demo)" : "Practice sending (demo)") : t.send}
+            {state === "sending" ? t.sending : t.send}
           </button>
           <button
             className="link-button"

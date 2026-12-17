@@ -1,8 +1,8 @@
 import type { Briefing, FeedbackResult, Figure, Language, Message, Pulse, Reply, Stance } from "./plan";
 
 type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
-  "upload" | "activate" | "reissue" | "reviews" | "document" | "decision" |
-  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "demo";
+  "upload" | "activate" | "reissue" | "review-access" | "unlock" | "reviews" | "document" | "decision" |
+  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "auth/google/start";
 
 export class SessionExpired extends Error {}
 
@@ -117,11 +117,12 @@ export async function request<T>(
       window.dispatchEvent(new Event("suaraplan:expired"));
       throw new ApiError("auth", "Please sign in again.");
     }
-    if (response.status === 429) {
-      throw new ApiError("rate-limit", RATE_LIMIT_ERROR_MESSAGE);
-    }
     const body = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
     const serverError = typeof body.error === "string" && body.error.trim() ? body.error : null;
+    if (response.status === 429) {
+      // Account screens show our own limit's explanation. Chat keeps one consistent message.
+      throw new ApiError("rate-limit", (endpoint !== "chat" && serverError) || RATE_LIMIT_ERROR_MESSAGE);
+    }
     if (response.status === 403) {
       if (serverError) throw new ApiError("auth", serverError);
       // API Gateway answers {"message": "Forbidden"} when it refuses the site's own key or route.
@@ -204,8 +205,11 @@ export function chatWindow(messages: Message[]): Pick<Message, "role" | "content
   return window.map(({ role, content }) => ({ role, content }));
 }
 
-export const ask = (messages: Message[], signal?: AbortSignal) =>
-  request<Reply>("chat", { messages: chatWindow(messages) }, signal);
+/** A clarification button's maps travel with the answer they belong to, which is always the latest message. */
+export const ask = (messages: Message[], signal?: AbortSignal) => {
+  const choice = messages.at(-1)?.choice;
+  return request<Reply>("chat", { messages: chatWindow(messages), ...(choice ? { choice } : {}) }, signal);
+};
 /** Sends a resident's feedback to the council view. Their name, MyKad, phone and address are never part of it. */
 export const sendFeedback = (view: {
   proposal_id: string;

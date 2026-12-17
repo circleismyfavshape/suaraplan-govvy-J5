@@ -6,20 +6,23 @@ import os
 from http.cookies import CookieError
 
 import accounts
+import google_signin
 import mykad
 import app
 
-AUTH = {"signup", "confirm", "resend", "login", "officer", "forgot", "recover", "logout", "demo"}
+AUTH = {"signup", "confirm", "resend", "login", "officer", "forgot", "recover", "logout"}
+PUBLIC_POST = AUTH | {google_signin.START}
 APPLICANT = {"upload", "activate", "reissue"}
-REVIEW = {"reviews", "document", "decision"}
+REVIEW = {"unlock", "reviews", "document", "decision"}
 ACCESS = {
     **{("POST", action): {"applicant"} for action in APPLICANT},
     **{("POST", action): {"officer"} for action in REVIEW},
-    ("GET", "session"): {"resident", "demo", "officer"},
-    ("GET", "pulse"): {"resident", "demo", "officer"},
+    ("GET", "review-access"): {"officer"},
+    ("GET", "session"): {"resident", "officer"},
+    ("GET", "pulse"): {"resident", "officer"},
     ("GET", "briefing"): {"officer"},
     ("GET", "voice"): {"resident"},
-    ("POST", "chat"): {"resident", "demo"},
+    ("POST", "chat"): {"resident"},
     ("POST", "feedback"): {"resident"},
 }
 
@@ -45,7 +48,11 @@ def handle(event):
     path = event.get("path", "")
     route = path.removeprefix("/api/")
     headers = {key.lower(): value for key, value in (event.get("headers") or {}).items()}
-    if not path.startswith("/api/") or (method, route) not in ACCESS and not (method == "POST" and route in AUTH):
+    if method == "GET" and path == "/api/" + google_signin.CALLBACK:
+        # Google sends the resident back by a cross-site redirect, so the same-origin checks below cannot apply.
+        # A single-use state, bound to a cookie in the browser that started the sign-in, takes their place.
+        return google_signin.callback(event.get("queryStringParameters") or {}, headers, source_ip(event, headers))
+    if not path.startswith("/api/") or (method, route) not in ACCESS and not (method == "POST" and route in PUBLIC_POST):
         raise accounts.Denied(404, "Unknown endpoint.")
     if headers.get("sec-fetch-site", "same-origin") != "same-origin":
         raise accounts.Denied(403, "Use the SuaraPlan website.")
@@ -58,6 +65,9 @@ def handle(event):
         if event.get("isBase64Encoded") or len(event.get("body") or "") > max_size:
             raise accounts.Denied(413, "Request too large.")
     ip = source_ip(event, headers)
+    if route == google_signin.START:
+        payload, cookie = google_signin.start(json.loads(event.get("body") or "{}"), ip, headers)
+        return reply(200, payload, cookie)
     if route in AUTH:
         payload, cookie = accounts.authenticate(route, json.loads(event.get("body") or "{}"), ip, headers)
         return reply(200, payload, cookie)
@@ -66,19 +76,25 @@ def handle(event):
     role = profile["role"]
     if role not in ACCESS[method, route]:
         raise accounts.Denied(403, "This account cannot perform that action.")
+    if route == "review-access":
+        return reply(200, {"trusted": mykad.trusted(headers, owner)})
     if route in APPLICANT or route in REVIEW:
         data = json.loads(event.get("body") or "{}")
         if not isinstance(data, dict):
             raise accounts.Denied(400, "Invalid application.")
+        if route == "unlock":
+            payload, cookie = mykad.unlock(data, owner, ip, headers)
+            return reply(200, payload, cookie)
         if route in REVIEW:
-            return reply(200, mykad.officer(route, data, owner, ip))
+            mykad.require_grant(data.get("grant"), headers, owner)
+            return reply(200, mykad.officer(route, data, owner))
         payload, cookie = mykad.applicant(route, profile, data, headers, ip)
         return reply(200, payload, cookie)
     if route == "session":
         return reply(200, profile)
 
     if route in ("chat", "voice", "feedback"):
-        accounts.limit("requests", ip, 30, 60)
+        accounts.limit("requests", ip, 150, 60)
         accounts.limit(route, owner, {"chat": 20, "feedback": 5, "voice": 10}[route], 600)
     if route == "feedback":
         data = json.loads(event.get("body") or "{}")
@@ -96,9 +112,8 @@ def handle(event):
         counts.pop("forms", None)
         return reply(200, counts)
 
-    # Never forward a browser-supplied test flag. Demo questions don't affect the council results.
-    flags = {"x-suaraplan-test": "1"} if role == "demo" else {}
-    return app.handler({**event, "resource": "/" + route, "headers": flags}, None)
+    # Only the server decides whether to record activity.
+    return app.handler({**event, "resource": "/" + route, "headers": {}}, None)
 
 
 def handler(event, context):

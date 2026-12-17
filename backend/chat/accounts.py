@@ -10,9 +10,12 @@ from functools import lru_cache
 from http.cookies import SimpleCookie
 
 COOKIE = "__Host-suaraplan"
-SESSION_SECONDS = {"applicant": 900, "resident": 8 * 3600, "officer": 3600, "demo": 3600}
+SESSION_SECONDS = {"applicant": 900, "resident": 30 * 86400, "officer": 3600}
 SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A", "Other")
-GENERIC_LOGIN = "Check your email, password and sign-in type, or finish verifying your email."
+GENERIC_LOGIN = "Check your email and password, or finish verifying your email."
+# Council accounts are created ready to use. There is nothing to verify, so only the password can be wrong.
+OFFICER_LOGIN = "Wrong email or password. Check for a missing or mistyped character."
+LOCKED = "Too many wrong passwords for this account. Wait 15 minutes and try again."
 INVALID_CODE = "The code is invalid or expired. Request a new code and try again."
 
 
@@ -59,17 +62,26 @@ def limit(scope, key, count, seconds, offset=0):
         raise
 
 
-def cookie_key(headers):
+def blocked(scope, key, count, seconds):
+    """Refuse when a fixed window already holds `count` recorded failures. Reading never adds to the count."""
+    window = int(time.time()) // seconds
+    item = table().get_item(Key={"id": f"limit:{scope}:{window}:{digest(key)}"}, ConsistentRead=True).get("Item", {})
+    if item.get("attempts", 0) >= count:
+        raise Denied(429, LOCKED)
+
+
+def cookie_key(headers, name=COOKIE):
     jar = SimpleCookie()
     jar.load(headers.get("cookie", ""))
-    item = jar.get(COOKIE)
+    item = jar.get(name)
     if item and re.fullmatch(r"[A-Za-z0-9_-]{43}", item.value):
-        return "session:" + digest(item.value)
+        prefix = "session:" if name == COOKIE else "device:"
+        return prefix + digest(item.value)
     return None
 
 
-def cookie(value, age):
-    return f"{COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}"
+def cookie(value, age, name=COOKIE):
+    return f"{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}"
 
 
 def logout(headers):
@@ -83,32 +95,51 @@ def account_key(role, email):
     return "current:" + digest(role + ":" + email)
 
 
-def start_session(headers, profile, email=None):
+def revoked_key(owner):
+    return "revoked:" + owner.removeprefix("current:")
+
+
+def start_session(headers, profile, email):
     logout(headers)
     token = secrets.token_urlsafe(32)
     role = profile["role"]
     lifetime = SESSION_SECONDS[role]
-    expires = int(time.time()) + lifetime
+    now = time.time()
+    expires = int(now) + lifetime
     key = "session:" + digest(token)
-    item = {"id": key, "profile": profile, "expires": expires}
-    if email:
-        # One active login per account. A new login or password reset revokes old cookies.
-        item["owner"] = account_key("resident" if role == "applicant" else role, email)
-        table().put_item(Item={"id": item["owner"], "current": key, "expires": expires})
+    owner = account_key("resident" if role == "applicant" else role, email)
+    item = {"id": key, "profile": profile, "expires": expires, "owner": owner, "issued": int(now * 1000)}
+    if role == "applicant":
+        # A limited registration login stays single. A new login revokes the old cookie.
+        table().put_item(Item={"id": owner, "current": key, "expires": expires})
     table().put_item(Item=item)
     return profile, cookie(token, lifetime)
+
+
+def revoke_all(owner):
+    """End every login for an account on every device. Used after a password reset."""
+    now = time.time()
+    table().put_item(Item={"id": revoked_key(owner), "revoked": int(now * 1000),
+                           "expires": int(now) + max(SESSION_SECONDS.values())})
+    table().delete_item(Key={"id": owner})
 
 
 def session(headers):
     key = cookie_key(headers)
     if key:
         item = table().get_item(Key={"id": key}, ConsistentRead=True).get("Item", {})
-        if item.get("expires", 0) > time.time():
-            if not item.get("owner"):
-                return item["profile"], key
-            owner = table().get_item(Key={"id": item["owner"]}, ConsistentRead=True).get("Item", {})
-            if owner.get("current") == key:
-                return item["profile"], item["owner"]
+        owner = item.get("owner")
+        if owner and item.get("expires", 0) > time.time():
+            if item["profile"].get("role") in ("resident", "officer"):
+                # Residents and officers stay signed in on each device until sign-out, expiry or a password reset.
+                # Several officers can share the council account without signing each other out.
+                revoked = table().get_item(Key={"id": revoked_key(owner)}, ConsistentRead=True).get("Item", {})
+                if item.get("issued", 0) > revoked.get("revoked", -1):
+                    return item["profile"], owner
+            else:
+                current = table().get_item(Key={"id": owner}, ConsistentRead=True).get("Item", {})
+                if current.get("current") == key:
+                    return item["profile"], owner
     raise Denied(401, "Please sign in again.")
 
 
@@ -132,13 +163,14 @@ def login(role, email, password, headers):
         UserPoolId=pool, ClientId=args["ClientId"], AuthFlow="ADMIN_USER_PASSWORD_AUTH",
         AuthParameters={"USERNAME": email, "PASSWORD": password, "SECRET_HASH": args["SecretHash"]},
     )
+    failed = OFFICER_LOGIN if role == "officer" else GENERIC_LOGIN
     token = result.get("AuthenticationResult", {}).get("AccessToken")
     if not token:
-        raise Denied(401, GENERIC_LOGIN)
+        raise Denied(401, failed)
     attributes = directory().get_user(AccessToken=token)["UserAttributes"]
     user = {attr["Name"]: attr["Value"] for attr in attributes}
     if user["email"].lower() != email:
-        raise Denied(401, GENERIC_LOGIN)
+        raise Denied(401, failed)
     profile = {"role": role}
     if role == "resident":
         if user.get("email_verified") != "true":
@@ -163,6 +195,25 @@ def registration(data):
             {"Name": "custom:section", "Value": section}]
 
 
+def registered(pool, email):
+    """True when the address already finished sign-up. Unknown and unfinished addresses are False."""
+    try:
+        return directory().admin_get_user(UserPoolId=pool, Username=email)["UserStatus"] != "UNCONFIRMED"
+    except Exception as exc:
+        if error_code(exc) == "UserNotFoundException":
+            return False
+        raise
+
+
+def send_join_code(pool, args, email):
+    """Send the one code that can finish joining. Cognito sends a sign-up code even to a finished account,
+    and that code can never be used, so a finished account gets a password reset code instead."""
+    if registered(pool, email):
+        directory().forgot_password(**args)
+    else:
+        directory().resend_confirmation_code(**args)
+
+
 def delivery_limit(email, approval=False):
     # An officer may approve within a minute of registration. Both flows share hourly and daily caps.
     limit("approval-address" if approval else "delivery-address", email, 1, 60)
@@ -176,9 +227,6 @@ def authenticate(action, data, ip, headers):
         raise Denied(400, "Check your account details.")
     if action == "logout":
         return {}, logout(headers)
-    if action == "demo":
-        limit("demo", ip, 12, 900)
-        return start_session(headers, {"role": "demo", "firstName": "Aisyah", "section": "Seksyen 19"})
 
     email = data.get("email", "").strip().lower()
     password = data.get("password", "")
@@ -190,24 +238,45 @@ def authenticate(action, data, ip, headers):
     if action in ("confirm", "recover") and not re.fullmatch(r"[0-9]{6}", code):
         raise Denied(400, INVALID_CODE)
 
-    limit("auth", ip, 30, 900)
+    # Many people can share one public address (a venue's Wi-Fi, a mobile carrier), so per-IP caps stay generous.
+    limit("auth", ip, 200, 900)
     if action in ("signup", "resend", "forgot"):
-        limit("delivery-ip", ip, 6, 3600)
+        limit("delivery-ip", ip, 40, 3600)
         delivery_limit(email)
+    elif action in ("login", "officer"):
+        # Only wrong passwords count, so a shared account isn't locked by people signing in correctly.
+        blocked("failed-" + action, email, 10, 900)
     else:
         limit("attempt-" + action, email, 8, 900)
 
     try:
         if action in ("login", "officer"):
             role = "officer" if action == "officer" else "resident"
-            return login(role, email, password, headers)
+            try:
+                return login(role, email, password, headers)
+            except Exception as exc:
+                wrong = exc.status == 401 if isinstance(exc, Denied) else error_code(exc) in (
+                    "NotAuthorizedException", "UserNotFoundException")
+                if wrong:
+                    limit("failed-" + action, email, 1000, 900)
+                raise
 
         pool, args = client_args("resident", email)
         if action == "signup":
             # Anyone can start registration. Only the mailbox owner may choose a usable password.
-            directory().sign_up(**args, Password=secrets.token_urlsafe(32), UserAttributes=registration(data))
+            try:
+                directory().sign_up(**args, Password=secrets.token_urlsafe(32), UserAttributes=registration(data))
+            except Exception as exc:
+                if error_code(exc) != "UsernameExistsException":
+                    raise
+                # Joining again with a registered address still sends a code that works. The reply doesn't change.
+                send_join_code(pool, args, email)
         elif action == "resend":
-            directory().resend_confirmation_code(**args)
+            send_join_code(pool, args, email)
+        elif action == "confirm" and registered(pool, email):
+            # The address already finished sign-up: its code is a reset code, so the inbox owner sets the password.
+            directory().confirm_forgot_password(**args, ConfirmationCode=code, Password=password)
+            revoke_all(account_key("resident", email))
         elif action == "confirm":
             directory().confirm_sign_up(**args, ConfirmationCode=code, ForceAliasCreation=False)
             try:
@@ -221,13 +290,16 @@ def authenticate(action, data, ip, headers):
             directory().forgot_password(**args)
         elif action == "recover":
             directory().confirm_forgot_password(**args, ConfirmationCode=code, Password=password)
-            table().delete_item(Key={"id": account_key("resident", email)})
+            revoke_all(account_key("resident", email))
         else:
             raise Denied(404, "Unknown account action.")
     except Denied:
         raise
     except Exception as exc:
         reason = error_code(exc)
+        if reason == "NotAuthorizedException" and "attempts exceeded" in str(exc).lower():
+            # Cognito's own lock after repeated wrong passwords. It clears by itself.
+            raise Denied(429, LOCKED) from None
         if reason in ("LimitExceededException", "TooManyRequestsException", "TooManyFailedAttemptsException"):
             raise Denied(429, "Too many requests. Please try again later.") from None
         if reason in ("UsernameExistsException", "UserNotFoundException", "NotAuthorizedException",
@@ -237,7 +309,7 @@ def authenticate(action, data, ip, headers):
                 return {"ok": True}, None
             if action in ("confirm", "recover"):
                 raise Denied(400, INVALID_CODE) from None
-            raise Denied(401, GENERIC_LOGIN) from None
+            raise Denied(401, OFFICER_LOGIN if action == "officer" else GENERIC_LOGIN) from None
         if reason == "InvalidPasswordException":
             raise Denied(400, "Use a longer, unique password.") from None
         raise
