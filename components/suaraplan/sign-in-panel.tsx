@@ -64,8 +64,8 @@ export function SignInPanel() {
 
           {view === "resident" && <>
             <header className={styles.head}>
-              <h1 id="sign-in-title">Residents join with their MyKad</h1>
-              <p>A two-minute check shows you live in Seksyen 19, 51 or 51A. In this demo it is simulated: nothing you enter leaves your browser.</p>
+              <h1 id="sign-in-title">Join as a resident</h1>
+              <p>Set up a profile in this browser to see the draft plan for Seksyen 19, 51 or 51A.</p>
             </header>
             <div className={styles.actions}>
               <LinkButton href="/join" size="lg">Join as a resident</LinkButton>

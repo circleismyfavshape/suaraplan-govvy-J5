@@ -25,8 +25,8 @@
 }
 .steps li[data-state="now"] .stepIcon { border-color: white; background: oklch(100% 0 0 / .14); transform: scale(1.08); }
 .steps li[data-state="done"] .stepIcon { border-color: transparent; background: white; color: oklch(40% .15 262); }
-.demoNote { position: relative; z-index: 1; display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: oklch(100% 0 0 / .75); font-size: var(--text-sm); max-width: 26rem; }
-.demoNote svg { flex: none; margin-top: 3px; }
+.setupNote { position: relative; z-index: 1; display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: oklch(100% 0 0 / .75); font-size: var(--text-sm); max-width: 26rem; }
+.setupNote svg { flex: none; margin-top: 3px; }
 
 .main { position: relative; display: grid; place-items: center; padding: var(--space-12) var(--space-6); }
 .progress { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--border-subtle); display: none; }
@@ -53,8 +53,8 @@
 .hint { color: var(--text-secondary); font-size: var(--text-sm); }
 .error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .linkish { justify-self: center; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--text-sm); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.demoCode { margin: 0; padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--accent-subtle); color: var(--accent-strong); font-size: var(--text-sm); }
-.demoCode b { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+.setupCode { margin: 0; padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--accent-subtle); color: var(--accent-strong); font-size: var(--text-sm); }
+.setupCode b { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
 
 /* A drawn MyKad that fills in as the resident types. */
 .mykad {

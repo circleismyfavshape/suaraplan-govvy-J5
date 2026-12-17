@@ -31,7 +31,7 @@ async function request<T>(
     if (typeof data?.error === "string") throw new Error(data.error);
     if (response.status === 429)
       throw new Error(
-        "SuaraPlan is busy, or this demo has reached its limit for today. Try again in a moment.",
+        "SuaraPlan is receiving too many requests right now. Please try again later.",
       );
     if (response.status === 403)
       throw new Error("The site's API key was refused. Reload the page and try again.");

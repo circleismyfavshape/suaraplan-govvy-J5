@@ -3,9 +3,8 @@
 import { useSyncExternalStore } from "react";
 
 /*
- * The resident's sign-up is a simulation for the demo. Nothing is sent anywhere: the MyKad number, address and photos
- * are checked in the browser and then dropped. Only what the app needs to greet the resident and show their section
- * stays in this browser's storage. The project's rule holds: nothing that identifies a resident is stored by SuaraPlan.
+ * Sign-up runs in the browser. The MyKad number, address and photos are dropped when setup ends.
+ * The browser stores the profile used to greet the resident and show their section.
  */
 
 export type Section = "Seksyen 19" | "Seksyen 51" | "Seksyen 51A";
@@ -88,7 +87,7 @@ export function formatMyKad(input: string) {
   return [d.slice(0, 6), d.slice(6, 8), d.slice(8)].filter(Boolean).join("-");
 }
 
-/** A fictional resident for demos, so nobody needs to type real details. The MyKad number is made up and passes only the format check. */
+/** Fictional details for browser sign-up. The MyKad number passes the format check. */
 export const SAMPLE_RESIDENT = {
   fullName: "Aisyah binti Rahman",
   phone: "012-345 6789",

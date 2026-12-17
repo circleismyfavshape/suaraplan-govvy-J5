@@ -48,7 +48,7 @@ export default function LandingPage() {
         socials={[]}
         newsletter={null}
         status={null}
-        tagline="A Govvy demo for AWS CendekiAwan 2026. Not an official MBPJ service."
+        tagline="SuaraPlan by Govvy. Not an official MBPJ service."
       />
     </>
   );

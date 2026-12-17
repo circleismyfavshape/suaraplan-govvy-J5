@@ -46,7 +46,8 @@
     "motion": "^15.0.3",
     "next": "^16.5.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "use-stick-to-bottom": "^1.1.6"
   },
   "packageManager": "bun@1.4.5"
 }

@@ -215,7 +215,7 @@ function FollowUpCard() {
 export function ResidentBento() {
   return (
     <section id="residents" className={styles.section} aria-labelledby="residents-title">
-      <Head id="residents-title" title="Made for the people who live there." lede="Residents join once with their MyKad, then just ask. No forms, no planning words." />
+      <Head id="residents-title" title="Made for the people who live there." lede="Choose your section, then ask about the draft plan in your own words." />
       <div className={styles.bento}>
         <LanguageCard />
         <VoiceCard />

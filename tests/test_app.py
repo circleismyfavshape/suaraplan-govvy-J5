@@ -199,8 +199,8 @@ class ScopeTests(unittest.TestCase):
         self.assertIn("both proposals below", body["intro"][-1])
 
     def test_any_tunnel_question_gets_the_fixed_statement_whatever_the_model_chose(self):
-        expected = {"en": "The 2025 draft used in this demo does not mention a Smart Tunnel.",
-                    "ms": "Draf 2025 yang digunakan dalam demo ini tidak menyebut Smart Tunnel."}
+        expected = {"en": "The September 2025 draft does not mention a Smart Tunnel.",
+                    "ms": "Draf September 2025 tidak menyebut Smart Tunnel."}
         cases = [
             ("Is there a tunnel in this map?", {"outcome": "EXPLAIN", "proposal_id": "B1.5", "language": "en"}, "en"),
             ("What happened to the smart tunnel?", {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "en"}, "en"),
@@ -224,7 +224,7 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(body["language"], "en")
 
     def test_tunnel_uses_fixed_statement(self):
-        expected = "The 2025 draft used in this demo does not mention a Smart Tunnel."
+        expected = "The September 2025 draft does not mention a Smart Tunnel."
         _, body = post(user("Is the Smart Tunnel still in the plan?"), {"outcome": "TUNNEL_NOT_MENTIONED", "proposal_id": "NONE", "language": "en"})
         self.assertEqual(body["intro"][0], expected)
         self.assertEqual([c["id"] for c in body["proposals"]], ["B1.5"])

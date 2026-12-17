@@ -50,7 +50,7 @@ const SCENES: Scene[] = [
   {
     title: "The council sees it",
     body: "MBPJ's planning team sees how many residents raise each issue on each map, ranked, with a suggested next step.",
-    look: ["No names and no messages reach the council, only counts.", "In this demo the consultation is a historical example."],
+    look: ["No names and no messages reach the council, only counts.", "The public consultation on this draft closed on 27 October 2025."],
     stage: CouncilStage,
   },
 ];

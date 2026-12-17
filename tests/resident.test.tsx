@@ -27,7 +27,18 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   HTMLElement.prototype.scrollIntoView = vi.fn();
   network.mockImplementation(async (url) =>
     url === "/pulse"
@@ -45,7 +56,9 @@ afterEach(() => {
 
 it("shows the checked pages and opens a local map without sending a question", () => {
   const { container } = render(<ResidentApp />);
-  const wave = screen.getByRole("group");
+  expect(screen.getByRole("log", { name: "Conversation" })).toBeTruthy();
+  expect(screen.getAllByRole("textbox", { name: "Your concern" })).toHaveLength(1);
+  const wave = screen.getByRole("group", { name: /^The draft plan, one bar per page/ });
   expect(wave.children).toHaveLength(164);
   expect(within(wave).getAllByRole("button")).toHaveLength(18);
   fireEvent.click(within(wave).getByLabelText(/^Page 114:/));
@@ -136,7 +149,7 @@ it("offers a retry if the upstream reply is incomplete", async () => {
   expect(screen.getByText("Try again")).toBeTruthy();
 });
 
-it("ranks the council view by question count and opens a map without counting it again", async () => {
+it("shows map counts on the waveform without rendering the council panel", async () => {
   network.mockResolvedValueOnce(
     Response.json({
       matched: 6,
@@ -147,12 +160,13 @@ it("ranks the council view by question count and opens a map without counting it
       ],
     }),
   );
-  render(<ResidentApp />);
-  const council = screen.getByRole("region", { name: "Council view" });
-  const buttons = await within(council).findAllByRole("button");
-  expect(buttons[0].getAttribute("aria-label")).toMatch(/^5 questions.*p. 72/);
-  expect(council.textContent).toContain("2 in BM, 4 in English");
-  fireEvent.click(buttons[0]);
+  const { container } = render(<ResidentApp />);
+  expect(container.querySelector("#council")).toBeNull();
+  const wave = screen.getByRole("group", { name: /^The draft plan, one bar per page/ });
+  const mapBar = within(wave).getByRole("button", { name: /^Page 72:/ });
+  fireEvent.mouseEnter(mapBar);
+  expect(await screen.findByText(/5 asked/)).toBeTruthy();
+  fireEvent.click(mapBar);
   expect(screen.getByText(map.caption)).toBeTruthy();
   expect(network).toHaveBeenCalledTimes(1);
 });

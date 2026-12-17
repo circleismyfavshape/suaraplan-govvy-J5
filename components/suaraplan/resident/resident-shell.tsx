@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, GraduationCap, LogOut, ShieldCheck } from "lucide-react";
+import { ChevronDown, GraduationCap, Home, LogOut } from "lucide-react";
 import { BrandMark } from "../brand-mark";
 import { profileStore, useProfile } from "./profile";
 import { Practice, openPractice } from "./practice";
 import styles from "./shell.module.css";
 
-/** Only verified residents use the app. Anyone else goes to the join flow; nothing renders until the browser has been read. */
+/** Residents with a profile on this device can open the app. Otherwise, send them to sign-up. */
 export function ResidentShell({ children }: { children: ReactNode }) {
   const profile = useProfile();
   useEffect(() => {
@@ -43,7 +43,6 @@ function ResidentHeader({ name, section }: { name: string; section: string }) {
         <div className={styles.links}>
           <a href="#explore">Map tour</a>
           <a href="#ask">Ask</a>
-          <a href="#council">What residents raise</a>
           <button type="button" onClick={openPractice}><GraduationCap size={16} aria-hidden="true" /> Practice run</button>
         </div>
         <div className={styles.me} ref={menu}>
@@ -56,10 +55,10 @@ function ResidentHeader({ name, section }: { name: string; section: string }) {
             {open && (
               <motion.div role="menu" className={styles.menu} initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.16 }}>
-                <p className={styles.menuHead}><ShieldCheck size={16} aria-hidden="true" /> Verified resident of {section}</p>
+                <p className={styles.menuHead}><Home size={16} aria-hidden="true" /> Your section: {section}</p>
                 <button role="menuitem" type="button" onClick={() => { setOpen(false); openPractice(); }}><GraduationCap size={16} aria-hidden="true" /> Practice run</button>
                 <button role="menuitem" type="button" onClick={() => { profileStore.signOut(); window.location.assign("/"); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
-                <p className={styles.menuNote}>Demo account, kept only in this browser.</p>
+                <p className={styles.menuNote}>Your profile is stored in this browser.</p>
               </motion.div>
             )}
           </AnimatePresence>

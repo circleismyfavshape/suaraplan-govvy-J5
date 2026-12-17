@@ -1,5 +1,7 @@
 /// <reference types="dom-speech-recognition" />
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { ArrowUp, Mic, Square } from "lucide-react";
+import { Button } from "@/components/arc/button/button";
 import type { Send } from "../lib/plan";
 import { getVoiceUrl } from "../lib/api";
 import { startTranscribe, type VoiceSession } from "../lib/transcribe";
@@ -187,7 +189,7 @@ export function Composer({
           rows={1}
           maxLength={4000}
           placeholder={
-            started ? "Ask a follow-up or a new question" : "Type your concern in English or BM"
+            started ? "Ask a follow-up or a new question" : "Ask about a street, park, or proposal"
           }
           onInput={(e) => autosize(e.currentTarget)}
           onKeyDown={(e) => {
@@ -202,31 +204,25 @@ export function Composer({
             }
           }}
         />
-        {supported && (
-          <button
-            className={listening ? "mic listening" : "mic"}
-            id="mic"
-            type="button"
-            aria-pressed={listening}
-            onClick={toggle}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              aria-hidden="true"
+        <div className="composer-controls">
+          {supported && (
+            <Button
+              id="mic"
+              variant={listening ? "danger" : "ghost"}
+              size="sm"
+              type="button"
+              disabled={busy}
+              aria-pressed={listening}
+              onClick={toggle}
             >
-              <rect x="9" y="3" width="6" height="11" rx="3" />
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-            </svg>
-            <span id="mic-label">{listening ? "Stop" : "Speak"}</span>
-          </button>
-        )}
-        <button className="send" id="send" type="submit" disabled={busy}>
-          Send
-        </button>
+              {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+              <span id="mic-label">{listening ? "Stop" : "Speak"}</span>
+            </Button>
+          )}
+          <Button className="send" id="send" size="sm" type="submit" disabled={busy}>
+            Send <ArrowUp size={16} aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       <div className="composer-foot">
         {supported && (
@@ -249,10 +245,7 @@ export function Composer({
             ))}
           </span>
         )}
-        <span id="voice-status" role="status">
-          {status}
-        </span>
-        <button
+        {started && <button
           className="link-button"
           id="reset"
           type="button"
@@ -271,9 +264,10 @@ export function Composer({
             box.focus();
           }}
         >
-          Start over with a new topic
-        </button>
+          Start over
+        </button>}
       </div>
+      <div id="voice-status" role="status">{status}</div>
     </form>
   );
 }

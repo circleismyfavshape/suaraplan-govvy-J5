@@ -10,7 +10,7 @@ export default function SignInPage() {
     <main className={styles.page}>
       <a className={styles.brand} href="/"><BrandMark size={24} />SuaraPlan</a>
       <SignInPanel />
-      <p className={styles.note}>A Govvy demo for AWS CendekiAwan 2026. Not an official MBPJ service.</p>
+      <p className={styles.note}>SuaraPlan by Govvy. Not an official MBPJ service.</p>
     </main>
   );
 }

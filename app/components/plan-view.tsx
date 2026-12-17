@@ -27,9 +27,12 @@ function groupPages(pages: number[]) {
   return groups;
 }
 
-type Props = { pulse?: Pulse | null; browse: Browse };
-
-export function Waveform({ pulse, browse, busy, cards }: Props & { busy: boolean; cards: Card[] }) {
+export function Waveform({ pulse, browse, busy, cards }: {
+  pulse?: Pulse | null;
+  browse: Browse;
+  busy: boolean;
+  cards: Card[];
+}) {
   const counts = Object.fromEntries((pulse?.figures ?? []).map((f) => [f.id, f.asks]));
   const max = Math.max(1, ...Object.values(counts));
   const [tip, setTip] = useState<Figure>();
@@ -58,7 +61,7 @@ export function Waveform({ pulse, browse, busy, cards }: Props & { busy: boolean
     <div className="doc">
       <div className="doc-top">
         <span>
-          <b>The whole plan, page by page.</b> Coloured bars are maps: tap one to open it.
+          <b>Open a coloured map bar</b>
         </span>
         <span>{plan.page_count} pages</span>
       </div>
@@ -107,7 +110,7 @@ export function Waveform({ pulse, browse, busy, cards }: Props & { busy: boolean
           })}
         </div>
         {tip && (
-          <div className="tip" id="tip" style={position([tip.pdf_page])}>
+          <div className="tip" id="tip">
             Page {tip.pdf_page}: {label(tip)}
             {counts[tip.id] ? ` (${counts[tip.id]} asked)` : ""}
           </div>
@@ -129,92 +132,22 @@ export function Waveform({ pulse, browse, busy, cards }: Props & { busy: boolean
             The other {plan.page_count - pages.length} pages can wait.
           </>
         ) : (
-          "Draf Rancangan Kawasan Khas (RKK) Seksyen 19, 51 & 51A, MBPJ, September 2025. A 38 MB PDF in Bahasa Malaysia."
+          "MBPJ draft plan, September 2025."
         )}
       </p>
     </div>
   );
 }
 
-export function Council({ pulse, browse }: Props) {
-  const figures = pulse?.figures ?? [];
-  const ranked = figures
-    .filter((f) => f.asks > 0)
-    .sort((a, b) => b.asks - a.asks || a.pdf_page - b.pdf_page)
-    .slice(0, 6);
-  const total = (lang: "ms" | "en") => figures.reduce((sum, f) => sum + f[lang], 0);
+export function PlanNotes() {
   return (
-    <aside>
-      <section className="council" id="council" aria-labelledby="council-title">
-        <h2 id="council-title">Council view</h2>
-        <p className="sub">
-          Where residents are speaking up. A question is counted once, against the map it lands on.
-          No names and no message text are kept.
-        </p>
-        <ol className="pulse-list" id="pulse-list">
-          {ranked.map((f) => (
-            <li key={f.id}>
-              <button
-                type="button"
-                onClick={() => browse(byPage[f.pdf_page])}
-                aria-label={`${f.asks} ${f.asks === 1 ? "question" : "questions"} about ${themeName(f.theme)}, ${f.area} p. ${f.pdf_page}. Open this map.`}
-              >
-                <span className="what">
-                  {themeName(f.theme)}, {f.area} <small>p. {f.pdf_page}</small>
-                </span>
-                <span className="n">{f.asks}</span>
-                <span className="bar">
-                  <i
-                    style={
-                      {
-                        ...colour(f.theme),
-                        "--w": Math.max(4, (f.asks / ranked[0].asks) * 100) + "%",
-                      } as React.CSSProperties
-                    }
-                  />
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-        {pulse && !ranked.length && (
-          <p className="empty" id="pulse-empty">
-            No questions yet. Ask one and watch its page get louder.
-          </p>
-        )}
-        <p className="pulse-totals" id="pulse-totals">
-          {pulse ? (
-            <>
-              <b>{pulse.matched}</b> {pulse.matched === 1 ? "question" : "questions"} matched to a
-              map so far ({total("ms")} in BM, {total("en")} in English). <b>{pulse.outside}</b>{" "}
-              {pulse.outside === 1 ? "was" : "were"} about something this plan doesn't cover.
-            </>
-          ) : pulse === null ? (
-            "The counts couldn't be loaded right now."
-          ) : (
-            "Loading the counts…"
-          )}
-        </p>
-        <p>
-          <a className="text-link" href="/council">Open the full council view</a>: the issues residents raise most, with an AI briefing for planning officers.
-        </p>
-      </section>
-      <section className="checked" aria-labelledby="checked-title">
-        <h2 id="checked-title">Checked, not generated</h2>
-        <p>
-          Every caption, page number and map comes from the council's PDF, read by a script and
-          checked. The AI only decides which map fits.
-        </p>
-        <p>
-          An older 2024 draft of this plan, with different pages and a "Smart Tunnel", is still
-          cached online. SuaraPlan only uses the September 2025 draft.
-        </p>
-      </section>
-      <p className="stack">
-        Runs on <b>Amazon Bedrock</b>, <b>AWS Lambda</b>, <b>Amazon API Gateway</b>,{" "}
-        <b>Amazon DynamoDB</b>, <b>Amazon S3</b> and <b>Amazon CloudFront</b>. Hosted in the Asia
-        Pacific (Malaysia) Region; Bedrock runs Nova 2 Lite through a global inference profile.
+    <details className="plan-notes">
+      <summary>About the maps and sources</summary>
+      <p>
+        SuaraPlan finds the proposal that fits your question. The maps, captions and page numbers
+        come from checked records of MBPJ&apos;s September 2025 draft.
       </p>
-    </aside>
+      <p>An earlier 2024 draft with different pages and a Smart Tunnel is still available online.</p>
+    </details>
   );
 }

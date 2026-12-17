@@ -253,6 +253,23 @@ async function main() {
     await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/chat", requestStage: "Request" }] });
     await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await cdp.send("Browser.grantPermissions", { origin: new URL(SITE).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] }).catch(() => {});
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `if (location.origin === ${JSON.stringify(new URL(SITE).origin)} && location.pathname === "/ask") {
+        localStorage.setItem("suaraplan.resident.v1", JSON.stringify({
+          firstName: "Test", section: "Seksyen 19", verifiedAt: Date.now(), practiced: true
+        }));
+      }`,
+    });
+    const matchedCount = () => cdp.eval(`(async () => {
+      const config = window.APP_CONFIG;
+      const base = config?.apiUrl.replace(/\\/+$/, "") || "";
+      const headers = config?.apiKey ? { "x-api-key": config.apiKey } : {};
+      const response = await fetch(base + "/pulse", { headers });
+      if (!response.ok) throw new Error("Counts request returned HTTP " + response.status);
+      const { matched } = await response.json();
+      if (!Number.isInteger(matched)) throw new Error("Counts response is missing the matched total");
+      return matched;
+    })()`);
 
     // ---------------------------------------------------------------- page load
     await cdp.send("Page.navigate", { url: SITE + "ask" });
@@ -266,18 +283,17 @@ async function main() {
       bars: document.querySelectorAll('#wave .pg').length,
       mapBars: document.querySelectorAll('#wave .pg.map').length,
       footer: document.querySelector('footer').innerText,
+      council: !!document.querySelector('#council, a[href="#council"]'),
     })`);
     record("Page loads, is served securely and has its API address", page.secure && page.configured, page.title);
     record("Historical-example notice is on the first screen", /Historical example/.test(page.closed) && /27 Oct 2025/.test(page.closed) && /closed/.test(page.closed), page.closed);
     record("Footer says it is not an official MBPJ service", /Not an official MBPJ service/.test(page.footer));
-    record("Opening question is shown", /What concerns you/.test(page.opening), page.opening);
+    record("Resident view excludes the council panel and its navigation link", !page.council);
+    record("The conversation invites a first question", /What would you like to know/.test(page.opening), page.opening);
     record("Plan waveform: 164 pages, 18 of them maps", page.bars === 164 && page.mapBars === 18, `${page.bars} bars, ${page.mapBars} map bars`);
     await screenshot(cdp, "01-home.png");
 
-    await waitFor(cdp, "!/Loading/.test(document.getElementById('pulse-totals').textContent)", "the council counts", 15000).catch(() => {});
-    const council = await cdp.eval("({ totals: document.getElementById('pulse-totals').innerText, rows: document.querySelectorAll('#pulse-list li').length })");
-    record("Council view loads its counts", /matched to a map/.test(council.totals), council.totals.replace(/\s+/g, " "));
-    const matchedBefore = Number((council.totals.match(/^\s*(\d+)/) || [])[1]);
+    const matchedBefore = await matchedCount();
 
     // ------------------------------------------------------------------ 3D map
     await cdp.eval("document.getElementById('explore').scrollIntoView({ behavior: 'instant', block: 'start' })");
@@ -408,7 +424,7 @@ async function main() {
     record("Wifi with no section asks which map, with a not-sure choice", r.cards.length === 0 && r.options.length === 4, r.options.map((o) => o.label).join(" | "));
     await startOver(cdp);
     r = await say(cdp, "Is the Smart Tunnel still in the plan?");
-    record("Smart Tunnel: says only that the 2025 draft does not mention it", /The 2025 draft used in this demo does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.split("\n").slice(0, 2).join(" "));
+    record("Smart Tunnel: says only that the 2025 draft does not mention it", /The September 2025 draft does not mention a Smart Tunnel\./.test(r.text) && /does not tell us whether any project was cancelled/.test(r.text), r.text.split("\n").slice(0, 2).join(" "));
 
     // --------------------------------------- opening a map from the waveform
     await startOver(cdp);
@@ -457,8 +473,7 @@ async function main() {
 
     // ------------------------------------------------------------ housekeeping
     await sleep(1500);
-    const after = await cdp.eval("document.getElementById('pulse-totals').innerText");
-    const matchedAfter = Number((after.match(/^\s*(\d+)/) || [])[1]);
+    const matchedAfter = await matchedCount();
     record("This run did not add to the council view's counts", taggedCalls === chatCalls && matchedAfter === matchedBefore, `${taggedCalls} of ${chatCalls} chat requests tagged as test; matched ${matchedBefore} before, ${matchedAfter} after`);
     const realErrors = consoleErrors.filter((e) => !/tiles\.openfreemap\.org|WebGL|GPU stall|swiftshader/i.test(e));
     record("No JavaScript errors in the console", realErrors.length === 0, [...new Set(realErrors)].join(" | ").slice(0, 600));

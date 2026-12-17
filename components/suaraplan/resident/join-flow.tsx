@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Camera, Check, CreditCard, Home, IdCard, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
+import { ArrowLeft, Camera, Check, CreditCard, Home, IdCard, Smartphone, Sparkles } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
@@ -24,11 +24,11 @@ const RAIL: Array<{ step: Step[]; label: string; icon: ReactNode }> = [
   { step: ["phone", "code"], label: "Phone", icon: <Smartphone size={16} /> },
   { step: ["address"], label: "Address", icon: <Home size={16} /> },
   { step: ["mykad"], label: "MyKad", icon: <CreditCard size={16} /> },
-  { step: ["photos", "checking"], label: "Photo check", icon: <Camera size={16} /> },
-  { step: ["done"], label: "Verified", icon: <ShieldCheck size={16} /> },
+  { step: ["photos", "checking"], label: "Photos", icon: <Camera size={16} /> },
+  { step: ["done"], label: "Profile ready", icon: <Check size={16} /> },
 ];
 const ORDER: Step[] = ["intro", "phone", "code", "address", "mykad", "photos", "checking", "done"];
-const DEMO_CODE = "246810";
+const SETUP_CODE = "246810";
 
 type Photo = { url: string; sample?: boolean } | null;
 
@@ -79,8 +79,8 @@ export function JoinFlow() {
   const enterCode = (value: string) => {
     setCode(value);
     if (value.length < 6) return setErrors({});
-    if (value === DEMO_CODE) window.setTimeout(() => go("address"), reduced ? 0 : 250);
-    else setErrors({ code: "That code doesn't match. Use the demo code shown above." });
+    if (value === SETUP_CODE) window.setTimeout(() => go("address"), reduced ? 0 : 250);
+    else setErrors({ code: "Enter the code shown above." });
   };
 
   const submitAddress = (e: FormEvent) => {
@@ -110,7 +110,7 @@ export function JoinFlow() {
   };
 
   const submitPhotos = () => {
-    if (!card || !selfie) return setErrors({ photo: !card ? "Add a photo of the front of your MyKad." : "Add a selfie so we can match it to your MyKad." });
+    if (!card || !selfie) return setErrors({ photo: !card ? "Add a MyKad image or use a sample." : "Add a selfie or use a sample." });
     go("checking");
   };
 
@@ -135,7 +135,7 @@ export function JoinFlow() {
     const timers: number[] = [];
     const later = (fn: () => void, ms = wait) => timers.push(window.setTimeout(fn, ms));
     if (step === "phone") later(() => go("code"));
-    if (step === "code") { later(() => setCode(DEMO_CODE.slice(0, 3)), wait / 2); later(() => { setCode(DEMO_CODE); go("address"); }); }
+    if (step === "code") { later(() => setCode(SETUP_CODE.slice(0, 3)), wait / 2); later(() => { setCode(SETUP_CODE); go("address"); }); }
     if (step === "address") later(() => go("mykad"));
     if (step === "mykad") later(() => go("photos"));
     if (step === "photos") later(() => { autoplay.current = false; go("checking"); });
@@ -158,7 +158,7 @@ export function JoinFlow() {
         <a href="/" className={styles.brand}><BrandMark size={22} /> SuaraPlan</a>
         <div className={styles.railBody}>
           <h2>Join as a resident of Seksyen 19, 51 or 51A</h2>
-          <p>Verified residents can ask about the draft plan and add their view. The council sees how many residents raise each issue, never who.</p>
+          <p>Use your resident profile to ask about the draft plan and add your view. SuaraPlan groups feedback into anonymous counts.</p>
           <ol className={styles.steps}>
             {RAIL.map((r, i) => (
               <li key={r.label} data-state={i < current || step === "done" ? "done" : i === current ? "now" : undefined}>
@@ -168,7 +168,7 @@ export function JoinFlow() {
             ))}
           </ol>
         </div>
-        <p className={styles.demoNote}><Sparkles size={14} aria-hidden="true" /> Demo sign-up. Nothing you enter leaves this browser. Please don&apos;t use your real MyKad.</p>
+        <p className={styles.setupNote}><Sparkles size={14} aria-hidden="true" /> Sign-up runs in this browser. Use the sample details to protect your personal information.</p>
       </aside>
 
       <main className={styles.main}>
@@ -181,13 +181,13 @@ export function JoinFlow() {
             {step === "intro" && <>
               <header className={styles.head}>
                 <span className={styles.bigIcon}><IdCard size={26} /></span>
-                <h1>Create your resident account</h1>
-                <p>It takes about two minutes. You&apos;ll need:</p>
+                <h1>Set up your resident profile</h1>
+                <p>Choose a section to see its maps first. Setup takes about two minutes.</p>
               </header>
               <ul className={styles.needs}>
-                <li><Smartphone size={18} aria-hidden="true" /><span><b>Your mobile number</b> for a one-time code</span></li>
-                <li><Home size={18} aria-hidden="true" /><span><b>Your address</b> in Seksyen 19, 51 or 51A</span></li>
-                <li><CreditCard size={18} aria-hidden="true" /><span><b>Your MyKad</b> and a selfie to show it&apos;s you</span></li>
+                <li><Smartphone size={18} aria-hidden="true" /><span><b>A mobile number</b> and an on-screen setup code</span></li>
+                <li><Home size={18} aria-hidden="true" /><span><b>An address</b> in Seksyen 19, 51 or 51A</span></li>
+                <li><CreditCard size={18} aria-hidden="true" /><span><b>A sample MyKad</b> and selfie</span></li>
               </ul>
               <div className={styles.actions}>
                 <Button size="lg" onClick={() => go("phone")}>Start</Button>
@@ -198,16 +198,16 @@ export function JoinFlow() {
 
             {step === "phone" && <form className={styles.form} onSubmit={submitPhone} noValidate>
               {back("intro")}
-              <header className={styles.head}><h1>Your name and phone</h1><p>We&apos;ll text a 6-digit code to sign you in.</p></header>
+              <header className={styles.head}><h1>Name and phone</h1><p>Use the 6-digit code on the next screen to continue.</p></header>
               <Input label="Full name, as on your MyKad" value={fullName} onChange={e => setFullName(e.target.value)} error={errors.name} autoComplete="name" autoFocus={!autoplay.current} />
               <Input label="Mobile number" value={phone} onChange={e => setPhone(e.target.value)} error={errors.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="012-345 6789" />
-              <Button size="lg" type="submit" loading={sending} className={styles.wide}>Send code</Button>
+              <Button size="lg" type="submit" loading={sending} className={styles.wide}>Continue</Button>
             </form>}
 
             {step === "code" && <div className={styles.form}>
               {back("phone")}
-              <header className={styles.head}><h1>Enter the code</h1><p>Sent to <strong>{phone || "your phone"}</strong>.</p></header>
-              <p className={styles.demoCode}>Demo: no text is sent. Your code is <b>{DEMO_CODE}</b>.</p>
+              <header className={styles.head}><h1>Enter the setup code</h1></header>
+              <p className={styles.setupCode}>Use this on-screen code to continue: <b>{SETUP_CODE}</b>.</p>
               <OtpInput label="6-digit code" value={code} onChange={enterCode} error={errors.code} autoFocus={!autoplay.current} />
             </div>}
 
@@ -226,7 +226,7 @@ export function JoinFlow() {
 
             {step === "mykad" && <form className={styles.form} onSubmit={submitMyKad} noValidate>
               {back("address")}
-              <header className={styles.head}><h1>Your MyKad number</h1><p>Used once to check you&apos;re a resident, then thrown away.</p></header>
+              <header className={styles.head}><h1>MyKad number</h1><p>Use a sample number, such as 900215-10-5432. SuaraPlan checks the format in your browser.</p></header>
               <MyKadCard name={fullName} number={mykad} />
               <Input label="MyKad number" value={mykad} onChange={e => setMykad(formatMyKad(e.target.value))} error={errors.mykad} inputMode="numeric" placeholder="900215-10-5432" autoComplete="off" autoFocus={!autoplay.current} />
               <Button size="lg" type="submit" className={styles.wide}>Continue</Button>
@@ -234,14 +234,14 @@ export function JoinFlow() {
 
             {step === "photos" && <div className={styles.form}>
               {back("mykad")}
-              <header className={styles.head}><h1>Show it&apos;s you</h1><p>A photo of your MyKad and a selfie. They&apos;re compared in this browser, then deleted.</p></header>
+              <header className={styles.head}><h1>Add sample photos</h1><p>The images stay in this browser during setup and are cleared when you finish.</p></header>
               <div className={styles.photos}>
                 <PhotoSlot label="Front of MyKad" photo={card} onPick={pick(setCard)} capture="environment" icon={<CreditCard size={22} />} />
                 <PhotoSlot label="Selfie" photo={selfie} onPick={pick(setSelfie)} capture="user" icon={<Camera size={22} />} round />
               </div>
               {errors.photo && <p className={styles.error} role="alert">{errors.photo}</p>}
               <div className={styles.actions}>
-                <Button size="lg" onClick={submitPhotos} className={styles.wide}>Check my photos</Button>
+                <Button size="lg" onClick={submitPhotos} className={styles.wide}>Continue</Button>
                 <button type="button" className={styles.linkish} onClick={() => { setCard({ url: SAMPLE_CARD, sample: true }); setSelfie({ url: SAMPLE_SELFIE, sample: true }); setErrors({}); }}>Use sample photos</button>
               </div>
             </div>}
@@ -253,13 +253,13 @@ export function JoinFlow() {
                 <motion.span className={styles.doneTick} initial={reduced ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={motionTokens.spring.gentle}>
                   <Check size={34} strokeWidth={2.6} />
                 </motion.span>
-                <h1>You&apos;re verified, {firstName}</h1>
-                <p>Resident of {section}. Your MyKad number and photos have been deleted.</p>
+                <h1>Your profile is ready, {firstName}</h1>
+                <p>Your first name and selected section stay on this device.</p>
               </header>
               <div className={styles.idCard}>
                 <BrandMark size={18} />
-                <div><b>{firstName}</b><span>{section} resident</span></div>
-                <Badge tone="success" size="sm" dot>Verified</Badge>
+                <div><b>{firstName}</b><span>{section}</span></div>
+                <Badge tone="success" size="sm" dot>Ready</Badge>
               </div>
               <div className={styles.actions}>
                 <Button size="lg" onClick={finish} className={styles.wide}>Take the 2-minute practice run</Button>
@@ -278,7 +278,7 @@ export function JoinFlow() {
 function MyKadCard({ name, number }: { name: string; number: string }) {
   return (
     <div className={styles.mykad} aria-hidden="true">
-      <span className={styles.mykadTop}>MyKad <small>Demo</small></span>
+      <span className={styles.mykadTop}>MyKad <small>Sample</small></span>
       <span className={styles.mykadChip} />
       <span className={styles.mykadNo}>{number || "______-__-____"}</span>
       <span className={styles.mykadName}>{name.trim() || "YOUR NAME"}</span>
@@ -297,7 +297,7 @@ function PhotoSlot({ label, photo, onPick, capture, icon, round }: { label: stri
   );
 }
 
-const CHECKS = ["MyKad number is in the right format", "MyKad photo is clear and readable", "Selfie matches the MyKad photo", "Address is inside the plan area"];
+const CHECKS = ["MyKad number format checked", "MyKad image added", "Selfie added", "Section selected"];
 
 function Checking({ card, selfie, section, reduced, onDone }: { card: string; selfie: string; section: Section; reduced: boolean; onDone: () => void }) {
   const [done, setDone] = useState(0);
@@ -309,7 +309,7 @@ function Checking({ card, selfie, section, reduced, onDone }: { card: string; se
   }, [reduced, onDone]);
   return (
     <div className={styles.form}>
-      <header className={styles.head}><h1>Checking</h1><p>Simulated. A real rollout would use a government identity service.</p></header>
+      <header className={styles.head}><h1>Reviewing your setup</h1><p>Identity and residency verification are unavailable.</p></header>
       <div className={styles.scan}>
         <div className={styles.scanImg}><img src={card} alt="" /><i /></div>
         <div className={styles.match} data-on={done >= 3 || undefined}><span /><span /><span /></div>
@@ -319,7 +319,7 @@ function Checking({ card, selfie, section, reduced, onDone }: { card: string; se
         {CHECKS.map((c, i) => (
           <li key={c} data-state={i < done ? "done" : i === done ? "now" : undefined}>
             <span>{i < done ? <Check size={14} strokeWidth={3} /> : null}</span>
-            {i === 3 ? `Address is in ${section}` : c}
+            {i === 3 ? `Section selected: ${section}` : c}
           </li>
         ))}
       </ul>
