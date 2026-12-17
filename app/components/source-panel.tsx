@@ -2,30 +2,23 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, ExternalLink, Map as MapIcon, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Map as MapIcon, X } from "lucide-react";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { isOfficialUrl } from "@/components/suaraplan/plan-records";
-import type { SourceReference } from "../lib/citations";
-import type { Card, Draft, Language } from "../lib/plan";
+import type { ArtifactView, ArtifactZoom, MapArtifact } from "../lib/artifacts";
+import type { Draft } from "../lib/plan";
+import { MapViewer } from "./map-viewer";
 import styles from "./source-panel.module.css";
 
-export type SourcePanelTab = "details" | "map";
-
-export type SourcePanelState = {
-  source: SourceReference;
-  card: Card;
-  language: Language;
-  tab: SourcePanelTab;
-  fromExplain?: boolean;
-  concern?: string;
-};
+export type SourcePanelTab = ArtifactView;
 
 export type SourcePanelProps = {
-  state: SourcePanelState;
+  state: MapArtifact;
   openerRef: RefObject<HTMLElement | null>;
   onTabChange: (tab: SourcePanelTab) => void;
+  onZoomChange: (zoom: ArtifactZoom) => void;
   onClose: () => void;
   onDraft?: (value: Draft) => void;
 };
@@ -57,9 +50,6 @@ const COPY = {
     pdfFallback: (page: number) => `If the PDF opens at the beginning, go to PDF page ${page}.`,
     viewMap: "View original council map",
     prepareDraft: "Prepare feedback draft",
-    fullSize: "Full size image",
-    imageFailed: "The map image couldn't load.",
-    retryImage: "Retry image",
   },
   ms: {
     checkedBadge: "Sumber disemak",
@@ -88,9 +78,6 @@ const COPY = {
       `Jika PDF dibuka di halaman pertama, pergi ke halaman PDF ${page}.`,
     viewMap: "Lihat peta asal majlis",
     prepareDraft: "Sediakan draf maklum balas",
-    fullSize: "Imej saiz penuh",
-    imageFailed: "Imej peta tidak dapat dimuatkan.",
-    retryImage: "Cuba muat semula peta",
   },
 } as const;
 
@@ -119,23 +106,25 @@ function PanelContent({
   titleId,
   narrow,
   onTabChange,
+  onZoomChange,
   onClose,
   onDraft,
-}: {
-  state: SourcePanelState;
-  titleId: string;
-  narrow: boolean;
-  onTabChange: (tab: SourcePanelTab) => void;
-  onClose: () => void;
-  onDraft?: (value: Draft) => void;
-}) {
-  const { source, card, language, tab, fromExplain, concern } = state;
+}: Omit<SourcePanelProps, "openerRef"> & { titleId: string; narrow: boolean }) {
+  const { source, card, language, view: tab, zoom, fromExplain, concern } = state;
   const t = COPY[language];
-  const [imageError, setImageError] = useState(false);
-  const [imageAttempt, setImageAttempt] = useState(0);
 
   const officialHref = isOfficialUrl(source.pageLink) ? source.pageLink : null;
   const heading = tab === "map" ? t.mapHeading : t.detailsHeading;
+  const draftAction = onDraft ? (
+    <Button
+      variant="secondary"
+      type="button"
+      className={styles.secondaryAction}
+      onClick={() => onDraft({ card, language, concern: concern ?? "" })}
+    >
+      {t.prepareDraft}
+    </Button>
+  ) : null;
 
   return (
     <>
@@ -188,8 +177,8 @@ function PanelContent({
           value={tab}
           onValueChange={(next) => onTabChange(next === "map" ? "map" : "details")}
           options={[
-            { value: "details", label: t.detailsTab },
             { value: "map", label: t.mapTab },
+            { value: "details", label: t.detailsTab },
           ]}
         />
       </header>
@@ -255,76 +244,14 @@ function PanelContent({
                 <MapIcon size={16} aria-hidden="true" />
                 <span>{t.viewMap}</span>
               </Button>
-              {onDraft && (
-                <Button
-                  variant="secondary"
-                  type="button"
-                  className={styles.secondaryAction}
-                  onClick={() => onDraft({ card, language, concern: concern ?? "" })}
-                >
-                  {t.prepareDraft}
-                </Button>
-              )}
+              {draftAction}
             </div>
           </>
         ) : (
           <>
-            <div className={styles.mapFrame}>
-              {imageError ? (
-                <div className={styles.mapFallback}>
-                  <p className={styles.mapFallbackTitle} role="status">
-                    {t.imageFailed}
-                  </p>
-                  <p className={styles.mapFallbackCaption} lang="ms">
-                    {source.caption}
-                  </p>
-                  <p className={styles.mapFallbackCaption}>
-                    {source.mapId} · {source.printedPageLabel} ·{" "}
-                    {t.viewerPageValue(source.pdfPage, source.pageCount)}
-                  </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    onClick={() => {
-                      setImageError(false);
-                      setImageAttempt((n) => n + 1);
-                    }}
-                  >
-                    <RotateCw size={15} aria-hidden="true" />
-                    <span>{t.retryImage}</span>
-                  </Button>
-                </div>
-              ) : (
-                <img
-                  key={`${source.key}-${imageAttempt}`}
-                  className={styles.mapImage}
-                  src={imageAttempt > 0 ? `${source.image}?retry=${imageAttempt}` : source.image}
-                  alt={source.imageAlt}
-                  onError={() => setImageError(true)}
-                />
-              )}
-            </div>
-
-            {!imageError && (
-              <p className={styles.mapCaption}>
-                <strong lang="ms">{source.caption}</strong>
-                <br />
-                {source.printedPageLabel} · {t.viewerPageValue(source.pdfPage, source.pageCount)}
-              </p>
-            )}
-
-            <div className={styles.mapToolbar}>
-              <a
-                className={styles.fullSizeLink}
-                href={source.image}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span>{t.fullSize}</span>
-                <ExternalLink size={15} aria-hidden="true" />
-              </a>
-              {officialHref && (
+            <MapViewer source={source} language={language} zoom={zoom} onZoomChange={onZoomChange} />
+            {officialHref && (
+              <div className={styles.mapToolbar}>
                 <a
                   className={styles.officialLink}
                   href={officialHref}
@@ -334,9 +261,10 @@ function PanelContent({
                   <span>{t.openPdf(source.pdfPage)}</span>
                   <ExternalLink size={16} aria-hidden="true" />
                 </a>
-              )}
-            </div>
+              </div>
+            )}
             {officialHref && <p className={styles.fallbackHint}>{t.pdfFallback(source.pdfPage)}</p>}
+            {draftAction && <div className={styles.actions}>{draftAction}</div>}
           </>
         )}
       </div>
@@ -344,7 +272,7 @@ function PanelContent({
   );
 }
 
-export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }: SourcePanelProps) {
+export function SourcePanel({ state, openerRef, onTabChange, onZoomChange, onClose, onDraft }: SourcePanelProps) {
   const narrow = useIsNarrowViewport();
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
@@ -353,7 +281,7 @@ export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }:
   useEffect(() => {
     if (narrow) return;
     panelRef.current?.focus({ preventScroll: true });
-  }, [narrow, state.source.key]);
+  }, [narrow, state.id]);
 
   // Dismiss desktop panel on Escape only if no modal or tooltip already handled it.
   useEffect(() => {
@@ -388,11 +316,12 @@ export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }:
             }}
           >
             <PanelContent
-              key={state.source.key}
+              key={state.id}
               state={state}
               titleId={titleId}
               narrow
               onTabChange={onTabChange}
+              onZoomChange={onZoomChange}
               onClose={onClose}
               onDraft={onDraft}
             />
@@ -412,11 +341,12 @@ export function SourcePanel({ state, openerRef, onTabChange, onClose, onDraft }:
       data-source-panel="open"
     >
       <PanelContent
-        key={state.source.key}
+        key={state.id}
         state={state}
         titleId={titleId}
         narrow={false}
         onTabChange={onTabChange}
+        onZoomChange={onZoomChange}
         onClose={onClose}
         onDraft={onDraft}
       />

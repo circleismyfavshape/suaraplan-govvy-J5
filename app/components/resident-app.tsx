@@ -36,16 +36,12 @@ import {
   type Send,
 } from "../lib/plan";
 import { resolveCardSource, type SourceReference } from "../lib/citations";
+import { activeArtifact, createArtifactState, transitionArtifacts } from "../lib/artifacts";
 import { ResidentIntro, LocalMaps, Examples } from "./questions";
 import { Tour } from "./tour";
 import { PlanNotes, Waveform } from "./plan-view";
 import { Answer, Feedback, Sheet, Viewer } from "./answers";
-import {
-  SourcePanel,
-  restoreFocusToOpener,
-  type SourcePanelState,
-  type SourcePanelTab,
-} from "./source-panel";
+import { SourcePanel, restoreFocusToOpener, type SourcePanelTab } from "./source-panel";
 import { Composer } from "./composer";
 
 export function ResidentApp() {
@@ -58,7 +54,8 @@ export function ResidentApp() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState<{ value: Draft; after: number }>();
   const [viewer, setViewer] = useState<Card>();
-  const [sourcePanel, setSourcePanel] = useState<SourcePanelState | null>(null);
+  const [artifacts, dispatchArtifact] = useReducer(transitionArtifacts, undefined, createArtifactState);
+  const sourcePanel = activeArtifact(artifacts);
   const sourceOpener = useRef<HTMLElement | null>(null);
   const [pulse, setPulse] = useState<Pulse | null>();
   const [convState, dispatch] = useReducer(transitionConversation, undefined, createConversationState);
@@ -308,11 +305,12 @@ export function ResidentApp() {
       options?: { fromExplain?: boolean; concern?: string },
     ) => {
       sourceOpener.current = trigger;
-      setSourcePanel({
+      dispatchArtifact({
+        type: "open",
         source,
         card,
         language,
-        tab,
+        view: tab,
         fromExplain: options?.fromExplain,
         concern: options?.concern,
       });
@@ -321,7 +319,7 @@ export function ResidentApp() {
   );
 
   const closeSourcePanel = useCallback(() => {
-    setSourcePanel(null);
+    dispatchArtifact({ type: "close" });
     if (!window.matchMedia("(max-width: 1023px)").matches) {
       restoreFocusToOpener(sourceOpener.current);
     }
@@ -343,7 +341,7 @@ export function ResidentApp() {
   function navigate(next: ResidentView) {
     if (view === next) return;
     if (next !== "ask") {
-      setSourcePanel(null);
+      dispatchArtifact({ type: "close" });
       sourceOpener.current = null;
     }
     setView(next);
@@ -392,7 +390,7 @@ export function ResidentApp() {
     dispatch({ type: "reset" });
     setDraft(undefined);
     setViewer(undefined);
-    setSourcePanel(null);
+    dispatchArtifact({ type: "reset" });
     sourceOpener.current = null;
     setTurns([]);
     void conversation.current?.scrollToBottom("instant");
@@ -559,12 +557,13 @@ export function ResidentApp() {
         <SourcePanel
           state={sourcePanel}
           openerRef={sourceOpener}
-          onTabChange={(tab) => setSourcePanel((current) => (current ? { ...current, tab } : null))}
+          onTabChange={(view) => dispatchArtifact({ type: "view", view })}
+          onZoomChange={(zoom) => dispatchArtifact({ type: "zoom", zoom })}
           onClose={closeSourcePanel}
           onDraft={(value) => {
             if (window.matchMedia("(max-width: 1023px)").matches) {
               sourceOpener.current = null;
-              setSourcePanel(null);
+              dispatchArtifact({ type: "close" });
             }
             actions.draft(value);
           }}

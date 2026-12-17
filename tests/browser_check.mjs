@@ -128,7 +128,7 @@ const LAST_REPLY = `(() => {
     text: box.innerText,
     lang: box.lang || null,
     cards: [...box.querySelectorAll('.sheet')].map((card) => {
-      const img = card.querySelector('.map-button img');
+      const img = card.querySelector('[data-artifact-card] img');
       const link = card.querySelector('.sheet-actions a');
       return {
         summary: txt(card.querySelector('h3')), pageTab: txt(card.querySelector('.page-tab')),
@@ -142,7 +142,7 @@ const LAST_REPLY = `(() => {
     }),
     explain: box.querySelector('.explain') ? {
       answer: txt(box.querySelector('.explain .answer')), points: [...box.querySelectorAll('.explain li')].map(txt),
-      source: txt(box.querySelector('.explain .source p')), note: txt(box.querySelector('.explain .fine')),
+      source: txt(box.querySelector('.explain [data-artifact-card]')), note: txt(box.querySelector('.explain .fine')),
     } : null,
     question: txt(box.querySelector('.question')),
     options: [...box.querySelectorAll('.options button')].map((b) => ({ label: b.textContent, disabled: b.disabled, pressed: b.getAttribute('aria-pressed') })),
@@ -457,13 +457,26 @@ async function main() {
     await waitFor(cdp, "[...document.querySelectorAll('#thread img')].every((img) => img.complete)", "map images", 30000).catch(() => {});
     r = await cdp.eval(LAST_REPLY);
     checkCard("Page 114 on the waveform opens map E1.3", r.cards[0], "E1.3");
-    await cdp.eval("document.querySelector('#thread .sheet .map-button').click()");
-    await waitFor(cdp, "document.getElementById('viewer').open && document.getElementById('viewer-img').complete && document.getElementById('viewer-img').naturalWidth > 0", "the full-size map", 30000).catch(() => {});
-    const viewer = await cdp.eval("({ open: document.getElementById('viewer').open, width: document.getElementById('viewer-img').naturalWidth, title: document.getElementById('viewer-title').textContent })");
-    record("Enlarge map opens the full-size council page", viewer.open && viewer.width >= 1000, `${viewer.width}px wide: ${viewer.title}`);
+    await cdp.eval("document.querySelector('#thread .sheet [data-artifact-card]').click()");
+    const PANEL_IMG = "document.querySelector('[data-source-panel] [data-map-viewport] img')";
+    await waitFor(cdp, `${PANEL_IMG} && ${PANEL_IMG}.complete && ${PANEL_IMG}.naturalWidth > 0`, "the full-size map", 30000).catch(() => {});
+    const panel = await cdp.eval(`(() => {
+      const panel = document.querySelector('[data-source-panel]');
+      const img = panel && panel.querySelector('[data-map-viewport] img');
+      const rect = img ? img.getBoundingClientRect() : null;
+      return { open: !!panel, width: img ? img.naturalWidth : 0, panelWidth: panel ? Math.round(panel.getBoundingClientRect().width) : 0,
+        ratio: rect ? +(rect.width / rect.height).toFixed(3) : 0, natural: img && img.naturalHeight ? +(img.naturalWidth / img.naturalHeight).toFixed(3) : 0,
+        title: panel ? panel.querySelector('h2').textContent : "" };
+    })()`);
+    record("Map card opens the full-size council page in the artifact panel", panel.open && panel.width >= 1000, `${panel.width}px image in a ${panel.panelWidth}px panel: ${panel.title}`);
+    record("Artifact map keeps the council page's proportions", panel.ratio > 0 && Math.abs(panel.ratio - panel.natural) < 0.02, `shown ${panel.ratio}, original ${panel.natural}`);
+    await cdp.eval("document.querySelector('[data-source-panel] button[aria-label=\"Zoom in\"]').click()");
+    await sleep(300);
+    const zoomed = await cdp.eval("(() => { const v = document.querySelector('[data-source-panel] [data-map-viewport]'); return { level: document.querySelector('[data-source-panel] [aria-label=\"Zoom level\"]').textContent, scrolls: v.scrollWidth > v.clientWidth }; })()");
+    record("Zooming in makes the artifact map pannable", zoomed.level === "150%" && zoomed.scrolls, `${zoomed.level}, pannable: ${zoomed.scrolls}`);
     await sleep(500);
     await screenshot(cdp, "10-map-viewer.png");
-    await cdp.eval("document.getElementById('viewer-close').click()");
+    await cdp.eval("document.querySelector('[data-source-panel] button[aria-label=\"Close source details\"]').click()");
     await cdp.eval("document.querySelector('#thread .sheet .sheet-actions button').click()");
     await waitFor(cdp, "!!document.getElementById('draft')", "the draft form", 5000);
     d = await cdp.eval(readDraft);

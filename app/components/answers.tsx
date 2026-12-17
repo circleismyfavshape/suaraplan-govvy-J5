@@ -14,6 +14,7 @@ import {
 } from "../lib/citations";
 import { colour, type Card, type Draft, type Language, type Reply, type Send, type Stance } from "../lib/plan";
 import { copyText, DRAFT_TEXT, draftRows, draftText, WORDS } from "../lib/words";
+import { ArtifactCard } from "./artifact-card";
 import { CitationMarker } from "./citations";
 import type { SourcePanelTab } from "./source-panel";
 
@@ -246,19 +247,18 @@ export function Sheet({
           onOpenSource={openSource}
         />
       )}
-      <button
-        type="button"
-        className="map-button"
-        aria-label={w.zoom + ": " + resolvedCard.caption}
-        onClick={() => actions.view(resolvedCard)}
-      >
-        <img
-          src={resolvedCard.image_preview}
-          alt={resolvedCard.image_alt}
-          onLoad={(e) => e.currentTarget.classList.add("ready")}
-        />
-        <span>{w.zoom}</span>
-      </button>
+      <ArtifactCard
+        source={resolved.source}
+        language={language}
+        active={actions.activeSourceKey === resolved.source.key}
+        onOpen={(trigger) => {
+          if (actions.inspectSource) {
+            actions.inspectSource(resolved.source, resolvedCard, language, "map", trigger, { concern });
+          } else {
+            actions.view(resolvedCard);
+          }
+        }}
+      />
       <p className="caption-line">
         <b>{w.caption}: </b>
         <span lang="ms">{resolvedCard.caption}</span>
@@ -390,35 +390,21 @@ export function Answer({
               </li>
             ))}
           </ul>
-          <div className="source">
-            <img alt="" src={explain.source.imagePreview} />
-            <p>
-              <b>
-                {w.from}, {w.page} {explain.source.pdfPage}
-              </b>
-              <span lang="ms">{explain.source.caption}</span>
-            </p>
-            <button
-              type="button"
-              className="button"
-              onClick={(event) => {
-                if (actions.inspectSource) {
-                  actions.inspectSource(
-                    explain.source,
-                    explain.card,
-                    language,
-                    "map",
-                    event.currentTarget,
-                    { fromExplain: true, concern },
-                  );
-                } else {
-                  actions.view(explain.card);
-                }
-              }}
-            >
-              {w.open}
-            </button>
-          </div>
+          <ArtifactCard
+            source={explain.source}
+            language={language}
+            active={actions.activeSourceKey === explain.source.key}
+            onOpen={(trigger) => {
+              if (actions.inspectSource) {
+                actions.inspectSource(explain.source, explain.card, language, "map", trigger, {
+                  fromExplain: true,
+                  concern,
+                });
+              } else {
+                actions.view(explain.card);
+              }
+            }}
+          />
           <p className="fine">{explain.note}</p>
           <FollowUps card={explain.card} language={language} send={actions.send} disabled={busy} />
         </section>
