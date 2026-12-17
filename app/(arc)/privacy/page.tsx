@@ -71,6 +71,9 @@ function English() {
         We use one essential cookie to keep you signed in. Council reviewers may also have a cookie that marks a
         trusted device. We don&apos;t use analytics, advertising or tracking cookies, so there is nothing to opt out of.
       </p>
+      <p>
+        If you choose light or dark mode, your browser remembers that choice on your device. It is never sent to us.
+      </p>
 
       <h2>How we protect your data</h2>
       <p>
@@ -168,6 +171,10 @@ function Malay() {
         Kami menggunakan satu kuki penting untuk memastikan anda kekal log masuk. Penyemak majlis mungkin juga mempunyai
         kuki yang menandakan peranti dipercayai. Kami tidak menggunakan kuki analitik, pengiklanan atau penjejakan, jadi
         tiada apa yang perlu ditolak.
+      </p>
+      <p>
+        Jika anda memilih mod cerah atau gelap, pelayar anda mengingati pilihan itu pada peranti anda. Pilihan itu tidak
+        pernah dihantar kepada kami.
       </p>
 
       <h2>Cara kami melindungi data anda</h2>

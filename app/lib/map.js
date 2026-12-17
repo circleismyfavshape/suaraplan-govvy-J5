@@ -9,11 +9,27 @@ import { STOPS } from "./stops";
  * Used by the resident app's tour and by the landing page's fly-over. Everything holds still under reduced motion.
  */
 
-const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
 const THEME_HEX = { zoning: "#EE7FB0", roads: "#3D6FF5", wifi: "#2FB5AC", parks: "#4FAF3B", economy: "#F08A2E" };
 const HEALTH = "#E2553C";
-const INK = "#15213A";
 const ACCENT = "#2F6BFF";
+// The basemap and the colours drawn over it, by day and by night. The plan's own colours stay the same in both.
+const LOOK = {
+  light: {
+    basemap: "https://tiles.openfreemap.org/styles/positron",
+    light: { color: "#ffffff", intensity: 0.32 },
+    sky: { "sky-color": "#cfe0ff", "horizon-color": "#f4f7ff", "fog-color": "#f4f7ff" },
+    buildings: ["#f3f4f1", "#e2e6ee", "#cdd5e4", "#b8c3da"],
+    ink: "#15213A", accent: ACCENT, roads: THEME_HEX.roads, casing: "#ffffff", halo: "#ffffff", buildingOpacity: 0.92,
+  },
+  dark: {
+    basemap: "https://tiles.openfreemap.org/styles/dark",
+    light: { color: "#cdd8ff", intensity: 0.22 },
+    sky: { "sky-color": "#0b111c", "horizon-color": "#1b2333", "fog-color": "#121722" },
+    buildings: ["#262b33", "#2f3541", "#3a4252", "#475165"],
+    ink: "#c9d4ea", accent: "#5b93ff", roads: "#6f9dff", casing: "#0d1220", halo: "#141414", buildingOpacity: 0.86,
+  },
+};
+const currentLook = () => (document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
 // Line dash patterns played in turn so the upgraded roads look like they're moving.
 const DASHES = [
   [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
@@ -43,10 +59,12 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
     loop = null,
     mapReady = false,
     destroyed = false,
-    pulseAt = null;
+    pulseAt = null,
+    look = currentLook(),
+    everLoaded = false;
   const map = new maplibregl.Map({
     container,
-    style: BASEMAP,
+    style: LOOK[look].basemap,
     // Start high above Petaling Jaya, looking straight down; the fly-in tilts into the first stop.
     center: [101.62, 3.11],
     zoom: options.intro === false || reduceMotion ? 13.2 : 11.2,
@@ -64,8 +82,26 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
   if (!options.still) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
   map.on("load", addPlanLayers);
   map.on("error", (e) => {
-    if (!mapReady && /style|Failed to fetch/i.test(e.error?.message)) onFailure();
+    if (!everLoaded && /style|Failed to fetch/i.test(e.error?.message)) onFailure();
   });
+  // Follow the site's light or dark theme while the map is open.
+  const themeWatch = new MutationObserver(() => setLook(currentLook()));
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  /** Swap the basemap for the other theme, then draw the plan back over it where it was. Pins and the camera stay put. */
+  function setLook(next) {
+    if (next === look || destroyed) return;
+    look = next;
+    if (!everLoaded) { map.setStyle(LOOK[look].basemap, { diff: false }); return; }
+    mapReady = false;
+    map.setStyle(LOOK[look].basemap, { diff: false });
+    map.once("style.load", () => {
+      if (destroyed || look !== next) return;
+      addStyleLayers();
+      mapReady = true;
+      highlight(STOPS[stop]);
+    });
+  }
 
   function move(index) {
     if (destroyed || index < 0 || index >= STOPS.length) return;
@@ -251,15 +287,16 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
 
   /* ------------------------------------------------------------- layers */
 
-  function addPlanLayers() {
-    if (destroyed) return;
+  /** Everything drawn into the basemap's style. Runs again after a theme change, because a new style starts empty. */
+  function addStyleLayers() {
     const style = map.getStyle();
     const firstLabel = (style.layers || []).filter((l) => l.type === "symbol")[0];
     const before = firstLabel ? firstLabel.id : undefined;
-    // Soft daylight and a hazy horizon, so the tilted views read as a place rather than a flat chart.
+    const c = LOOK[look];
+    // Soft light and a hazy horizon, so the tilted views read as a place rather than a flat chart.
     try {
-      map.setLight({ anchor: "viewport", color: "#ffffff", intensity: 0.32, position: [1.4, 210, 35] });
-      if (map.setSky) map.setSky({ "sky-color": "#cfe0ff", "horizon-color": "#f4f7ff", "fog-color": "#f4f7ff", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35, "atmosphere-blend": 0.5 });
+      map.setLight({ anchor: "viewport", ...c.light, position: [1.4, 210, 35] });
+      if (map.setSky) map.setSky({ ...c.sky, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35, "atmosphere-blend": 0.5 });
     } catch { /* older engines: no sky */ }
     map.addSource("sp", { type: "geojson", data: geo });
     map.addSource("sp-focus", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -268,29 +305,29 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
       map.addLayer({
         id: "sp-buildings", type: "fill-extrusion", source: "openmaptiles", "source-layer": "building", minzoom: 13,
         paint: {
-          "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, "#f3f4f1", 40, "#e2e6ee", 120, "#cdd5e4", 250, "#b8c3da"],
+          "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, c.buildings[0], 40, c.buildings[1], 120, c.buildings[2], 250, c.buildings[3]],
           "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.6, ["coalesce", ["get", "render_height"], 8]],
           "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-          "fill-extrusion-opacity": 0.92,
+          "fill-extrusion-opacity": c.buildingOpacity,
           "fill-extrusion-vertical-gradient": true,
         },
       }, before);
     }
     const road = ["all", ["==", ["get", "kind"], "road"], ["==", ["get", "figure"], "B1.3"]];
     map.addLayer({ id: "sp-section-fill", type: "fill", source: "sp", filter: ["==", ["get", "kind"], "section"],
-      paint: { "fill-color": ACCENT, "fill-opacity": 0.05, "fill-opacity-transition": { duration: 900 } } }, before);
+      paint: { "fill-color": c.accent, "fill-opacity": 0.05, "fill-opacity-transition": { duration: 900 } } }, before);
     map.addLayer({ id: "sp-section-glow", type: "line", source: "sp", filter: ["==", ["get", "kind"], "section"],
-      paint: { "line-color": ACCENT, "line-width": 12, "line-blur": 10, "line-opacity": 0.4, "line-opacity-transition": { duration: 900 } } }, before);
+      paint: { "line-color": c.accent, "line-width": 12, "line-blur": 10, "line-opacity": 0.4, "line-opacity-transition": { duration: 900 } } }, before);
     map.addLayer({ id: "sp-section-line", type: "line", source: "sp", filter: ["==", ["get", "kind"], "section"],
-      paint: { "line-color": INK, "line-width": 2, "line-dasharray": [2, 1.5], "line-opacity": 0.7 } }, before);
+      paint: { "line-color": c.ink, "line-width": 2, "line-dasharray": [2, 1.5], "line-opacity": 0.7 } }, before);
     map.addLayer({ id: "sp-rings", type: "fill", source: "sp", filter: ["==", ["get", "kind"], "ring"],
       paint: { "fill-color": THEME_HEX.economy, "fill-opacity": 0.08, "fill-opacity-transition": { duration: 300 } } }, before);
     map.addLayer({ id: "sp-rings-line", type: "line", source: "sp", filter: ["==", ["get", "kind"], "ring"],
       paint: { "line-color": THEME_HEX.economy, "line-width": 1.6, "line-dasharray": [3, 2], "line-opacity-transition": { duration: 700 } } }, before);
     map.addLayer({ id: "sp-roads-case", type: "line", source: "sp", filter: road, layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#ffffff", "line-width": 12, "line-opacity": 0.9 } }, before);
+      paint: { "line-color": c.casing, "line-width": 12, "line-opacity": 0.9 } }, before);
     map.addLayer({ id: "sp-roads", type: "line", source: "sp", filter: road, layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": THEME_HEX.roads, "line-width": 5, "line-opacity": 0.9, "line-width-transition": { duration: 700 }, "line-opacity-transition": { duration: 700 } } }, before);
+      paint: { "line-color": c.roads, "line-width": 5, "line-opacity": 0.9, "line-width-transition": { duration: 700 }, "line-opacity-transition": { duration: 700 } } }, before);
     map.addLayer({ id: "sp-roads-flow", type: "line", source: "sp", filter: road, layout: { "line-cap": "butt", "line-join": "round" },
       paint: { "line-color": "#ffffff", "line-width": 2.4, "line-opacity": 0, "line-dasharray": DASHES[0], "line-opacity-transition": { duration: 500 } } }, before);
     map.addLayer({ id: "sp-park-road", type: "line", source: "sp", filter: ["==", ["get", "figure"], "E1.3"], layout: { "line-cap": "round" },
@@ -299,11 +336,18 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
       paint: { "fill-extrusion-color": HEALTH, "fill-extrusion-height": 8, "fill-extrusion-opacity": 0.5,
         "fill-extrusion-height-transition": { duration: 1400 } } });
     map.addLayer({ id: "sp-pulse", type: "circle", source: "sp-focus",
-      paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ACCENT, "circle-stroke-width": 2.5,
+      paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": c.accent, "circle-stroke-width": 2.5,
         "circle-stroke-opacity": 0, "circle-pitch-alignment": "map" } });
     map.addLayer({ id: "sp-focus-dot", type: "circle", source: "sp-focus",
-      paint: { "circle-radius": 6, "circle-color": ACCENT, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5, "circle-pitch-alignment": "map" } });
+      paint: { "circle-radius": 6, "circle-color": c.accent, "circle-stroke-color": c.halo, "circle-stroke-width": 2.5, "circle-pitch-alignment": "map" } });
+  }
 
+  function addPlanLayers() {
+    if (destroyed) return;
+    everLoaded = true;
+    // The theme may have changed while the first basemap loaded.
+    if (look !== currentLook()) { look = currentLook(); map.setStyle(LOOK[look].basemap, { diff: false }); map.once("style.load", addPlanLayers); return; }
+    addStyleLayers();
     geo.features.forEach((f) => {
       const p = f.properties;
       if (p.kind === "section") {
@@ -345,6 +389,7 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
       destroyed = true;
       stop = -1;
       stopDrift();
+      themeWatch.disconnect();
       if (loop) cancelAnimationFrame(loop);
       map.remove();
     },

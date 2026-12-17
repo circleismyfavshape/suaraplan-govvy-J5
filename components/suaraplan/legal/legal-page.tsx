@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "../brand-mark";
+import { ThemeSwitch } from "../theme/theme-switch";
 import styles from "./legal.module.css";
 
 export const CONTACT = "privacy@suaraplan.com";
@@ -14,6 +15,7 @@ export function LegalPage({ other, en, ms }: { other: { href: string; label: str
         <div className={styles.languages}>
           <a href="#en" lang="en">English</a>
           <a href="#ms" lang="ms">Bahasa Malaysia</a>
+          <ThemeSwitch />
         </div>
       </nav>
       <article className={styles.doc}>

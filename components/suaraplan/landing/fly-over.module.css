@@ -52,3 +52,6 @@
   .step { align-items: end; padding: 0 var(--space-5) 6svh; }
 }
 @media (prefers-reduced-motion: reduce) { .caption { transition: none; translate: none; } }
+
+/* Night: a dark sky behind the map while it loads, matching the dark basemap. */
+:global(:root[data-theme="dark"]) .sticky { background: linear-gradient(#0b111c, #141414); }

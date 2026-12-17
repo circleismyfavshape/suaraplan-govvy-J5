@@ -1,0 +1,32 @@
+/* Arc's segmented control, at icon size. Only the highlight moves; the icons never scale. */
+.root {
+  isolation: isolate; display: inline-flex; gap: 2px; padding: 3px;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-muted);
+}
+.option {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 30px; height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--text-sm); font-weight: 500;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color var(--duration-fast) var(--ease-standard);
+}
+.option > :not(.selection) { position: relative; z-index: 1; }
+.option[aria-checked="true"] { color: var(--foreground); }
+@media (hover: hover) and (pointer: fine) { .option:hover { color: var(--foreground); } }
+.selection {
+  position: absolute; inset: 0; z-index: 0; border: 1px solid var(--border); border-radius: inherit;
+  background: var(--surface-raised); box-shadow: var(--shadow-resting);
+}
+.root[data-labelled] { display: flex; width: 100%; }
+.root[data-labelled] .option { flex: 1; padding: 0 10px; }
+/* A comfortable touch target on phones without making the control look bigger. */
+@media (pointer: coarse) { .option { min-width: 40px; height: 34px; } }
+@media (prefers-reduced-motion: reduce) { .option { transition: none; } }
+
+/* On a panel that stays dark in both themes. */
+.root[data-tone="on-dark"] { border-color: oklch(100% 0 0 / .18); background: oklch(100% 0 0 / .08); }
+.root[data-tone="on-dark"] .option { color: oklch(100% 0 0 / .62); }
+.root[data-tone="on-dark"] .option[aria-checked="true"] { color: white; }
+@media (hover: hover) and (pointer: fine) { .root[data-tone="on-dark"] .option:hover { color: white; } }
+.root[data-tone="on-dark"] .selection { border-color: oklch(100% 0 0 / .22); background: oklch(100% 0 0 / .16); box-shadow: none; }
+/* Stacked, for narrow icon rails. */
+.root[data-orientation="vertical"] { flex-direction: column; }

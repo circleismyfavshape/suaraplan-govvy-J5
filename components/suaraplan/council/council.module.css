@@ -15,6 +15,8 @@
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
+/* Arc's neutral scale has no dark values; at night the page sits on the dark background. */
+:global(:root[data-theme="dark"]) .app { background: var(--background); }
 .app [data-stance="concern"] { --color: var(--concern); }
 .app [data-stance="question"] { --color: var(--question); }
 .app [data-stance="support"] { --color: var(--support); }
@@ -86,6 +88,7 @@
   font-size: var(--text-xs);
 }
 .railFoot { margin-top: auto; }
+.theme { margin-top: var(--space-4); }
 .signOut { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .signOut:hover { color: var(--danger); }
 

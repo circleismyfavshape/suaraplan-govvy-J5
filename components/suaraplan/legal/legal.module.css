@@ -13,7 +13,7 @@
   color: var(--foreground); text-decoration: none;
   font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; letter-spacing: var(--tracking-display);
 }
-.languages { display: flex; gap: var(--space-3); font-size: var(--text-sm); }
+.languages { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
 .languages a { color: var(--text-secondary); }
 
 .doc { max-width: 44rem; margin: 0 auto; }

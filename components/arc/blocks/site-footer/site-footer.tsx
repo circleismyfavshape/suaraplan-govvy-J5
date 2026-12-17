@@ -47,6 +47,8 @@ export interface SiteFooterProps {
   newsletter?: SiteFooterNewsletter | null;
   /** A system status link. Pass null to hide it. */
   status?: { label: string; tone?: "success" | "warning" | "danger"; href?: string } | null;
+  /** A small control at the end of the bottom row, such as a theme switch. */
+  accessory?: ReactNode;
   /** Year in the copyright line. */
   year?: number;
   /** Called for every link that is pressed. Links without an href render as buttons and only call this. */
@@ -160,6 +162,7 @@ export const SiteFooter = forwardRef<HTMLElement, SiteFooterProps>(function Site
   socials = exampleSocials,
   newsletter = { title: "Get the monthly release notes", description: "One email a month. Unsubscribe anytime." },
   status = { label: "All systems normal", tone: "success" },
+  accessory,
   year = new Date().getFullYear(),
   onNavigate,
   className,
@@ -177,7 +180,7 @@ export const SiteFooter = forwardRef<HTMLElement, SiteFooterProps>(function Site
       <span className={styles.copyright}>© {year} {brand.name}</span>
       {legal.length > 0 && <ul className={styles.inline} aria-label="Legal">{legal.map(link => <li key={link.label}><FooterLink link={link} onNavigate={onNavigate} /></li>)}</ul>}
     </div>
-    <div className={styles.bottomEnd}>{statusNode}{socialNode}</div>
+    <div className={styles.bottomEnd}>{statusNode}{socialNode}{accessory}</div>
   </div>;
   const columnNav = <nav className={styles.columns} aria-label="Footer">
     {columns.map(column => <div key={column.title} className={styles.column}>
@@ -195,7 +198,7 @@ export const SiteFooter = forwardRef<HTMLElement, SiteFooterProps>(function Site
       </div>
       <div className={styles.minimalRow}>
         <span className={styles.copyright}>© {year} {brand.name}. {tagline}</span>
-        <div className={styles.bottomEnd}>{statusNode}{socialNode}</div>
+        <div className={styles.bottomEnd}>{statusNode}{socialNode}{accessory}</div>
       </div>
     </footer>;
   }

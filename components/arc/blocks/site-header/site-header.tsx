@@ -72,6 +72,8 @@ export interface SiteHeaderProps {
   secondaryAction?: SiteHeaderAction | null;
   /** The one primary action at the end of the bar. Pass null to hide it. */
   primaryAction?: SiteHeaderAction | null;
+  /** A small control before the actions, such as a theme switch. It also sits at the foot of the menu sheet on narrow screens. */
+  accessory?: ReactNode;
   /** Sticks to the top of its scroll container. Defaults to true. */
   sticky?: boolean;
   /** The element that scrolls, when it is not the window. The header turns solid once it scrolls. */
@@ -196,6 +198,7 @@ export const SiteHeader = forwardRef<HTMLElement, SiteHeaderProps>(function Site
   onNavigate,
   secondaryAction = { label: "Sign in" },
   primaryAction = { label: "Get Arc" },
+  accessory,
   sticky = true,
   scrollContainer,
   scrollThreshold = 8,
@@ -411,6 +414,7 @@ export const SiteHeader = forwardRef<HTMLElement, SiteHeaderProps>(function Site
           </nav>
         </LayoutGroup>
         <div className={styles.actions}>
+          {accessory && <div className={`${styles.accessory} ${styles.wideOnly}`}>{accessory}</div>}
           {secondaryAction && actionNode(secondaryAction, "secondary", styles.wideOnly)}
           {primaryAction && actionNode(primaryAction, "primary")}
           <button ref={menuButtonRef} type="button" className={styles.menuButton} aria-expanded={menuOpen} aria-controls={`${id}-sheet`} aria-label={menuOpen ? "Close menu" : "Open menu"} onClick={() => { if (menuOpen) closeMenu(); else setMenuOpen(true); }}>
@@ -503,6 +507,7 @@ export const SiteHeader = forwardRef<HTMLElement, SiteHeaderProps>(function Site
               {secondaryAction && actionNode(secondaryAction, "secondary")}
               {primaryAction && actionNode(primaryAction, "primary")}
             </motion.div>}
+            {accessory && <div className={styles.sheetAccessory}>{accessory}</div>}
           </nav>
         </motion.div>
       </>}

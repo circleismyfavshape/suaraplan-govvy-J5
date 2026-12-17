@@ -7,6 +7,7 @@ import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { request } from "@/app/lib/api";
 import { BrandMark } from "../brand-mark";
+import { ThemeSwitch } from "../theme/theme-switch";
 import { enterApp } from "../sign-in-panel";
 import { Verification, type LoginResult } from "./verification";
 import { SECTIONS } from "./profile";
@@ -83,7 +84,10 @@ export function JoinFlow() {
   return (
     <div className={styles.page}>
       <aside className={styles.rail}>
-        <a href="/" className={styles.brand}><BrandMark size={22} /> SuaraPlan</a>
+        <div className={styles.railTop}>
+          <a href="/" className={styles.brand}><BrandMark size={22} /> SuaraPlan</a>
+          <ThemeSwitch tone="on-dark" />
+        </div>
         <div className={styles.railBody}>
           <h2>Join SuaraPlan</h2>
           <p>Explore the draft plan and share your views with the planning team.</p>

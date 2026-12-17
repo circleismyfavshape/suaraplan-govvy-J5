@@ -23,10 +23,12 @@
   font: 650 var(--text-xl)/1 var(--font-display);
   text-decoration: none;
 }
-.brand svg, .navigation button svg { flex: none; }
+/* Navigation rows only. The theme switch inside the rail keeps its own button styles. */
+.brand svg, .navigation button:not([role="radio"]) svg { flex: none; }
 .links, .account { display: grid; gap: var(--space-1); }
 .account { margin-block-start: auto; }
-.navigation button {
+.theme { display: flex; padding: var(--space-2) var(--space-3); }
+.navigation button:not([role="radio"]) {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -41,8 +43,8 @@
   font-weight: 550;
   text-align: start;
 }
-.navigation button:hover { background: var(--surface); color: var(--foreground); }
-.navigation button[aria-current] { background: var(--accent-subtle); color: var(--accent); }
+.navigation button:not([role="radio"]):hover { background: var(--surface); color: var(--foreground); }
+.navigation button:not([role="radio"])[aria-current] { background: var(--accent-subtle); color: var(--accent); }
 .profile {
   display: flex;
   align-items: center;
@@ -90,8 +92,10 @@ button.trigger { min-height: 44px; min-width: 44px; }
 }
 @media (1024px <= width < 1280px) {
   .sidebar .navigation { padding-inline: var(--space-2); }
-  .sidebar .brand, .sidebar button { justify-content: center; padding-inline: 0; }
-  .sidebar .brand span, .sidebar button span, .sidebar .profile, .sidebar .account > small { display: none; }
+  .sidebar .brand, .sidebar button:not([role="radio"]) { justify-content: center; padding-inline: 0; }
+  .sidebar .brand span, .sidebar button:not([role="radio"]) span, .sidebar .profile, .sidebar .account > small { display: none; }
+  .sidebar .theme { justify-content: center; padding-inline: 0; }
+  .sidebar .theme :global([role="radiogroup"]) { flex-direction: column; }
 }
 @media (width < 1024px) {
   .sidebar { display: none; }

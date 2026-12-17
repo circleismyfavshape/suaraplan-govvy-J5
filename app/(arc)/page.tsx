@@ -5,6 +5,7 @@ import { BrandMark } from "@/components/suaraplan/brand-mark";
 import { Closing, CouncilReveal, MapWall, ResidentBento, TrustStatement } from "@/components/suaraplan/landing/sections";
 import { FlyOver } from "@/components/suaraplan/landing/fly-over";
 import { planDocument } from "@/components/suaraplan/plan-records";
+import { ThemeSwitch } from "@/components/suaraplan/theme/theme-switch";
 import styles from "./landing.module.css";
 
 export default function LandingPage() {
@@ -22,6 +23,7 @@ export default function LandingPage() {
         ]}
         secondaryAction={{ label: "Sign in", href: "/sign-in" }}
         primaryAction={{ label: "Join as a resident", href: "/join" }}
+        accessory={<ThemeSwitch />}
         label="SuaraPlan"
       />
 
@@ -48,6 +50,7 @@ export default function LandingPage() {
         socials={[]}
         newsletter={null}
         status={null}
+        accessory={<ThemeSwitch />}
         tagline="SuaraPlan by Govvy. Not an official MBPJ service."
       />
     </>

@@ -21,3 +21,21 @@
 .popup small { color: #6b7385; }
 .popup .note { margin: 0; font-size: 13.5px; line-height: 1.45; }
 .maplibregl-ctrl-group { border-radius: 12px !important; overflow: hidden; box-shadow: 0 8px 20px -10px rgba(21, 33, 58, .4) !important; }
+
+/* Night: labels and popups take the dark surfaces, so the map's text never glares. */
+:root[data-theme="dark"] .sp-pin { background: oklch(24% 0 0 / .92); color: oklch(95% 0 0); box-shadow: 0 0 0 1px oklch(100% 0 0 / .1), 0 6px 18px oklch(0% 0 0 / .45); }
+:root[data-theme="dark"] .sp-pin.section { background: oklch(95% 0 0); color: oklch(19% 0 0); }
+:root[data-theme="dark"] .sp-pin.section:hover { background: #6ba3ff; color: oklch(19% 0 0); }
+:root[data-theme="dark"] .maplibregl-popup-content { background: var(--surface-raised); color: var(--foreground); box-shadow: var(--shadow-floating); }
+:root[data-theme="dark"] .maplibregl-popup-anchor-top .maplibregl-popup-tip, :root[data-theme="dark"] .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, :root[data-theme="dark"] .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--surface-raised); }
+:root[data-theme="dark"] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, :root[data-theme="dark"] .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, :root[data-theme="dark"] .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--surface-raised); }
+:root[data-theme="dark"] .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--surface-raised); }
+:root[data-theme="dark"] .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--surface-raised); }
+:root[data-theme="dark"] .maplibregl-popup-close-button { color: var(--text-secondary); }
+:root[data-theme="dark"] .popup button:hover { background: var(--accent-subtle); color: var(--accent); }
+:root[data-theme="dark"] .popup small { color: var(--text-muted); }
+:root[data-theme="dark"] .maplibregl-ctrl-group { background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--border); }
+:root[data-theme="dark"] .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1); }
+:root[data-theme="dark"] .maplibregl-ctrl-attrib { background: oklch(19% 0 0 / .7); color: var(--text-muted); }
+:root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--text-secondary); }

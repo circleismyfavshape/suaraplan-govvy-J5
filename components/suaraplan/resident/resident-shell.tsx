@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { LogOut, Map, Menu, MessageSquare, X } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { BrandMark } from "../brand-mark";
+import { ThemeSwitch } from "../theme/theme-switch";
 import { signOut, useProfile } from "./profile";
 import styles from "./shell.module.css";
 
@@ -35,6 +36,7 @@ function Navigation({ view, navigate, close }: NavigationProps & { close?: () =>
       </div>
       {profile && (
         <div className={styles.account}>
+          <div className={styles.theme}><ThemeSwitch /></div>
           <small><a href="/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="/terms" target="_blank" rel="noreferrer">Terms</a></small>
           <div className={styles.profile}>
             <span className={styles.avatar} aria-hidden="true">{profile.firstName.slice(0, 1).toUpperCase()}</span>

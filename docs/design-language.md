@@ -1,7 +1,7 @@
 # Design language
 
 SuaraPlan's interface is built on [Arc UI](https://uiarc.dev), as AGENTS.md asks.
-The reference pages are the landing page at `/` and `/sign-in`. Both are light mode. Copy their patterns before inventing new ones.
+The reference pages are the landing page at `/` and `/sign-in`. Copy their patterns before inventing new ones.
 
 ## Setup
 
@@ -9,6 +9,18 @@ The reference pages are the landing page at `/` and `/sign-in`. Both are light m
 - Pages that use Arc go in the `app/(arc)/` route group. Its root layout loads the tokens (`components/arc/foundation.css`), Geist and Inter, and sets `data-accent="blue"`.
 - The resident app lives at `/ask` and keeps its own root layout in `app/(resident)/` until it moves to Arc.
 - SuaraPlan's own pieces live in `components/suaraplan/`: `BrandMark`, `LinkButton` (an Arc button that is a link) and `plan-records.ts`, the one way to read checked map records.
+
+## Light, dark and system
+
+Every page works in light and dark. People choose Light, Dark or System with `ThemeSwitch` (`components/suaraplan/theme/`); System follows the device and changes with it.
+
+- Both root layouts put `<ThemeScript />` in `<head>`. It sets `<html data-theme>` before the first paint, so nothing flashes, and prints in light so reports stay readable on paper.
+- The choice is saved in `localStorage` under `suaraplan-theme` on that device only. It is never sent to the server.
+- Arc's tokens already have dark values, so token-only CSS needs nothing more. Where a colour has to be fixed, add a dark rule beside it: `:global(:root[data-theme="dark"]) .thing { ... }` in a CSS module.
+- Filled accent surfaces use `--accent-foreground` for their text, never `white`: the dark accent is a light blue that needs dark text.
+- Panels that are dark in both themes (the join rail, the plan waveform) keep their own colours; pass `tone="on-dark"` to a `ThemeSwitch` on one.
+- The 3D map swaps to OpenFreeMap's dark basemap and redraws the plan's layers when the theme changes (`app/lib/map.js`, `LOOK`).
+- Check a new page in both themes before shipping it.
 
 ## Rules for both teams
 

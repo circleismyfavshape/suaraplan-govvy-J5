@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ThemeScript, themeColor } from "@/components/suaraplan/theme/theme-script";
 import type { ReactNode } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
@@ -24,12 +25,13 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor };
 
 // Comfortable density: Arc's larger type and spacing scale, so long plain-language text stays easy to read.
 export default function ArcLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-accent="blue" data-arc-density="comfortable">
+    <html lang="en" data-accent="blue" data-arc-density="comfortable" suppressHydrationWarning>
+      <head><ThemeScript /></head>
       <body>{children}</body>
     </html>
   );

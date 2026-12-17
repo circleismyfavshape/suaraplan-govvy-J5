@@ -64,10 +64,10 @@
 .askDemo { display: grid; justify-items: start; gap: var(--space-2); }
 .askBar {
   display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-3) var(--space-4);
-  border-radius: 20px; background: var(--accent); color: white; box-shadow: 0 16px 34px -18px color-mix(in oklab, var(--accent) 80%, black);
+  border-radius: 20px; background: var(--accent); color: var(--accent-foreground); box-shadow: 0 16px 34px -18px color-mix(in oklab, var(--accent) 80%, black);
   overflow: hidden;
 }
-.lang { flex: none; padding: 2px 8px; border-radius: 6px; background: oklch(100% 0 0 / .2); font-size: var(--text-sm); font-weight: 700; }
+.lang { flex: none; padding: 2px 8px; border-radius: 6px; background: color-mix(in oklab, var(--accent-foreground) 16%, transparent); font-size: var(--text-sm); font-weight: 700; }
 .askText { font-size: var(--text-lg); font-weight: 500; line-height: 1.35; }
 .joiner { width: 28px; height: 28px; margin-left: var(--space-6); fill: none; stroke: var(--border-strong); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .found { display: grid; grid-template-columns: 72px 1fr; gap: var(--space-4); align-items: center; width: 100%; padding: var(--space-3); border: 1px solid var(--border); border-radius: 18px; background: var(--surface-muted); }
@@ -76,11 +76,11 @@
 .found span { color: var(--text-secondary); }
 
 .voice { display: flex; align-items: center; gap: var(--space-4); margin-top: auto; }
-.mic { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: white; box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 40%, transparent); }
+.mic { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 40%, transparent); }
 .card[data-playing] .mic { animation: ping 1.8s var(--ease-standard) infinite; }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 40%, transparent); } 100% { box-shadow: 0 0 0 22px transparent; } }
 .wave { display: flex; align-items: center; gap: 4px; height: 64px; flex: 1; }
-.wave i { flex: 1; height: 18%; border-radius: 4px; background: color-mix(in oklab, var(--accent) 70%, white); }
+.wave i { flex: 1; height: 18%; border-radius: 4px; background: color-mix(in oklab, var(--accent) 70%, var(--background)); }
 .card[data-playing] .wave i { animation: wave 1.1s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -97ms); }
 @keyframes wave { 0% { height: 14%; } 35% { height: 82%; } 70% { height: 36%; } 100% { height: 64%; } }
 
@@ -100,7 +100,7 @@
 
 .chat { display: grid; gap: var(--space-3); }
 .me, .them { max-width: 30rem; padding: var(--space-3) var(--space-4); border-radius: 20px; font-size: var(--text-lg); line-height: 1.4; }
-.me { justify-self: end; border-bottom-right-radius: 6px; background: var(--accent); color: white; }
+.me { justify-self: end; border-bottom-right-radius: 6px; background: var(--accent); color: var(--accent-foreground); }
 .them { justify-self: start; display: flex; gap: var(--space-3); align-items: flex-start; border-bottom-left-radius: 6px; background: var(--surface-muted); }
 .them svg { flex: none; margin-top: 4px; }
 
@@ -191,3 +191,10 @@
   .card:hover { transform: none; }
   .tile, .gone::after { transition: none; }
 }
+
+/* Night: shadows go neutral and deeper, since blue-tinted shadows vanish on a dark page. */
+:global(:root[data-theme="dark"]) .tile { box-shadow: 0 0 0 1px var(--border), 0 18px 30px -18px oklch(0% 0 0 / .7); }
+:global(:root[data-theme="dark"]) .tile[data-on] { box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent), 0 26px 40px -18px oklch(0% 0 0 / .75); }
+:global(:root[data-theme="dark"]) .tile img { filter: brightness(.9); }
+:global(:root[data-theme="dark"]) .found img { filter: brightness(.9); }
+:global(:root[data-theme="dark"]) .frame { box-shadow: 0 60px 120px -50px oklch(0% 0 0 / .8), 0 0 0 1px var(--border); }

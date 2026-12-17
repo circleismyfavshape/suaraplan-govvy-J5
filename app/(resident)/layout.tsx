@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ThemeScript, themeColor } from "@/components/suaraplan/theme/theme-script";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -28,11 +29,12 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image" },
 };
-export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover", interactiveWidget: "resizes-content" };
+export const viewport: Viewport = { themeColor, viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-accent="blue">
+    <html lang="en" data-accent="blue" suppressHydrationWarning>
+      <head><ThemeScript /></head>
       <body>{children}</body>
     </html>
   );

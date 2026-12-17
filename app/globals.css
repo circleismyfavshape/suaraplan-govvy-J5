@@ -2,7 +2,7 @@
    The old names stay so the components keep working; they now point at Arc's palette and type. */
 :root {
   --paper: var(--surface-muted); --sheet: var(--surface); --ink: var(--foreground); --ink-2: oklch(30% .06 265); --sign: var(--accent);
-  --hi: oklch(88% .08 250); --muted: var(--text-secondary); --rule: var(--border); --on-ink: #F4F6FB; --on-ink-muted: #AAB4C8; --error: var(--danger);
+  --hi: oklch(88% .08 250); --muted: var(--text-secondary); --rule: var(--border); --on-ink: #F4F6FB; --on-ink-muted: #AAB4C8; --on-hi: oklch(22% .04 265); --error: var(--danger);
   --t-zoning: #EE7FB0; --t-roads: #4F7FF0; --t-wifi: #2FB5AC; --t-parks: #5DB548; --t-economy: #F08A2E;
   --font: var(--font-body); --display: var(--font-display);
   --ease: cubic-bezier(.16, 1, .3, 1);
@@ -45,7 +45,7 @@ h2.section-title { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 650; lett
 .button.primary { background: var(--ink); color: var(--background); border-color: var(--ink); }
 .button.primary:hover { background: var(--sign); border-color: var(--sign); }
 .button:not(.primary):hover:not(:disabled) { background: var(--surface-muted); }
-.button.yellow { background: var(--accent); border-color: var(--accent); color: white; }
+.button.yellow { background: var(--accent); border-color: var(--accent); color: var(--accent-foreground); }
 .button.yellow:hover:not(:disabled) { background: var(--accent-strong); }
 .closed-note { margin: 10px 0 0; font-size: .88rem; color: var(--muted); }
 .closed-note b { color: var(--ink); }
@@ -166,10 +166,10 @@ button.new-question { flex: none; min-height: 44px; min-width: 44px; }
 .wave.thinking .pg { animation: ripple 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * 8ms); }
 @keyframes ripple { 0%, 100% { transform: scaleY(1); } 20% { transform: scaleY(1.5); } }
 .flag, .tip { position: absolute; top: 0; transform: translateX(-50%); font-size: .8rem; line-height: 1; padding: 6px 8px 4px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
-.flag { background: var(--hi); color: var(--ink); font-weight: 600; animation: pop .45s var(--ease) both; }
+.flag { background: var(--hi); color: var(--on-hi); font-weight: 600; animation: pop .45s var(--ease) both; }
 .flag::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--hi); }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, 6px); } }
-.tip { left: 50%; max-width: 100%; width: max-content; white-space: normal; background: var(--on-ink); color: var(--ink); font-weight: 600; z-index: 3; }
+.tip { left: 50%; max-width: 100%; width: max-content; white-space: normal; background: var(--on-ink); color: var(--on-hi); font-weight: 600; z-index: 3; }
 .tip[hidden] { display: none; }
 .wave-caption { margin: 8px 0 0; font-size: .9rem; color: var(--on-ink-muted); min-height: 1.4em; }
 .wave-caption strong { color: var(--hi); font-weight: 600; }
@@ -224,8 +224,8 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
 .page-tab { background: var(--accent-subtle); color: var(--accent-strong); font-weight: 600; padding: 3px 9px 1px; border-radius: 3px; white-space: nowrap; }
 .candidate-tag { margin-inline-end: auto; }
 /* Where the page sits in the 164-page plan. */
-.locator { position: relative; height: 8px; margin: 12px 0 0; border-radius: 3px; background: #E6EAE3; }
-.locator span { position: absolute; top: -3px; bottom: -3px; left: calc((var(--p) - 1) / var(--n) * 100%); width: max(5px, calc(100% / var(--n))); background: var(--hi); box-shadow: 0 0 0 1.5px var(--ink); border-radius: 2px; animation: grow .6s var(--ease) both; }
+.locator { position: relative; height: 8px; margin: 12px 0 0; border-radius: 3px; background: var(--surface-muted); box-shadow: inset 0 0 0 1px var(--border); }
+.locator span { position: absolute; top: -3px; bottom: -3px; left: calc((var(--p) - 1) / var(--n) * 100%); width: max(5px, calc(100% / var(--n))); background: var(--hi); box-shadow: 0 0 0 1.5px var(--on-hi); border-radius: 2px; animation: grow .6s var(--ease) both; }
 @keyframes grow { from { opacity: 0; transform: scaleY(0); } }
 .cited-heading { margin: 16px 0 8px; }
 .sheet .cited-heading h3 { display: inline; margin: 0; font-size: 1.32rem; line-height: 1.28; letter-spacing: -.01em; font-weight: 650; }
@@ -379,3 +379,12 @@ dialog::backdrop { background: oklch(20% .04 265 / .7); backdrop-filter: blur(6p
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .wave .pg { transform: none; }
 }
+
+/* Theme switch: colours change in one step (the page crossfades instead), and the crossfade stays short. */
+[data-theme-switching] *, [data-theme-switching] *::before, [data-theme-switching] *::after { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
+
+/* Night. The plan waveform panel is dark in both themes; on a dark page it lifts a step so it still reads as a panel. */
+:root[data-theme="dark"] { --ink-2: oklch(86% .03 265); }
+:root[data-theme="dark"] .doc { background: oklch(25% .04 265); box-shadow: inset 0 0 0 1px oklch(100% 0 0 / .06); }
+:root[data-theme="dark"] .viewer-body img { filter: brightness(.92); }

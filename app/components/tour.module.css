@@ -54,3 +54,7 @@
   .key { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .body { animation: none; } .bars i { animation: none !important; } }
+
+/* Night: the stage and the floating card sit on the dark basemap. */
+:global(:root[data-theme="dark"]) .stage { background: linear-gradient(#0b111c, #141414); box-shadow: 0 40px 90px -50px oklch(0% 0 0 / .8), 0 0 0 1px var(--border); }
+:global(:root[data-theme="dark"]) .card { box-shadow: 0 30px 60px -30px oklch(0% 0 0 / .7), 0 0 0 1px oklch(100% 0 0 / .08) inset; }

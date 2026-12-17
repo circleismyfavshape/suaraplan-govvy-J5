@@ -15,3 +15,7 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; lett
 p { margin: 0; text-wrap: pretty; line-height: 1.55; }
 img { display: block; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Theme switch: colours change in one step (the page crossfades instead), and the crossfade stays short. */
+[data-theme-switching] *, [data-theme-switching] *::before, [data-theme-switching] *::after { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }

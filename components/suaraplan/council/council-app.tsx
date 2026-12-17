@@ -7,6 +7,7 @@ import type { Briefing, FeedbackForm, Language, Pulse } from "@/app/lib/plan";
 import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { signOut } from "../resident/profile";
+import { ThemeSwitch } from "../theme/theme-switch";
 import { BrandMark } from "../brand-mark";
 import { LinkButton } from "../link-button";
 import { figures, planDocument } from "../plan-records";
@@ -157,6 +158,7 @@ export function CouncilApp() {
         </nav>
         <div className={styles.railFoot}>
           <p>Consultation closed on 27 Oct 2025. Feedback stays in SuaraPlan.</p>
+          <ThemeSwitch className={styles.theme} />
           <button className={styles.signOut} type="button" onClick={() => signOut(true)}><LogOut size={15} /> Sign out</button>
         </div>
       </aside>

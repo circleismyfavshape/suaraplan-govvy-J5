@@ -12,6 +12,7 @@
   background-image: linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px); background-size: 44px 44px;
   mask-image: radial-gradient(70% 60% at 30% 40%, black, transparent);
 }
+.railTop { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .brand { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; color: white; font-weight: 600; text-decoration: none; font-size: var(--text-lg); }
 .railBody { position: relative; z-index: 1; align-self: center; display: grid; gap: var(--space-5); max-width: 26rem; }
 .railBody h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); color: white; }
