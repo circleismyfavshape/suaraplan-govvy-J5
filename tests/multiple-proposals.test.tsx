@@ -114,7 +114,7 @@ afterEach(() => {
 
 describe("Switching artifacts", () => {
   function selector() {
-    return screen.getByRole<HTMLSelectElement>("combobox", { name: /^(Artifact|Artifak)$/ });
+    return screen.getByRole<HTMLSelectElement>("combobox", { name: /^(In this conversation|Dalam perbualan ini)$/ });
   }
   function entries() {
     return [...selector().options].map((option) => option.textContent);
@@ -181,12 +181,12 @@ describe("Switching artifacts", () => {
     fireEvent.click(b13);
 
     const dialog = await screen.findByRole("dialog", { name: "Peta cadangan" });
-    const select = within(dialog).getByRole<HTMLSelectElement>("combobox", { name: "Artifak" });
+    const select = within(dialog).getByRole<HTMLSelectElement>("combobox", { name: "Dalam perbualan ini" });
     fireEvent.change(select, { target: { value: select.options[1].value } });
 
     const switched = within(screen.getByRole("dialog", { name: "Peta cadangan" })).getByRole<HTMLSelectElement>(
       "combobox",
-      { name: "Artifak" },
+      { name: "Dalam perbualan ini" },
     );
     expect(switched.value).toContain("B1.5");
     expect(document.activeElement).toBe(switched);
@@ -224,13 +224,13 @@ describe("Switching artifacts", () => {
 
     const english = await screen.findByRole("button", { name: /^Open map B1\.3/ });
     // The English reply's maps are the same two artifacts, still named as first referenced.
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Artifak" }).value).toContain("B1.5");
-    expect([...screen.getByRole<HTMLSelectElement>("combobox", { name: "Artifak" }).options].map((o) => o.textContent)).toEqual([
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Dalam perbualan ini" }).value).toContain("B1.5");
+    expect([...screen.getByRole<HTMLSelectElement>("combobox", { name: "Dalam perbualan ini" }).options].map((o) => o.textContent)).toEqual([
       `Peta · B1.3 · ${byId["B1.3"].summary_ms}`,
       `Peta · B1.5 · ${byId["B1.5"].summary_ms}`,
     ]);
     fireEvent.click(english);
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Artifact" }).value).toContain("B1.3");
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "In this conversation" }).value).toContain("B1.3");
     expect(screen.getAllByRole("option")).toHaveLength(2);
 
     const copyButtons = screen.getAllByRole("button", { name: "Copy answer" });
@@ -305,6 +305,18 @@ describe("Comparing candidate maps", () => {
     }
     fireEvent.click(choice);
     expect(requests("/api/chat")).toBe(2);
+  });
+
+  it("sends both road maps when the resident is not sure", async () => {
+    answerWith(roadClarification(), makeReply({ outcome: "BOTH", language: "ms", proposals: [makeCard("B1.3"), makeCard("B1.5")] }));
+    render(<ResidentApp />);
+    await ask("Saya dengar jalan dekat Seksyen 51A akan berubah.");
+    await mapCard("B1.5");
+    fireEvent.click(screen.getByRole("button", { name: "Tak pasti" }));
+
+    const [, init] = network.mock.calls.filter(([url]) => url === "/api/chat")[1];
+    expect(JSON.parse(String(init!.body)).choice).toEqual(["B1.3", "B1.5"]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Buka peta B1\.3/ })).toHaveLength(2));
   });
 
   it("makes the choices obsolete when the resident types their own answer instead", async () => {

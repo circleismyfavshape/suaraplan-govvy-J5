@@ -218,7 +218,11 @@ export function Sheet({
           {resolvedCard.theme_label}
           <span>{resolvedCard.area}</span>
         </span>
-        {candidate && <span className="candidate-tag">{w.candidate}</span>}
+        {candidate && (
+          <Badge className="candidate-tag" tone="neutral" size="sm" outline>
+            {w.candidate}
+          </Badge>
+        )}
         <span className="page-tab">
           {language === "ms"
             ? `Halaman ${resolvedCard.pdf_page} / ${resolvedCard.page_count}`

@@ -44,7 +44,7 @@ const COPY = {
     closeLabelDesktop: "Close source details",
     closeLabelMobile: "Back to chat — close source details",
     viewLabel: "Source view",
-    artifactLabel: "Artifact",
+    artifactLabel: "In this conversation",
     scopeLead: "Map-level evidence:",
     scopeBody:
       "This reference points to the whole council map page, not a highlighted spot on the map.",
@@ -72,7 +72,7 @@ const COPY = {
     closeLabelDesktop: "Tutup butiran sumber",
     closeLabelMobile: "Kembali — tutup butiran sumber",
     viewLabel: "Paparan sumber",
-    artifactLabel: "Artifak",
+    artifactLabel: "Dalam perbualan ini",
     scopeLead: "Bukti tahap peta:",
     scopeBody:
       "Rujukan ini merujuk keseluruhan halaman peta majlis, bukan titik khusus pada peta.",

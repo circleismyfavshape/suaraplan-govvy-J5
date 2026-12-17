@@ -211,6 +211,17 @@ class ChoiceTests(unittest.TestCase):
             {"outcome": "NONSENSE"})
         self.assertEqual((body["outcome"], [c["id"] for c in body["proposals"]]), ("MATCH", ["B1.3"]))
 
+    def test_a_choice_is_answered_when_the_model_is_unavailable(self):
+        def unavailable(_messages):
+            raise RuntimeError("Bedrock is down")
+        app.call_model = unavailable
+        event = {"httpMethod": "POST", "body": json.dumps({
+            "messages": ROAD_QUESTION_MS + [{"role": "user", "content": "Maksud saya laluan baru."}], "choice": ["B1.5"]})}
+        response = app.handler(event, None)
+        body = json.loads(response["body"])
+        self.assertEqual(response["statusCode"], 200)
+        self.assertEqual((body["outcome"], [c["id"] for c in body["proposals"]], body["language"]), ("MATCH", ["B1.5"], "ms"))
+
     def test_not_sure_compares_both_road_maps_with_their_difference(self):
         _, body = post_choice(
             ROAD_QUESTION_MS + [{"role": "user", "content": "Tak pasti."}], ["B1.5", "B1.3"],

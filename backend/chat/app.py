@@ -949,7 +949,7 @@ def build_response(result, user_texts):
         body["proposals"] = [_card(pid, lang, with_difference=True) for pid in ALLOWED_IDS]
         body["question"] = t["question"]
         body["options"] = [{"label": label, "send": send, "choice": list(choice)}
-                           for (label, send), choice in zip(t["options"], ROAD_CHOICES)]
+                           for (label, send), choice in zip(t["options"], ROAD_CHOICES, strict=True)]
     elif outcome == "BOTH" and result["candidates"]:
         body["intro"] = [t["several_intro"]]
         body["proposals"] = [_card(pid, lang) for pid in result["candidates"]]
@@ -1656,10 +1656,13 @@ def handler(event, context):
         return _http(200, blocked_response())
     except Exception as exc:  # noqa: BLE001 - details go to the log, not the resident
         logger.exception("Bedrock call failed")
-        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-        if code in ("ThrottlingException", "ServiceQuotaExceededException"):
-            return _http(429, {"error": "The AI is busy. Please try again in a moment."})
-        return _http(502, {"error": "The AI service could not answer. Please try again."})
+        if choice:
+            raw = None  # a clarification button names its maps, so it is answered without the model's words
+        else:
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+            if code in ("ThrottlingException", "ServiceQuotaExceededException"):
+                return _http(429, {"error": "The AI is busy. Please try again in a moment."})
+            return _http(502, {"error": "The AI service could not answer. Please try again."})
 
     if choice:
         result = resolve_choice(choice, raw, user_texts[-1], user_texts[:-1])

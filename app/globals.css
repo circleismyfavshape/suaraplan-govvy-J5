@@ -222,7 +222,7 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
 .topic i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
 .topic span { color: var(--muted); font-weight: 400; }
 .page-tab { background: var(--accent-subtle); color: var(--accent-strong); font-weight: 600; padding: 3px 9px 1px; border-radius: 3px; white-space: nowrap; }
-.candidate-tag { margin-inline-end: auto; border: 1px dashed var(--border-strong); color: var(--muted); font-weight: 600; padding: 2px 8px 0; border-radius: 3px; white-space: nowrap; }
+.candidate-tag { margin-inline-end: auto; }
 /* Where the page sits in the 164-page plan. */
 .locator { position: relative; height: 8px; margin: 12px 0 0; border-radius: 3px; background: #E6EAE3; }
 .locator span { position: absolute; top: -3px; bottom: -3px; left: calc((var(--p) - 1) / var(--n) * 100%); width: max(5px, calc(100% / var(--n))); background: var(--hi); box-shadow: 0 0 0 1.5px var(--ink); border-radius: 2px; animation: grow .6s var(--ease) both; }
