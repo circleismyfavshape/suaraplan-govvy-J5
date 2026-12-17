@@ -10,9 +10,9 @@ The reference pages are the landing page at `/` and `/sign-in`. Copy their patte
 - The resident app lives at `/ask` and keeps its own root layout in `app/(resident)/` until it moves to Arc.
 - SuaraPlan's own pieces live in `components/suaraplan/`: `BrandMark`, `LinkButton` (an Arc button that is a link) and `plan-records.ts`, the one way to read checked map records.
 
-## Light, dark and system
+## Light and dark
 
-Every page works in light and dark. People choose Light, Dark or System with `ThemeSwitch` (`components/suaraplan/theme/`); System follows the device and changes with it.
+Every page works in light and dark. By default the site follows the device and changes with it. `ThemeSwitch` (`components/suaraplan/theme/`) offers only Light and Dark: it highlights whichever the page is showing, and a click saves that choice so the device setting no longer applies.
 
 - Both root layouts put `<ThemeScript />` in `<head>`. It sets `<html data-theme>` before the first paint, so nothing flashes, and prints in light so reports stay readable on paper.
 - The choice is saved in `localStorage` under `suaraplan-theme` on that device only. It is never sent to the server.

@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 /*
- * Light, dark or system appearance. The choice lives in this browser's localStorage only and never reaches the server.
+ * Light or dark appearance, following the device ("system") until the resident picks one. The choice lives in this browser's localStorage only and never reaches the server.
  * <ThemeScript> applies it before the first paint; this module keeps <html data-theme> in step afterwards, follows the
  * operating system while "system" is chosen, and tells every open SuaraPlan tab when the choice changes.
  */

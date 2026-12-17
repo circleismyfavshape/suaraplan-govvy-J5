@@ -55,31 +55,33 @@ it("prints in the light theme and goes back to dark afterwards", () => {
   expect(root().dataset.theme).toBe("dark");
 });
 
-it("offers light, dark and system, remembers the choice, and keeps every switch on the page in step", () => {
+it("offers light and dark, shows the device's setting until a choice is saved, and keeps every switch in step", () => {
+  systemDark = true;
   runScript();
   render(<><ThemeSwitch /><ThemeSwitch labelled /></>);
   const [group] = screen.getAllByRole("radiogroup", { name: "Appearance" });
-  expect(screen.getAllByRole("radio").map(radio => radio.getAttribute("aria-label") ?? radio.textContent)).toEqual(["Light", "Dark", "System", "Light", "Dark", "System"]);
-  expect(screen.getAllByRole("radio", { checked: true }).map(radio => radio.dataset.value)).toEqual(["system", "system"]);
-
-  fireEvent.click(screen.getAllByRole("radio", { name: "Dark" })[0]);
-  expect(localStorage.getItem(STORAGE_KEY)).toBe("dark");
-  expect(root().dataset.theme).toBe("dark");
+  expect(screen.getAllByRole("radio").map(radio => radio.getAttribute("aria-label") ?? radio.textContent)).toEqual(["Light", "Dark", "Light", "Dark"]);
+  // Nothing saved: the site follows the device, which is dark.
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   expect(screen.getAllByRole("radio", { checked: true }).map(radio => radio.dataset.value)).toEqual(["dark", "dark"]);
+
+  fireEvent.click(screen.getAllByRole("radio", { name: "Light" })[0]);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe("light");
+  expect(root().dataset.theme).toBe("light");
+  expect(screen.getAllByRole("radio", { checked: true }).map(radio => radio.dataset.value)).toEqual(["light", "light"]);
 
   // Arrow keys move the choice like any radio group.
   fireEvent.keyDown(group, { key: "ArrowRight" });
-  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-  expect(root().dataset.theme).toBe("light");
-  fireEvent.keyDown(group, { key: "ArrowRight" });
-  expect(localStorage.getItem(STORAGE_KEY)).toBe("light");
+  expect(localStorage.getItem(STORAGE_KEY)).toBe("dark");
+  expect(root().dataset.theme).toBe("dark");
 });
 
-it("follows the device live while system is chosen, and ignores it otherwise", () => {
+it("follows the device live until a choice is saved, and ignores it afterwards", () => {
   runScript();
   render(<ThemeSwitch />);
   act(() => setSystem(true));
   expect(root().dataset.theme).toBe("dark");
+  expect(screen.getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
 
   fireEvent.click(screen.getByRole("radio", { name: "Light" }));
   act(() => setSystem(false));
