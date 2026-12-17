@@ -39,6 +39,25 @@ it("requests a code without a password, then sends both together and stops on a 
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+it("lets a resident who forgot their password set a new one with an emailed code", async () => {
+  vi.mocked(request).mockResolvedValue({ ok: true });
+  render(<SignInPanel />);
+  fireEvent.click(screen.getByText("Forgot password?"));
+  expect(screen.getByText("Reset your password")).toBeTruthy();
+  fill(/Email address/, email);
+  fireEvent.click(screen.getByText("Email me a code"));
+  const first = await screen.findByLabelText(/Six-digit email code, digit 1/);
+  expect(request).toHaveBeenLastCalledWith("forgot", { email });
+  // The reply never says whether the address has an account.
+  expect(screen.getByRole("status").textContent).toMatch(/If this email is eligible/);
+  fireEvent.paste(first, { clipboardData: { getData: () => "123456" } });
+  fill(/New password/, "a-brand-new-password");
+  fireEvent.click(screen.getByText("Confirm"));
+  expect((await screen.findByRole("status")).textContent).toBe("Password updated. Sign in again.");
+  expect(request).toHaveBeenLastCalledWith("recover", { email, code: "123456", password: "a-brand-new-password" });
+  expect(screen.getByText("Welcome back")).toBeTruthy();
+});
+
 it("keeps resident registration and password recovery out of the officer form", async () => {
   render(<SignInPanel officer />);
   await waitFor(() => expect(screen.getByText("Council sign-in")).toBeTruthy());
