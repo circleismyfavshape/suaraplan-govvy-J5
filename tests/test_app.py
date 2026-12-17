@@ -1359,3 +1359,62 @@ class FallbackModelTests(unittest.TestCase):
             app.time.sleep = old_sleep
         self.assertEqual({r.levelname for r in captured.records}, {"WARNING"})
         self.assertEqual(app._client.seen[-1], "fallback-model")
+
+
+class SmallTalkTests(unittest.TestCase):
+    """Greetings and thanks get a friendly fixed reply without a model call; real questions still reach the model."""
+
+    def setUp(self):
+        self.saved = app.call_model
+
+    def tearDown(self):
+        app.call_model = self.saved
+
+    def ask(self, messages):
+        app.call_model = lambda _m: self.fail("small talk must not call the model")
+        response = app.handler({"httpMethod": "POST", "body": json.dumps({"messages": messages})}, None)
+        return response["statusCode"], json.loads(response["body"])
+
+    def test_greetings_get_a_friendly_reply_with_starter_questions(self):
+        for text in ("hi", "Hello!", "hey there", "good morning", "who are you?", "how are you?"):
+            with self.subTest(text=text):
+                status, body = self.ask(user(text))
+                self.assertEqual(status, 200)
+                self.assertEqual(body["outcome"], "SMALL_TALK")
+                self.assertEqual(body["language"], "en")
+                self.assertEqual(body["proposals"], [])
+                self.assertEqual(len(body["options"]), 3)
+                self.assertNotIn("outside the scope", body["text"])
+
+    def test_malay_small_talk_is_answered_in_malay(self):
+        for text in ("salam", "selamat pagi", "apa khabar", "terima kasih"):
+            with self.subTest(text=text):
+                _, body = self.ask(user(text))
+                self.assertEqual(body["outcome"], "SMALL_TALK")
+                self.assertEqual(body["language"], "ms")
+
+    def test_thanks_and_goodbye_offer_no_starters(self):
+        for text in ("thanks!", "thank you so much", "bye"):
+            with self.subTest(text=text):
+                _, body = self.ask(user(text))
+                self.assertEqual(body["outcome"], "SMALL_TALK")
+                self.assertEqual(body["options"], [])
+
+    def test_thanks_keeps_the_language_used_before(self):
+        messages = [{"role": "user", "content": "Saya nak tahu tentang jalan baru"},
+                    {"role": "assistant", "content": "..."},
+                    {"role": "user", "content": "ok"}]
+        _, body = self.ask(messages)
+        self.assertEqual(body["language"], "ms")
+
+    def test_real_questions_still_reach_the_model(self):
+        for text in ("hi, what's planned for roads?", "road upgrades", "ok so what about wifi", "jalan baru"):
+            with self.subTest(text=text):
+                self.assertIsNone(app.small_talk_kind(text))
+
+    def test_ok_after_a_clarifying_question_goes_to_the_model(self):
+        seen = []
+        app.call_model = lambda m: seen.append(m) or {"outcome": "BOTH", "proposal_id": None, "language": "ms"}
+        messages = ROAD_QUESTION_MS + [{"role": "user", "content": "ok"}]
+        app.handler({"httpMethod": "POST", "body": json.dumps({"messages": messages})}, None)
+        self.assertEqual(len(seen), 1)

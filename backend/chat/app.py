@@ -1009,6 +1009,107 @@ def build_response(result, user_texts):
     return body
 
 
+
+# ------------------------------------------------------------- small talk
+
+# Greetings, thanks and other small talk get a short friendly reply with a few starter questions. The message is
+# only ever one of these fixed phrases, so no model call is made and nothing is counted in the council's pulse.
+_SMALL_TALK_PIECES = {
+    "about": (r"who are (you|u)|what are (you|u)|what can (you|u) do|what do (you|u) do|how does this work|help( me)?|"
+              r"siapa (awak|anda|kamu)|apa (awak|anda|kamu) boleh buat|apa yang (awak|anda|kamu) boleh buat|tolong", "en"),
+    "wellbeing": (r"how are (you|u)( doing)?|how r u|hows it going|how is it going|apa khabar|apa cerita|sihat", "en"),
+    "thanks": (r"thanks?( (a lot|so much|again))?|thank (you|u)( (so much|very much))?|thx|ty|tq|tqvm|"
+               r"terima kasih( (banyak|banyak banyak))?|trima kasih|makasih", "en"),
+    "bye": (r"bye+( bye)?|goodbye|good night|see (you|ya)|selamat tinggal|selamat malam|jumpa lagi|bai", "en"),
+    "greeting": (r"hi+|hey+|hello+|helo+|hai+|hiya|yo|howdy|greetings|good (morning|afternoon|evening|day)|"
+                 r"salam|assalamualaikum|assalamu alaikum|salam sejahtera|selamat (pagi|tengah hari|petang|datang)", "en"),
+    "ack": (r"ok+|okay|okey|oke|k|kk|cool|nice|great|alright|got it|noted|sure|yes|ya|yep|baik|baiklah|faham|bagus", "en"),
+}
+_SMALL_TALK_MALAY = re.compile(
+    r"\b(siapa|awak|anda|kamu|tolong|khabar|cerita|sihat|terima|trima|makasih|kasih|tinggal|jumpa|salam|"
+    r"assalamualaikum|assalamu|sejahtera|selamat|baik|baiklah|faham|bagus|oke)\b")
+_SMALL_TALK_PIECE = "|".join("(?:%s)" % pattern for pattern, _ in _SMALL_TALK_PIECES.values())
+_SMALL_TALK_FILLER = r"(?:there|suaraplan|bot|again|all|everyone|guys|semua|lagi|ya|je|lah)"
+_SMALL_TALK_RE = re.compile(r"(?:%s)(?: %s)*(?: (?:and )?(?:%s)(?: %s)*)*" % (
+    _SMALL_TALK_PIECE, _SMALL_TALK_FILLER, _SMALL_TALK_PIECE, _SMALL_TALK_FILLER))
+
+SMALL_TALK_TEXT = {
+    "en": {
+        "greeting": "Hi! I'm SuaraPlan. I explain MBPJ's draft plan for Seksyen 19, 51 and 51A, and every answer comes "
+                    "with the council's own map and page. What would you like to know?",
+        "wellbeing": "I'm doing well, thanks for asking! I'm here to help with MBPJ's draft plan for Seksyen 19, 51 and 51A. "
+                     "What would you like to know?",
+        "about": "I'm SuaraPlan. Ask me about anything in MBPJ's draft plan for Seksyen 19, 51 and 51A: roads, parks, "
+                 "public wifi, land use, transit and health. I answer in English or Bahasa Melayu and show the council's "
+                 "own map and page for each answer.",
+        "thanks": "You're welcome! Ask me anything else about the plan whenever you like.",
+        "bye": "Goodbye! Come back any time you have a question about the plan.",
+        "ack": "Great. Is there anything else you'd like to know about the plan?",
+        "starters": ("What road upgrades are planned?", "Will there be new parks or playgrounds?",
+                     "Where will public wifi be available?"),
+    },
+    "ms": {
+        "greeting": "Hai! Saya SuaraPlan. Saya menerangkan draf pelan MBPJ untuk Seksyen 19, 51 dan 51A, dan setiap "
+                    "jawapan disertakan dengan peta dan halaman majlis sendiri. Apa yang anda ingin tahu?",
+        "wellbeing": "Saya baik, terima kasih kerana bertanya! Saya sedia membantu tentang draf pelan MBPJ untuk Seksyen "
+                     "19, 51 dan 51A. Apa yang anda ingin tahu?",
+        "about": "Saya SuaraPlan. Tanya saya tentang apa-apa dalam draf pelan MBPJ untuk Seksyen 19, 51 dan 51A: jalan, "
+                 "taman, wifi awam, guna tanah, transit dan kesihatan. Saya menjawab dalam Bahasa Melayu atau English "
+                 "dan menunjukkan peta serta halaman majlis untuk setiap jawapan.",
+        "thanks": "Sama-sama! Tanyalah apa-apa lagi tentang pelan ini bila-bila masa.",
+        "bye": "Selamat tinggal! Datanglah lagi bila-bila masa anda ada soalan tentang pelan ini.",
+        "ack": "Baik. Ada apa-apa lagi yang anda ingin tahu tentang pelan ini?",
+        "starters": ("Apakah naik taraf jalan yang dirancang?", "Adakah taman atau taman permainan baharu?",
+                     "Di manakah wifi awam akan disediakan?"),
+    },
+}
+
+
+def _normalise_small_talk(text):
+    text = re.sub(r"[^\w\s']", " ", text.lower()).replace("'", "")
+    return " ".join(text.split())
+
+
+def small_talk_kind(text):
+    """The kind of small talk a whole message is ("greeting", "thanks" and so on), or None for anything else.
+    A greeting followed by a real question ("hi, what's planned for roads?") is not small talk."""
+    if not isinstance(text, str) or len(text) > 80:
+        return None
+    norm = _normalise_small_talk(text)
+    if not norm or not _SMALL_TALK_RE.fullmatch(norm):
+        return None
+    for kind, (pattern, _) in _SMALL_TALK_PIECES.items():  # earlier kinds win: "hi, who are you?" is "about"
+        if re.search(r"(?:^| )(?:%s)(?: |$)" % pattern, norm):
+            return kind
+    return None
+
+
+def small_talk_response(kind, text, earlier_texts=()):
+    """A friendly fixed reply. Malay when the message is Malay, otherwise the language the resident used before."""
+    language = "ms" if _SMALL_TALK_MALAY.search(_normalise_small_talk(text)) else None
+    if language is None:
+        for earlier in reversed(list(earlier_texts)):
+            language = _language_evidence(earlier)
+            if language:
+                break
+    language = language or "en"
+    t = SMALL_TALK_TEXT[language]
+    starters = t["starters"] if kind in ("greeting", "wellbeing", "about", "ack") else ()
+    body = {
+        "outcome": "SMALL_TALK",
+        "language": language,
+        "intro": [t[kind]],
+        "proposals": [],
+        "question": None,
+        "options": [{"label": q, "send": q} for q in starters],
+        "outro": [],
+        "historical": None,
+        "explain": None,
+    }
+    body["text"] = t[kind]
+    return body
+
+
 def retry_response():
     """The model's output failed validation. Nothing from it is shown; the resident is asked to try again."""
     body = {
@@ -1665,6 +1766,13 @@ def handler(event, context):
         return _http(400, {"error": error})
 
     user_texts = [m["content"] for m in messages if m["role"] == "user"]
+    kind = None if choice else small_talk_kind(user_texts[-1])
+    # Right after a clarifying question, "ok" or "yes" answers it, so the model reads it in context.
+    if kind == "ack" and len(messages) > 1 and is_clarification(messages[-2]["content"]):
+        kind = None
+    if kind:
+        logger.info("outcome=SMALL_TALK kind=%s", kind)
+        return _http(200, small_talk_response(kind, user_texts[-1], user_texts[:-1]))
     try:
         raw = call_model(messages)
     except GuardrailBlocked as blocked:
