@@ -1,7 +1,7 @@
 # Model choice
 
 Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's own rules most closely in our test, and it answers in about a second.
-Fallback: `global.amazon.nova-2-lite-v1:0`. Why: it is the model the app already ran on, it is the cheapest of the three tested, and it comes from a different provider, so an outage or throttle of the main model does not stop it.
+Fallback: `global.anthropic.claude-haiku-4-5-20251001-v1:0`. Haiku 4.5 matched the five test outcomes from 5.5. Both profiles successfully answered a direct Bedrock test in Malaysia on 17 December. A shared Anthropic outage can affect both profiles.
 
 ## How we tested
 

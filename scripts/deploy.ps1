@@ -8,7 +8,7 @@
 # CloudFront supplies the usage key at the origin. Never write it into the static export.
 param(
   [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.anthropic.claude-haiku-5-5" }),
-  [string]$FallbackModelId = $(if ($env:FALLBACK_MODEL_ID) { $env:FALLBACK_MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
+  [string]$FallbackModelId = $(if ($env:FALLBACK_MODEL_ID) { $env:FALLBACK_MODEL_ID } else { "global.anthropic.claude-haiku-4-5-20251001-v1:0" }),
   [switch]$FrontendOnly,
   [switch]$UseEnvironmentCredentials,
   [switch]$WaitForInvalidation

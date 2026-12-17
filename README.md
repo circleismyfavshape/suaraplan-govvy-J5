@@ -108,7 +108,7 @@ These are the promises the product makes. The UI states them, so the code must k
 | Captions, page labels, PDF pages, map images | Read from the council's PDF by `scripts/build_catalogue.py`, which checks the file's SHA-1 before using it. Never edited by hand. |
 | Road items, costs and phases (B1.3, B1.5) | Hand-verified against the PDF; `backend/chat/proposals.json` is a byte-for-byte copy of the original evidence file. |
 | 3D map shapes | OpenStreetMap data through Nominatim (`scripts/build_geo.py`). Only places the plan names are drawn. Station areas are 400 m and 800 m circles, as in map H1.2. B1.5's new routes are not drawn because they don't exist yet. |
-| Which map fits | Chosen by Claude Haiku 5.5 (Amazon Nova 2 Lite as fallback), then validated in code against the allowed outcomes and the 18 map IDs. |
+| Which map fits | Chosen by Claude Haiku 5.5 (Claude Haiku 4.5 as fallback), then validated in code against the allowed outcomes and the 18 map IDs. |
 | Plain-English explanations | Written by the model from that one map's checked entry. A line is kept only if every number, road number, item code, cost and year in it appears in that entry. These are pattern checks: they catch the phrasings we have seen, not every possible one. |
 | Topic of feedback | Picked from the resident's words by the model, from a fixed list of 12 topics. The words are never logged. |
 | Feedback forms | What residents sent from the live site, with personal numbers removed by pattern checks. They catch phone numbers, MyKad numbers, emails and long digit runs, not a name someone types into their own words. |
@@ -125,7 +125,7 @@ flowchart LR
     CF -->|/api/*| AG[Amazon API Gateway<br/>origin key + usage plan]
     L <-->|accounts| ID[Amazon Cognito]
     AG --> L[AWS Lambda<br/>Python 3.13]
-    L -->|Converse API, tool use| B[Amazon Bedrock<br/>Claude Haiku 5.5, fallback Nova 2 Lite]
+    L -->|Converse API, tool use| B[Amazon Bedrock<br/>Claude Haiku 5.5, fallback Claude Haiku 4.5]
     L --> C[(Checked catalogue<br/>figures.json, proposals.json)]
     L <-->|sessions and limits| S[(DynamoDB sessions)]
     L <-->|counts and feedback| D[(DynamoDB forms)]
@@ -180,7 +180,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 
 | Service | What it does here |
 | --- | --- |
-| Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
+| Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
 | Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
 | AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
 | Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan targets 5 requests per second, a burst of 10 and 10,000 per day. |
@@ -371,7 +371,7 @@ The deploy uses temporary IAM Identity Center sign-in (`aws sso login --profile 
 
 #### Model
 
-Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's own rules most closely in our five-input test and answers in about a second. Fallback: `global.amazon.nova-2-lite-v1:0`, used once when the main model is busy, slow or failing after its retries. Set by the `ModelId` and `FallbackModelId` parameters in `infra/template.yaml`, passed by `scripts/deploy.ps1`. Test results and limits: [docs/model-choice.md](docs/model-choice.md).
+Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's own rules most closely in our five-input test and answers in about a second. Fallback: `global.anthropic.claude-haiku-4-5-20251001-v1:0`, used once when the main model is busy, slow or failing after its retries. Set by the `ModelId` and `FallbackModelId` parameters in `infra/template.yaml`, passed by `scripts/deploy.ps1`. Test results and limits: [docs/model-choice.md](docs/model-choice.md).
 
 ### Rebuilding the data
 
