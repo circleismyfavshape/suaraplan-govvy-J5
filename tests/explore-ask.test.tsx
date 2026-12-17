@@ -220,3 +220,43 @@ it("reaches Explore and back to Ask through the mobile navigation drawer", async
   expect(composer().value).toBe("Typed on a phone");
   expect(writes()).toHaveLength(0);
 });
+
+it("sends a re-selected map as context even when the conversation discussed it before another map", async () => {
+  const replies = ["B1.3", "B1.5", "B1.3"];
+  network.mockImplementation(async (url) =>
+    url === "/api/pulse"
+      ? Response.json({ matched: 0, outside: 0, figures: [] })
+      : Response.json(answerFor(replies[chatBodies().length - 1] ?? "B1.3")),
+  );
+  renderApp();
+  await sendQuestion("What changes on existing roads in Seksyen 51A?");
+  await sendQuestion("And new routes?");
+  explore();
+  fireEvent.click(within(screen.getByRole("group", { name: "Section" })).getByRole("button", { name: "Seksyen 51A" }));
+  fireEvent.click(mapCard("B1.3"));
+  await sendQuestion("When will it be built?");
+  const last = chatBodies()[2];
+  expect(last.at(-1)).toEqual({ role: "user", content: "When will it be built?" });
+  expect(last.at(-3)?.content).toBe(`Show me map B1.3 (page ${byId["B1.3"].pdf_page}).`);
+});
+
+it("starts no draft from an earlier topic after a follow-up button on an opened map", async () => {
+  network.mockImplementation(async (url) =>
+    url === "/api/pulse"
+      ? Response.json({ matched: 0, outside: 0, figures: [] })
+      : Response.json(answerFor(chatBodies().length === 1 ? "B1.5" : "E1.3")),
+  );
+  renderApp();
+  await sendQuestion("Is a new road planned near my house?");
+  explore();
+  fireEvent.click(mapCard("E1.3"));
+  const before = chatBodies().length;
+  fireEvent.click(screen.getAllByRole("button", { name: "Explain in simple English" }).at(-1)!);
+  await waitFor(() => {
+    expect(chatBodies()).toHaveLength(before + 1);
+    expect(screen.queryByText(/Finding the relevant proposal|Preparing an explanation/)).toBeNull();
+  });
+  expect(chatBodies()[1].some((m) => m.content.startsWith("Show me map E1.3"))).toBe(true);
+  fireEvent.click(screen.getAllByText(/give feedback on this map/).at(-1)!);
+  expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe("");
+});

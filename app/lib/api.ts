@@ -166,7 +166,7 @@ export function mapInContext(messages: Message[]): { id: string; outsideWindow: 
 }
 
 /** The question and answer the page writes when a resident opens a map, so the classifier can see which map it is. */
-export function openedMapMessages(figure: Figure): Message[] {
+function openedMapMessages(figure: Figure): Message[] {
   return [
     { role: "user", content: `Show me map ${figure.id} (page ${figure.pdf_page}).`, auto: true, opened: true },
     { role: "assistant", content: figure.caption_ms_exact + "\n" + figure.summary_en },
@@ -174,20 +174,18 @@ export function openedMapMessages(figure: Figure): Message[] {
 }
 
 /**
- * The context a typed question needs for the proposal the resident selected: the opened-map pair,
- * unless an assistant message the service will still see already shows that map. Leaving it out
- * then keeps a clarification and its answer next to each other.
+ * The opened-map pair to send before a message about the proposal the resident selected.
+ * A newly opened map always goes first, as if the resident had just asked to see it; that also marks
+ * where a feedback draft stops looking for their words. Afterwards the pair is repeated only when
+ * another map has become the latest one, and never straight after SuaraPlan asked a clarifying
+ * question, so the question and the resident's answer stay next to each other.
  */
-export function selectedMapContext(messages: Message[], figure: Figure | undefined): Message[] {
+export function selectedMapContext(messages: Message[], figure: Figure | undefined, newlyOpened: boolean): Message[] {
   if (!figure) return [];
-  const shown = messages
-    .slice(-(WINDOW - 2))
-    .some(
-      (m) =>
-        m.role === "assistant" &&
-        [...m.content.matchAll(new RegExp(MAP_REFERENCE, "gi"))].some((match) => match[1].toUpperCase() === figure.id),
-    );
-  return shown ? [] : openedMapMessages(figure);
+  if (newlyOpened) return openedMapMessages(figure);
+  const last = messages.at(-1);
+  if (last?.role === "assistant" && last.asked) return [];
+  return mapInContext(messages)?.id === figure.id ? [] : openedMapMessages(figure);
 }
 
 /**

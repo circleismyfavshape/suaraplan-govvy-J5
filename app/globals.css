@@ -207,16 +207,11 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--accent-subtle);
 }
-.context-chip-text { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; flex: 1; font-size: .9rem; }
-.context-chip-text small { flex: none; color: var(--muted); }
+.context-chip-text { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; flex: 1; font-size: var(--text-base); }
+.context-chip-text small { flex: none; font-size: var(--text-sm); color: var(--text-secondary); }
 .context-chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .context-chip-text b { flex: none; font-weight: 600; }
-.context-chip button {
-  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px 0;
-  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink);
-}
-.context-chip button:hover { background: var(--surface-muted); }
-.context-chip button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.context-chip-remove { flex: none; min-width: 44px; min-height: 44px; border-radius: var(--radius-pill); }
 @media (max-width: 480px) { .context-chip-text small { display: none; } }
 .r-sections { margin: 0 0 var(--space-4); max-width: 100%; }
 .waiting { color: var(--text-secondary); }

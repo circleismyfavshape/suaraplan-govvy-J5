@@ -1,7 +1,7 @@
 import type { Browse } from "../lib/plan";
-import { plan, colour, themeName } from "../lib/plan";
+import { plan, colour, isWholeArea, themeName } from "../lib/plan";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { useProfile, type Section } from "@/components/suaraplan/resident/profile";
+import { SECTIONS, useProfile, type Section } from "@/components/suaraplan/resident/profile";
 
 export function ResidentIntro() {
   const profile = useProfile();
@@ -27,11 +27,10 @@ export function ResidentIntro() {
 
 export type MapSection = Exclude<Section, "Other"> | "all";
 const MAP_SECTIONS: { value: MapSection; label: string }[] = [
-  { value: "Seksyen 19", label: "Seksyen 19" },
-  { value: "Seksyen 51", label: "Seksyen 51" },
-  { value: "Seksyen 51A", label: "Seksyen 51A" },
+  ...SECTIONS.filter((s): s is Exclude<Section, "Other"> => s !== "Other").map((s) => ({ value: s, label: s })),
   { value: "all", label: "All maps" },
 ];
+const isMapSection = (value: string): value is MapSection => MAP_SECTIONS.some((option) => option.value === value);
 export const defaultMapSection = (section?: Section): MapSection =>
   section === "Other" ? "all" : section ?? "Seksyen 19";
 
@@ -43,7 +42,7 @@ export function LocalMaps({ browse, section, setSection }: {
   const place = section === "all" ? "the plan area" : section;
   const maps = section === "all"
     ? plan.figures
-    : plan.figures.filter((f) => f.area === section).concat(plan.figures.filter((f) => f.area.startsWith("Kawasan")));
+    : plan.figures.filter((f) => f.area === section).concat(plan.figures.filter(isWholeArea));
   return (
     <section className="resident-maps" id="proposal-maps" aria-labelledby="proposal-maps-title">
       <div className="wrap">
@@ -54,7 +53,7 @@ export function LocalMaps({ browse, section, setSection }: {
           label="Section"
           options={MAP_SECTIONS}
           value={section}
-          onValueChange={(value) => setSection(value as MapSection)}
+          onValueChange={(value) => { if (isMapSection(value)) setSection(value); }}
         />
         <div className="r-maps" aria-label={`Maps for ${place}`}>
           {maps.map((f) => (
@@ -66,7 +65,7 @@ export function LocalMaps({ browse, section, setSection }: {
               </span>
               <b>{f.summary_en}</b>
               {f.area !== section && (
-                <small className="r-map-area">{f.area.startsWith("Kawasan") ? "Whole plan area" : f.area}</small>
+                <small className="r-map-area">{isWholeArea(f) ? "Whole plan area" : f.area}</small>
               )}
             </button>
           ))}

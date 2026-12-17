@@ -105,6 +105,10 @@ export type Send = (
   operation?: PendingOperation,
 ) => boolean | void;
 export type Browse = (figure: Figure) => void;
+/** Opens Ask with a proposal selected (or none) and a question ready to edit, without sending it. */
+export type AskAbout = (figure: Figure | undefined, question: string) => void;
+/** Maps for the whole plan area rather than one section. */
+export const isWholeArea = (figure: Pick<Figure, "area">) => figure.area.startsWith("Kawasan");
 
 export function cardFromPlan(f: Figure) {
   return {

@@ -35,6 +35,7 @@ import {
   type Pulse,
   type Figure,
   type Send,
+  type AskAbout,
 } from "../lib/plan";
 import { resolveCardSource, type SourceReference } from "../lib/citations";
 import { activeArtifact, createArtifactState, transitionArtifacts } from "../lib/artifacts";
@@ -51,6 +52,7 @@ export function ResidentApp() {
   const [mapSection, setMapSection] = useState<MapSection>(() => defaultMapSection(profile?.section));
   // The proposal the resident opened from Explore. It goes with their next typed question until they remove or replace it.
   const [selected, setSelected] = useState<Figure>();
+  const selectionNew = useRef(false);
   const askScroll = useRef<{ top: number; atBottom: boolean } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [composerKey, setComposerKey] = useState(0);
@@ -195,8 +197,8 @@ export function ResidentApp() {
     const id = nextTurnId.current++;
     setTurns((old) => [...old, { id, kind: "browse", card }]);
     setSelected(figure);
-    askScroll.current = null;
-    setView("ask");
+    selectionNew.current = true;
+    openAsk();
     void conversation.current?.scrollToBottom("instant");
   }, [dropAbandonedFailedUser]);
 
@@ -346,8 +348,11 @@ export function ResidentApp() {
     dropAbandonedFailedUser();
     const operation = inferPendingOperation(history.current, cleaned, explicitOperation);
     const turnId = nextTurnId.current++;
-    // Buttons the page writes (follow-ups, choices) name their own map or answer SuaraPlan's question.
-    if (!auto) history.current.push(...selectedMapContext(history.current, selected));
+    // After the first message, buttons the page writes (follow-ups, choices) carry their own map or answer SuaraPlan's question.
+    if (!auto || selectionNew.current) {
+      history.current.push(...selectedMapContext(history.current, selected, selectionNew.current));
+      selectionNew.current = false;
+    }
     history.current.push({ role: "user", content: cleaned, auto });
     setTurns((old) => [...old, { id: turnId, kind: "user", text: shown || cleaned }]);
     navigate("ask");
@@ -355,14 +360,19 @@ export function ResidentApp() {
     void startRequest(turnId, operation);
     return true;
   };
-  function askAbout(figure: Figure | undefined, question: string) {
-    if (figure) setSelected(figure);
-    // Words the resident already typed are theirs; the stop's question only fills an empty composer.
-    if (!text.trim()) setText(question);
+  /** Opens Ask from Explore at the latest message, optionally with the composer focused. */
+  function openAsk(focusInput = false) {
     askScroll.current = null;
     setView("ask");
-    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    if (focusInput) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
+  const askAbout: AskAbout = (figure, question) => {
+    setSelected(figure);
+    selectionNew.current = Boolean(figure);
+    // Words the resident already typed are theirs; the stop's question only fills an empty composer.
+    if (!text.trim()) setText(question);
+    openAsk(true);
+  };
   function clearSelection() {
     setSelected(undefined);
     input.current?.focus({ preventScroll: true });
@@ -558,13 +568,17 @@ export function ResidentApp() {
           {selected ? (
             <div className="context-chip" role="group" aria-label="Selected proposal">
               <span className="context-chip-text">
-                <small>Asking about</small>
-                <span className="context-chip-title">{selected.summary_en}</span>
+                <small>{contextLanguage === "ms" ? "Menyoal tentang" : "Asking about"}</small>
+                <span className="context-chip-title" lang={contextLanguage === "ms" ? "ms" : undefined}>
+                  {contextLanguage === "ms" ? selected.summary_ms : selected.summary_en}
+                </span>
                 <b>Rajah {selected.id}</b>
               </span>
-              <button type="button" aria-label={`Remove Rajah ${selected.id} from the next question`} title="Remove" onClick={clearSelection}>
+              <Button className="context-chip-remove" variant="ghost" size="sm" type="button"
+                aria-label={contextLanguage === "ms" ? `Buang Rajah ${selected.id} daripada soalan seterusnya` : `Remove Rajah ${selected.id} from the next question`}
+                title={contextLanguage === "ms" ? "Buang" : "Remove"} onClick={clearSelection}>
                 <X size={16} aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           ) : mapContext?.outsideWindow && (
             <p className="map-context" role="note">
@@ -586,10 +600,7 @@ export function ResidentApp() {
           <Tour
             browse={browse}
             askAbout={askAbout}
-            focus={() => {
-              setView("ask");
-              requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-            }}
+            focus={() => openAsk(true)}
           />
           <footer>
             <div className="wrap">
