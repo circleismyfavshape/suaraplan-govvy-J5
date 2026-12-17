@@ -356,14 +356,18 @@ After the first deploy each person must click **Confirm subscription** in the em
 
 #### Rolling back
 
-The deployed stack is whatever `infra/template.yaml` and `backend/chat/` held at the last deploy, so rolling back means redeploying an earlier commit.
+The team’s selected rollback release is [`deployed-baseline-20261217`](https://github.com/circleismyfavshape/suaraplan-govvy-J5/tree/deployed-baseline-20261217), commit `9dbb06a`. The Lambda source package matched that commit, and the [frontend deployment succeeded](https://github.com/circleismyfavshape/suaraplan-govvy-J5/actions/runs/49995023856).
 
-1. After a deploy you have checked, tag it: `git tag known-good-YYYYMMDD` (use the deploy date).
-2. To go back, check out that tag in a clean working tree: `git checkout known-good-YYYYMMDD`.
-3. Run the full deploy (`scripts/deploy.ps1`). CloudFormation restores the tagged resources, the Lambda code and the website files.
-4. Return to your branch with `git checkout checklist` (or `main`).
+1. Check out `deployed-baseline-20261217` in a clean worktree and verify the sandbox account.
+2. From that worktree, run the full deploy with both model IDs specified. The tag predates the Haiku fallback change.
 
-Resources defined in the template come back with the tag. A change made by hand in the AWS console does not, so make changes in the template. The DynamoDB counts table is not restored by a rollback: it holds only counts, and stays as it is.
+   ```powershell
+   ./scripts/deploy.ps1 -ModelId global.anthropic.claude-haiku-5-5 -FallbackModelId global.anthropic.claude-haiku-4-5-20251001-v1:0 -WaitForInvalidation
+   ```
+
+3. Check sign-in, a resident question with its source page, and the officer view. Capture those results before tagging a newer rollback release.
+
+The application deploy restores the website and chat stack. The separate accounts and budget stacks and existing database records stay in place. Coordinate the rollback with the team so the frontend workflow cannot overwrite it during verification.
 
 #### Sandbox credentials
 
