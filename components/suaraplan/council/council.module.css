@@ -332,7 +332,7 @@ body:has(.panel[open]) { overflow: hidden; }
   .filters .search { flex-basis: 100%; }
   .filters select { flex: 1; }
 }
-@media (max-width: 660px) {
+@media (max-width: 760px) {
   .nav { grid-column: 1 / -1; padding: var(--space-2); }
   .nav a { flex: 1; flex-direction: column; justify-content: center; gap: var(--space-1); font-size: var(--text-xs); min-height: 52px; padding: 0; }
   .nav a span, .brand, .top .reportLink { display: none; }

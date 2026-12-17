@@ -4,13 +4,24 @@
 
 | Entry point | What happens |
 | --- | --- |
-| [Create a resident account](https://d3b0vix8fuzkad.cloudfront.net/join) | Enter your first name, phone number, section and email. Enter the six-digit email code and choose a password. After verification you can send feedback to the SuaraPlan dashboard. |
+| [Create a resident account](https://d3b0vix8fuzkad.cloudfront.net/join) | Enter your first name, phone number, section and email. Enter the six-digit email code and choose a password. Upload the front of your MyKad for review. Sign back in after approval and enter the final email code. |
 | [Resident sign-in](https://d3b0vix8fuzkad.cloudfront.net/sign-in) | Sign in with email and password. Choose **Finish verifying my email** to request a new code for an unfinished registration. **Forgot password?** sends a recovery code to a verified email. |
-| **Try the resident demo** | Explore maps and ask questions. Demo sessions cannot submit feedback or use the paid voice fallback. Their questions are excluded from council counts. |
-| [Council sign-in](https://d3b0vix8fuzkad.cloudfront.net/sign-in?role=officer) | An administrator assigns the account and password. Officers can read the live briefing and feedback. Public registration and email recovery are disabled for officers. |
+| **Try the resident demo** | Explore maps and ask questions. **Autofill demo application** at the bottom of the join form opens an alternative walkthrough that uses a fictional card. Demo sessions cannot submit feedback or use the paid voice fallback. Their questions are excluded from council counts. |
+| [Council sign-in](https://d3b0vix8fuzkad.cloudfront.net/sign-in?role=officer) | An administrator assigns the account and password. Officers can read the live briefing and feedback. The MyKad queue also requires a private review key. Public registration and email recovery are disabled for officers. |
 | [Sample dashboard](https://d3b0vix8fuzkad.cloudfront.net/council?sample=1) | Open a public preview with bundled examples. It loads no live submissions. |
 
 The MBPJ consultation is closed. Submitting feedback here sends it to SuaraPlan only. Email verification establishes access to an inbox. Mobile numbers and sections are self-reported.
+
+## MyKad review
+
+1. Residents verify their email and choose a password. Sign-in before activation only resumes registration. A limited upload or activation session lasts 15 minutes. A pending application displays the one-to-two-business-day estimate without granting access to the resident app.
+2. The browser fits a JPEG or PNG into a 960 × 600 image. Cover the MyKad number, address and unnecessary details before taking the photo. The server validates the fixed-size PNG, strips metadata and writes to a separate private S3 bucket with server-side encryption. No ID image goes to Bedrock or the feedback table.
+3. In **Council → MyKad**, enter `SUARAPLAN_MYKAD_REVIEW_KEY` from shared Doppler dev. Only keep the key in memory. The queue locks on tab hiding or after five minutes. Review one photo and confirm the name before approving. An unreadable card can be returned for a new photo at the next sign-in. This is a manual document check. It cannot establish that the uploader owns the ID.
+4. A decision removes access to the photo, requests immediate S3 deletion and clears identifying fields from the review record. Unreviewed applications expire after seven days. S3 lifecycle and DynamoDB TTL deletion are asynchronous. The resident can resubmit an expired photo.
+5. Approval starts a single-use email challenge in a separate Cognito Lite activation pool. It uses a pseudonymous username and the verified address, with a random discarded password. Sign-in always uses the original resident pool. If delivery failed, sign in and select **Send another code**. Activation requires both the existing resident credentials and a successful confirmation. The activated DynamoDB entry contains only a hashed user ID and state.
+6. The demo uses a fictional application and a browser-tab decision flag. Open **Autofill demo application → Submit sample application → Review sample as an officer**. The sample email is a preview. This path never calls private review endpoints.
+
+The consultation is closed. For demonstrations, use the fictional sample. Before collecting official applications, limit access to individual staff, review identity and consent requirements with the council, and agree on deletion and incident procedures.
 
 ## Storage and permissions
 
@@ -21,9 +32,9 @@ The MBPJ consultation is closed. Submitting feedback here sends it to SuaraPlan 
 
 ## Limits and costs
 
-* [Cognito’s built-in email allowance](https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html) is shared across the AWS account. SuaraPlan caps sign-up, resend and recovery at 45 attempts per day. The counter resets at 09:00 UTC (5 pm in Malaysia). A failed attempt can consume a slot. Other pools can exhaust the AWS allowance earlier.
+* [Cognito’s built-in email allowance](https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html) is shared across the AWS account. SuaraPlan caps sign-up, approval, resend and recovery at 45 attempts per day. The counter resets at 09:00 UTC (5 pm in Malaysia). Each completed registration uses at least two messages, so at most 22 complete registrations fit in a day without other requests. A failed attempt can consume a slot. Other pools can exhaust the AWS allowance earlier.
 * [Server checks](../backend/chat/accounts.py) limit email requests by address and IP, throttle sign-in and code attempts, and use generic responses to reduce account disclosure. Repeated identical feedback on the same proposal is blocked for two minutes. These limits reduce abuse and can also affect people sharing a network.
-* The session table uses 8 provisioned reads and 10 provisioned writes per second. Check the account’s remaining [DynamoDB](https://aws.amazon.com/dynamodb/pricing/) and [Cognito Lite](https://aws.amazon.com/cognito/pricing/) allowances. The existing on-demand feedback table, API, AI and speech services can incur charges. Throttling is a best-effort safeguard. There is no SMS or paid CAPTCHA.
+* The session table uses 8 provisioned reads and 10 provisioned writes per second. The review table adds 4 of each. Private S3 requests and storage may incur charges. Check the account’s remaining [DynamoDB](https://aws.amazon.com/dynamodb/pricing/) and [Cognito Lite](https://aws.amazon.com/cognito/pricing/) allowances. The existing on-demand feedback table, API, AI and speech services can incur charges. Throttling is a best-effort safeguard. There is no SMS or paid CAPTCHA.
 
 ## Operations
 
@@ -31,12 +42,12 @@ Use the shared [my-partyrock-app / dev](https://dashboard.doppler.com/workplace/
 
 The development proxy reads `SUARAPLAN_SITE_URL`, `SUARAPLAN_API_URL` and `SUARAPLAN_API_KEY`. Keep all secrets out of client code, static assets, Git, test output and screenshots. Local mock mode supports the resident demo and sample dashboard only.
 
-[Verify the AWS account](../AGENTS.md#aws-cli) before deployment. The `suaraplan-accounts` CloudFormation stack uses [infra/accounts.yaml](../infra/accounts.yaml). Deploy it first. The [application stack](../infra/template.yaml) imports its outputs. On first deployment, supply the HTTPS site origin and a random alphanumeric `OriginKey` of 40 to 100 characters through the deployment SDK without logging it. Keep that key in sync with Doppler. Preserve existing values on subsequent [deployments](../REDEPLOY.md). The Cognito pools are retained on stack deletion.
+[Verify the AWS account](../AGENTS.md#aws-cli) before deployment. The `suaraplan-accounts` CloudFormation stack uses [infra/accounts.yaml](../infra/accounts.yaml). Deploy it first. The [application stack](../infra/template.yaml) imports its outputs. On first deployment, supply the HTTPS site origin and a random alphanumeric `OriginKey` of 40 to 100 characters through the deployment SDK without logging it. Keep that key in sync with Doppler. Set the application parameter `ReviewKeyHash` to the lowercase SHA-256 hex digest of the review key. An empty hash disables private upload and review. Anyone who can read all shared dev secrets can obtain both officer credentials and the review key. Preserve existing values on subsequent [deployments](../REDEPLOY.md). The Cognito pools are retained on stack deletion.
 
 ## Release checks
 
 1. Run the frontend, type and Lambda checks and the static build. The account tests use local service substitutes.
 2. On the live site, open the council URL while signed out. Confirm it prompts for sign-in. Check the public sample dashboard and the resident demo separately.
-3. With a test inbox you control, request a resident code, verify it, sign out, and sign back in. Confirm the profile is restored. Check recovery and confirm the previous session expires. Never paste codes or passwords into an issue.
+3. With a test inbox you control, request a resident code, verify it and upload a synthetic card. Check pending access, the officer decision, final email code, sign-out and sign-in. Confirm the profile is restored. Check recovery and confirm the previous session expires. Never paste codes or passwords into an issue.
 4. Verify a resident cannot read the officer briefing. Sign in as an assigned officer and open the briefing. Sign out and confirm the old session no longer works.
 5. Check that no origin key is present in the static export. The older browser and acceptance scripts predate these routes and cannot verify the release on their own.

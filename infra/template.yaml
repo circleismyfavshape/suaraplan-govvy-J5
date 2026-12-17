@@ -3,6 +3,12 @@ Transform: AWS::Serverless-2016-10-31
 Description: SuaraPlan by Govvy - private S3 frontend behind CloudFront, API Gateway REST API, Python Lambda, Amazon Bedrock, DynamoDB counts per plan map.
 
 Parameters:
+  ReviewKeyHash:
+    Type: String
+    Default: ''
+    NoEcho: true
+    AllowedPattern: '([0-9a-f]{64})?'
+    Description: SHA-256 digest of the separate MyKad review key. Leave empty to disable uploads.
   SiteOrigin:
     Type: String
     Default: https://d3b0vix8fuzkad.cloudfront.net
@@ -252,6 +258,11 @@ Resources:
         Variables:
           MODEL_ID: !Ref ModelId
           ALLOWED_ORIGIN: !Ref SiteOrigin
+          REVIEW_KEY_HASH: !Ref ReviewKeyHash
+          REVIEW_TABLE: !ImportValue SuaraPlan-Reviews
+          DOCUMENT_BUCKET: !ImportValue SuaraPlan-Documents
+          ACTIVATION_POOL: !ImportValue SuaraPlan-ActivationPool
+          ACTIVATION_CLIENT: !ImportValue SuaraPlan-ActivationClient
           SESSION_TABLE: !ImportValue SuaraPlan-Sessions
           RESIDENT_POOL: !ImportValue SuaraPlan-ResidentPool
           RESIDENT_CLIENT: !ImportValue SuaraPlan-ResidentClient
@@ -263,6 +274,24 @@ Resources:
       Policies:
         - Version: '2012-10-17'
           Statement:
+            - Sid: ReviewDocuments
+              Effect: Allow
+              Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+              Resource: !Sub
+                - 'arn:aws:s3:::${Bucket}/review/*'
+                - Bucket: !ImportValue SuaraPlan-Documents
+            - Sid: ReviewRecords
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Scan]
+              Resource: !Sub
+                - 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Reviews}'
+                - Reviews: !ImportValue SuaraPlan-Reviews
+            - Sid: ApprovalCodes
+              Effect: Allow
+              Action: [cognito-idp:DescribeUserPoolClient, cognito-idp:AdminGetUser]
+              Resource: !Sub
+                - 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
+                - Pool: !ImportValue SuaraPlan-ActivationPool
             - Sid: Login
               Effect: Allow
               Action: [cognito-idp:AdminInitiateAuth, cognito-idp:DescribeUserPoolClient]

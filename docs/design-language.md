@@ -26,9 +26,10 @@ Use `SegmentedControl` for language, `Card` with `details` for maps (it opens a 
 ## Council team (desktop first)
 
 Reference: the council view at `/council` (`components/suaraplan/council/`), the council preview on the landing page (`CouncilReveal`) and the sign-in flow in `sign-in-panel.tsx`.
-Officers read a briefing and pass it on to the people responsible for a proposal. Keep the four pages visible in the sidebar on desktop and in a horizontal bar on smaller screens.
+Officers read a briefing and pass it on to the people responsible for a proposal. Keep the five pages visible in the sidebar on desktop and in a horizontal bar on smaller screens.
 
 - **Overview** (`#/summary`) shows how residents responded, common topics, activity by map and the latest comments. Keep chat questions separate from questions sent as feedback.
+- **MyKad** opens the locked review queue. Keep sample IDs separate from private applications and exclude all IDs from reports.
 - **Feedback** lets officers follow a topic, stance or comment from the overview. Preserve filters when opening a map. Keep free-text searches out of the URL.
 - **Maps** lists the checked catalogue. Use the same detail panel from any page (`#/<page>?open=<map>`), with the PDF link, counts, summary and residents’ words together.
 - **Report** gives officers a printable briefing. Keep the source and sample data labels visible on paper.

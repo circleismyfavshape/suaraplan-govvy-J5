@@ -2,7 +2,7 @@
 import { forward } from "@/app/lib/gateway";
 
 const mockProfile = { role: "demo", firstName: "Aisyah", section: "Seksyen 19" };
-const actions = ["signup", "confirm", "login", "officer", "session", "resend", "forgot", "recover", "logout", "demo", "chat", "feedback", "voice", "pulse", "briefing"];
+const actions = ["upload", "activate", "reissue", "reviews", "document", "decision", "signup", "confirm", "login", "officer", "session", "resend", "forgot", "recover", "logout", "demo", "chat", "feedback", "voice", "pulse", "briefing"];
 
 async function route(request: Request, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;

@@ -22,7 +22,7 @@
 
 Petaling Jaya's council, MBPJ, is replanning three neighbourhoods: Seksyen 19, 51 and 51A. Zoning, road upgrades, new routes, public wifi, parks and development around the train stations are all in one 164-page draft plan. A resident who wants to comment has simple questions: **is my street in this, what exactly are they proposing, and how do I say something the council can act on?**
 
-SuaraPlan answers those questions in one flow. A resident creates an account with a verified email, flies through the plan on a 3D map, then asks in English, Bahasa Malaysia or a mix. SuaraPlan finds which of the plan's 18 proposal maps the question belongs to and shows that map with its caption, page and a link to the exact page of the official PDF. The resident can ask for a simpler explanation, then send their feedback to the council dashboard. The council view updates live: it ranks what residents raise most, with an AI summary for planning officers, and shows each resident's feedback without who sent it.
+SuaraPlan answers those questions in one flow. A resident verifies their email and completes a MyKad review, flies through the plan on a 3D map, then asks in English, Bahasa Malaysia or a mix. SuaraPlan finds which of the plan's 18 proposal maps the question belongs to and shows that map with its caption, page and a link to the exact page of the official PDF. The resident can ask for a simpler explanation, then send their feedback to the council dashboard. The council view updates live: it ranks what residents raise most, with an AI summary for planning officers, and shows each resident's feedback without who sent it.
 
 Built by team Govvy for **AWS CendekiAwan 2026** (GovTech and Social Impact, "AI for Malaysia"), fully serverless on AWS in the Asia Pacific (Malaysia) Region.
 
@@ -57,7 +57,7 @@ These are the features the demo is built around. Keep them working when you chan
 
 | Feature | What it does | Where |
 | --- | --- | --- |
-| **Resident accounts** | Register with a first name, phone, section and email. Enter the email code and choose a password. Sign back in on another device or recover access by email. **Try the resident demo** opens a practice session with feedback submission disabled. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
+| **Resident accounts** | Register with a full name, phone, section and email. Choose a password, verify your email and submit a MyKad photo. Enter the final email code after officer approval. Sign back in on another device or recover access by email. **Try the resident demo** opens a practice session with feedback submission disabled. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
 | **Practice run** | A five-step guide that opens after sign-up: ask in your own words, check it found the right map, ask for a simpler explanation, send your feedback, and what the council sees. It can be reopened from the header at any time. | `components/suaraplan/resident/practice.tsx` |
 | **A home that knows your section** | "What's planned for Seksyen 19?", with that section's maps and the whole-area maps one tap away. | `app/components/questions.tsx` |
 | **3D tour of the plan** | A seven-stop guided tour on a 3D map: the three sections, the Seksyen 51A road upgrades (B1.3), the new routes (B1.5), the station areas (H1.2), the Beacon Hospital health hub (H1.3) and the Jalan 19/9 playground (E1.3). It plays by itself while on screen; each stop has **See the council's map** and **Ask about this**. | `app/components/tour.tsx`, `app/lib/map.js` |
@@ -76,7 +76,7 @@ These are the features the demo is built around. Keep them working when you chan
 | **Copy for the team** | Each map puts everything above into plain text for an email or a minute, so the officer can take it to the people in charge. Following up happens outside SuaraPlan. |
 | **Report** | One printable page, or a PDF to send: the summary, topics, the busiest maps and what residents said. |
 | **AI summary** | Summary sentences are written by the model from the counts only, in English or BM, and labelled. If the AI is unavailable, template sentences from the same counts are used. |
-| **Sample dashboard** | `/council?sample=1` shows bundled examples. Live forms at `/council` require an assigned officer account. |
+| **Sample dashboard** | `/council?sample=1` shows bundled examples. Live forms at `/council` require an assigned officer account. The MyKad tab has a separate locked queue and a sample walkthrough. |
 
 The council view fetches the briefing when it opens and again every 15 seconds while it is on screen, so new feedback appears without a reload; feedback that arrived while it was open is marked **New** and counted beside **Feedback** in the menu. The council view is at `/council` (`components/suaraplan/council/`).
 
@@ -95,7 +95,7 @@ These are the promises the product makes. The UI states them, so the code must k
 
 - **The AI picks the map. It never writes the reference.** Every caption, page number, map image and link comes from records checked against the council's PDF. The model only decides which map fits.
 - **Keep account details separate.** Only the resident’s section accompanies the form. Remind residents to omit identifying information from the words they submit.
-- **Email verification proves access to the inbox.** Phone and section are self-reported. SuaraPlan does not collect identity documents.
+- **Keep MyKad review private.** A separate reviewer checks the submitted photo against the account name. Phone and section are self-reported. Use the fictional sample during demos.
 - **Questions are counted, never kept.** A chat question adds one to its map's count. Only feedback a resident chooses to send is kept, and it is deleted after 90 days.
 - **Use counts as indicators of activity.** A single resident can raise several issues.
 - **Don't guess.** No invented page numbers, map details or effects on individual streets. When the plan doesn't cover something, say so.
@@ -185,8 +185,8 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
 | AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
 | Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan targets 5 requests per second, a burst of 10 and 10,000 per day. |
-| Amazon Cognito Lite | Separate user pools for residents and preassigned council accounts. |
-| Amazon DynamoDB | One provisioned table tracks sessions and limits. The existing on-demand table stores counts and feedback forms with a 90-day expiry for forms. |
+| Amazon Cognito Lite | Separate user pools for residents, officer accounts and the final email confirmation. |
+| Amazon DynamoDB | Provisioned tables track sessions, limits and application status. The existing on-demand table stores counts and feedback forms with a 90-day expiry for forms. |
 | Amazon Transcribe | Streaming speech-to-text for the voice fallback, in `en-US` or `ms-MY`, in `ap-southeast-1`. |
 | Amazon S3 and CloudFront | A private bucket holds the static site, plan data and map images; CloudFront serves it over HTTPS through Origin Access Control. |
 | AWS SAM and CloudFormation | `infra/accounts.yaml` defines accounts and sessions. `infra/template.yaml` defines the app. `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |
@@ -351,7 +351,7 @@ The upload order is deliberate: new assets first, then every page whatever its s
 
 - **One plan.** SuaraPlan covers the 18 proposal maps of this one MBPJ draft. Other plans need their own catalogue, built the same way from their PDF.
 - **Closed consultation.** Feedback goes to SuaraPlan's council view, not to MBPJ. The real consultation closed on 27 October 2025.
-- **Email verification only.** Residents choose their section and supply an unverified phone number. Sign-up, resends and recovery share 45 email attempts per day.
+- **Manual MyKad review.** Reviewers compare the name and card photo. This cannot prove residency or identity ownership. Sign-up, approvals, resends and password recovery share 45 email attempts per day.
 - **One shared demo officer.** The live dashboard needs an assigned officer account. The public sample dashboard contains examples only.
 - **Personal details are removed by pattern.** `redact()` catches phone numbers, MyKad numbers, emails and long digit runs. A name or street address a resident types into their own words stays in the text.
 - **Voice falls back to Amazon Transcribe in Singapore.** Where the browser can't recognise speech, the microphone audio streams to Amazon Transcribe in `ap-southeast-1`, because Malay streaming isn't offered in Malaysia yet. The audio and words aren't stored; each tap is capped at 60 seconds.

@@ -9,6 +9,7 @@ vi.mock("../app/lib/api", () => ({ request: vi.fn() }));
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/");
 });
@@ -22,7 +23,7 @@ const email = "resident@example.test";
 it("requests a code without a password, then sends both together and stops on a rejected code", async () => {
   vi.mocked(request).mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Invalid code"));
   render(<JoinFlow />);
-  fill(/First name/, "Amin");
+  fill(/Full name as on MyKad/, "Amin");
   fill(/Mobile number/, "0123456789");
   fill(/Your section/, "Other");
   fireEvent.click(screen.getByText("Continue"));
@@ -32,7 +33,7 @@ it("requests a code without a password, then sends both together and stops on a 
   expect(request).toHaveBeenCalledWith("signup", { name: "Amin", section: "Other", phone: "0123456789", email });
   fireEvent.paste(first, { clipboardData: { getData: () => "123456" } });
   fill(/Create a password/, "test-password-only");
-  fireEvent.click(screen.getByText("Verify and sign in"));
+  fireEvent.click(screen.getByText("Verify and continue"));
   expect((await screen.findByRole("alert")).textContent).toBe("Invalid code");
   expect(request).toHaveBeenLastCalledWith("confirm", { email, code: "123456", password: "test-password-only" });
   expect(request).toHaveBeenCalledTimes(2);
@@ -45,4 +46,29 @@ it("keeps resident registration and password recovery out of the officer form", 
   expect(screen.queryByText("Create a resident account")).toBeNull();
   expect(screen.queryByText("Forgot password?")).toBeNull();
   expect(screen.getByText("Explore the sample dashboard").closest("a")?.getAttribute("href")).toBe("/council?sample=1");
+});
+
+it("autofills a fictional application and never uploads a real ID", async () => {
+  render(<JoinFlow />);
+  fireEvent.click(screen.getByText("Autofill demo application"));
+  expect(screen.getByText("Sample MyKad")).toBeTruthy();
+  expect(screen.queryByLabelText("MyKad photo")).toBeNull();
+  fireEvent.click(screen.getByText("Submit sample application"));
+  expect(await screen.findByText(/1–2 business days/)).toBeTruthy();
+  expect(screen.getByText("Review sample as an officer").closest("a")?.getAttribute("href")).toBe("/council?sample=1#/reviews");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["upload", "MyKad verification"],
+  ["pending", "All set!"],
+  ["activate", "MyKad approved"],
+])("resumes the %s step instead of opening the resident app", async (next, heading) => {
+  vi.mocked(request).mockResolvedValueOnce({ next });
+  render(<SignInPanel />);
+  fill(/Email address/, email);
+  fill(/^Password/, "test-password-only");
+  fireEvent.click(screen.getByText("Sign in"));
+  expect(await screen.findByText(heading)).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
 });

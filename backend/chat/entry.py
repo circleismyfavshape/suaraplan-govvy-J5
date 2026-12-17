@@ -6,10 +6,15 @@ import os
 from http.cookies import CookieError
 
 import accounts
+import mykad
 import app
 
 AUTH = {"signup", "confirm", "resend", "login", "officer", "forgot", "recover", "logout", "demo"}
+APPLICANT = {"upload", "activate", "reissue"}
+REVIEW = {"reviews", "document", "decision"}
 ACCESS = {
+    **{("POST", action): {"applicant"} for action in APPLICANT},
+    **{("POST", action): {"officer"} for action in REVIEW},
     ("GET", "session"): {"resident", "demo", "officer"},
     ("GET", "pulse"): {"resident", "demo", "officer"},
     ("GET", "briefing"): {"officer"},
@@ -49,7 +54,8 @@ def handle(event):
             raise accounts.Denied(403, "Use the SuaraPlan website.")
         if headers.get("content-type", "").split(";")[0].lower() != "application/json":
             raise accounts.Denied(415, "Expected JSON.")
-        if event.get("isBase64Encoded") or len(event.get("body") or "") > (4096 if route in AUTH else 40000):
+        max_size = {"upload": 3200000, "chat": 40000, "feedback": 40000}.get(route, 4096)
+        if event.get("isBase64Encoded") or len(event.get("body") or "") > max_size:
             raise accounts.Denied(413, "Request too large.")
     ip = source_ip(event, headers)
     if route in AUTH:
@@ -60,6 +66,14 @@ def handle(event):
     role = profile["role"]
     if role not in ACCESS[method, route]:
         raise accounts.Denied(403, "This account cannot perform that action.")
+    if route in APPLICANT or route in REVIEW:
+        data = json.loads(event.get("body") or "{}")
+        if not isinstance(data, dict):
+            raise accounts.Denied(400, "Invalid application.")
+        if route in REVIEW:
+            return reply(200, mykad.officer(route, data, owner, ip))
+        payload, cookie = mykad.applicant(route, profile, data, headers, ip)
+        return reply(200, payload, cookie)
     if route == "session":
         return reply(200, profile)
 

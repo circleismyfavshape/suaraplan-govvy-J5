@@ -5,6 +5,7 @@ import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Verification, type LoginResult } from "./resident/verification";
 import { request } from "@/app/lib/api";
 import { LinkButton } from "./link-button";
 import styles from "./sign-in-panel.module.css";
@@ -41,6 +42,7 @@ export function TryDemo() {
 }
 
 export function SignInPanel() {
+  const [result, setResult] = useState<LoginResult>();
   const [officer, setOfficer] = useState(false);
   const [step, setStep] = useState<Step>("login");
   const [email, setEmail] = useState("");
@@ -69,8 +71,10 @@ export function SignInPanel() {
     setError("");
     try {
       if (step === "login") {
-        await request(officer ? "officer" : "login", { email, password });
-        enterApp(officer ? "officer" : "resident");
+        const login = await request<LoginResult>(officer ? "officer" : "login", { email, password });
+        setPassword("");
+        if (login.next) setResult(login);
+        else enterApp(officer ? "officer" : "resident");
       } else if (step === "forgot" || step === "resend") {
         await request(step, { email });
         change(step === "forgot" ? "recover" : "confirm", "If this email is eligible, check your inbox and spam folder for a code.");
@@ -84,6 +88,13 @@ export function SignInPanel() {
       setBusy(false);
     }
   }
+
+  if (result) return (
+    <section className={styles.panel}>
+      <Verification result={result} onReady={() => enterApp("resident", true)}
+        onExit={() => { setResult(undefined); change("login"); }} />
+    </section>
+  );
 
   const verifying = step === "confirm" || step === "recover";
   const title = {

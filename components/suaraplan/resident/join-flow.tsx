@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { IdCard, Check, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { request } from "@/app/lib/api";
 import { BrandMark } from "../brand-mark";
 import { enterApp, TryDemo } from "../sign-in-panel";
+import { Verification, type LoginResult } from "./verification";
 import { SECTIONS } from "./profile";
 import styles from "./join.module.css";
 
@@ -15,10 +16,14 @@ const steps = [
   { title: "Your details", icon: UserRound },
   { title: "Your email", icon: Mail },
   { title: "Verify and set a password", icon: ShieldCheck },
+  { title: "MyKad review", icon: IdCard },
 ];
 
 export function JoinFlow() {
-  const [step, setStep] = useState(0);
+  const [formStep, setStep] = useState(0);
+  const [demo, setDemo] = useState(false);
+  const [result, setResult] = useState<LoginResult>();
+  const step = result ? 3 : formStep;
   const [name, setName] = useState("");
   const [section, setSection] = useState("");
   const [phone, setPhone] = useState("");
@@ -49,8 +54,11 @@ export function JoinFlow() {
         setStep(2);
       } else {
         await request("confirm", { email, code, password });
-        await request("login", { email, password });
-        enterApp("resident", true);
+        const login = await request<LoginResult>("login", { email, password });
+        setPassword("");
+        setCode("");
+        if (login.next) setResult(login);
+        else enterApp("resident", true);
       }
     } catch (err) {
       setError(err instanceof TypeError ? "Check your connection and try again." : (err as Error).message);
@@ -91,14 +99,20 @@ export function JoinFlow() {
         <p className={styles.demoNote}><ShieldCheck size={16} /> Your contact details stay separate from council feedback.</p>
       </aside>
       <main className={styles.main}>
-        <section className={styles.card}>
+        {result ? <div className={styles.card}>
+          <Verification result={result} demo={demo} onReady={() => enterApp("resident", true)}
+            onExit={() => {
+              if (demo) { setDemo(false); setResult(undefined); }
+              else location.replace("/sign-in");
+            }} />
+        </div> : <section className={styles.card}>
           <header className={styles.head}>
-            <p>Step {step + 1} of 3</p>
+            <p>Step {step + 1} of 4</p>
             <h1>{steps[step].title}</h1>
           </header>
           <form className={styles.form} onSubmit={submit}>
             {step === 0 && <>
-              <Input label="First name" value={name} onChange={e => setName(e.target.value)} required maxLength={60} autoComplete="given-name" />
+              <Input label="Full name as on MyKad" value={name} onChange={e => setName(e.target.value)} required maxLength={60} autoComplete="name" />
               <Input label="Mobile number" type="tel" autoComplete="tel" placeholder="012-345 6789" maxLength={22} required
                 value={phone} onChange={e => setPhone(e.target.value)} description="Saved as contact information. We only verify your email." />
               <label className={styles.section}>Your section
@@ -111,7 +125,7 @@ export function JoinFlow() {
             {step === 1 && <>
               <Input label="Email address" type="email" autoComplete="username" required maxLength={254}
                 value={email} onChange={e => setEmail(e.target.value)} />
-              <p className={styles.small}>We save your name, email, mobile and section in Amazon Cognito. Your email is used for verification and password recovery.</p>
+              <p className={styles.small}>We save your name, email, mobile and section in Amazon Cognito. After email verification, upload a MyKad photo for review. Allow 1–2 business days.</p>
             </>}
             {step === 2 && <>
               <p>If this is a new account, check <b>{email}</b> for a six-digit code. Already registered? Use sign-in below.</p>
@@ -124,7 +138,7 @@ export function JoinFlow() {
             {notice && <p role="status">{notice}</p>}
             {error && <p role="alert" className={styles.error}>{error}</p>}
             <Button type="submit" size="lg" loading={busy} disabled={step === 2 && code.length !== 6}>
-              {["Continue", "Email me a code", "Verify and sign in"][step]}
+              {["Continue", "Email me a code", "Verify and continue"][step]}
             </Button>
             {step > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={() => {
               setError(""); setNotice(""); setCode(""); setPassword(""); setStep(step - 1);
@@ -132,7 +146,11 @@ export function JoinFlow() {
           </form>
           {step === 0 && <TryDemo />}
           <p className={styles.small}>Already have an account? <a href="/sign-in">Sign in</a></p>
-        </section>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+            setDemo(true);
+            setResult({ next: "upload" });
+          }}>Autofill demo application</Button>
+        </section>}
       </main>
     </div>
   );

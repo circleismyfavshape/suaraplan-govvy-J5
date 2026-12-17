@@ -10,7 +10,7 @@ from functools import lru_cache
 from http.cookies import SimpleCookie
 
 COOKIE = "__Host-suaraplan"
-SESSION_SECONDS = {"resident": 8 * 3600, "officer": 3600, "demo": 3600}
+SESSION_SECONDS = {"applicant": 900, "resident": 8 * 3600, "officer": 3600, "demo": 3600}
 SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A", "Other")
 GENERIC_LOGIN = "Check your email, password and sign-in type, or finish verifying your email."
 INVALID_CODE = "The code is invalid or expired. Request a new code and try again."
@@ -93,7 +93,7 @@ def start_session(headers, profile, email=None):
     item = {"id": key, "profile": profile, "expires": expires}
     if email:
         # One active login per account. A new login or password reset revokes old cookies.
-        item["owner"] = account_key(role, email)
+        item["owner"] = account_key("resident" if role == "applicant" else role, email)
         table().put_item(Item={"id": item["owner"], "current": key, "expires": expires})
     table().put_item(Item=item)
     return profile, cookie(token, lifetime)
@@ -143,7 +143,9 @@ def login(role, email, password, headers):
     if role == "resident":
         if user.get("email_verified") != "true":
             raise Denied(401, GENERIC_LOGIN)
+        import mykad
         profile.update(firstName=user["given_name"], section=user["custom:section"])
+        return mykad.begin(user, email, profile, headers)
     return start_session(headers, profile, email)
 
 
@@ -159,6 +161,14 @@ def registration(data):
         raise Denied(400, "Check your name and section.")
     return [{"Name": "given_name", "Value": name}, {"Name": "phone_number", "Value": phone},
             {"Name": "custom:section", "Value": section}]
+
+
+def delivery_limit(email, approval=False):
+    # An officer may approve within a minute of registration. Both flows share hourly and daily caps.
+    limit("approval-address" if approval else "delivery-address", email, 1, 60)
+    limit("delivery-hour", email, 4, 3600)
+    # Cognito's built-in mail allowance resets at 09:00 UTC.
+    limit("delivery-day", "all", 45, 86400, offset=9 * 3600)
 
 
 def authenticate(action, data, ip, headers):
@@ -183,10 +193,7 @@ def authenticate(action, data, ip, headers):
     limit("auth", ip, 30, 900)
     if action in ("signup", "resend", "forgot"):
         limit("delivery-ip", ip, 6, 3600)
-        limit("delivery-address", email, 1, 60)
-        limit("delivery-hour", email, 4, 3600)
-        # Cognito's built-in mail allowance resets at 09:00 UTC.
-        limit("delivery-day", "all", 45, 86400, offset=9 * 3600)
+        delivery_limit(email)
     else:
         limit("attempt-" + action, email, 8, 900)
 
