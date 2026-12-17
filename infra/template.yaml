@@ -3,6 +3,14 @@ Transform: AWS::Serverless-2016-10-31
 Description: SuaraPlan by Govvy - private S3 frontend behind CloudFront, API Gateway REST API, Python Lambda, Amazon Bedrock, DynamoDB counts per plan map.
 
 Parameters:
+  SiteOrigin:
+    Type: String
+    Default: https://d3b0vix8fuzkad.cloudfront.net
+    AllowedPattern: 'https://[a-z0-9.-]+'
+  OriginKey:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '[a-zA-Z0-9]{40,100}'
   ModelId:
     Type: String
     Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
@@ -50,7 +58,26 @@ Resources:
             OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ''
+          - Id: api
+            DomainName: !Sub '${SuaraPlanApi}.execute-api.${AWS::Region}.amazonaws.com'
+            OriginPath: /prod
+            OriginCustomHeaders:
+              - HeaderName: x-api-key
+                HeaderValue: !Ref OriginKey
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            # AWS CachingDisabled. Session responses must never be served to a second user.
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: !Ref ApiRequest
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
         DefaultCacheBehavior:
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
           TargetOriginId: frontend-s3
           ViewerProtocolPolicy: redirect-to-https
           AllowedMethods: [GET, HEAD]
@@ -60,6 +87,35 @@ Resources:
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt PageRouteFunction.FunctionMetadata.FunctionARN
+
+  ApiRequest:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: !Sub '${AWS::StackName}-session'
+        CookiesConfig:
+          CookieBehavior: whitelist
+          Cookies: [__Host-suaraplan]
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers: [CloudFront-Viewer-Address, Content-Type, Origin, Sec-Fetch-Site]
+        QueryStringsConfig:
+          QueryStringBehavior: whitelist
+          QueryStrings: [lang]
+
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-security'
+        SecurityHeadersConfig:
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; upgrade-insecure-requests"
+            Override: true
 
   # The static export writes /ask as ask.html. S3 has no index lookup for these, so map clean paths to their .html file.
   PageRouteFunction:
@@ -102,39 +158,45 @@ Resources:
     Type: AWS::Serverless::Api
     Properties:
       StageName: prod
-      Cors:
-        AllowOrigin: !Sub "'https://${Distribution.DomainName}'"
-        AllowMethods: "'GET,POST,OPTIONS'"
-        AllowHeaders: "'Content-Type,x-api-key'"
-      # Errors API Gateway answers itself (throttled, daily limit reached, key refused) carry the same
-      # CORS header as the Lambda's replies, so the page can read the status and say what happened.
-      GatewayResponses:
-        DEFAULT_4XX:
-          ResponseParameters:
-            Headers:
-              Access-Control-Allow-Origin: !Sub "'https://${Distribution.DomainName}'"
-        DEFAULT_5XX:
-          ResponseParameters:
-            Headers:
-              Access-Control-Allow-Origin: !Sub "'https://${Distribution.DomainName}'"
       Auth:
-        # The key only limits use and spend. It is visible in the web page and is not authentication.
         ApiKeyRequired: true
-        AddApiKeyRequiredToCorsPreflight: false
-        UsagePlan:
-          CreateUsagePlan: PER_API
-          Throttle:
-            RateLimit: 2
-            BurstLimit: 5
-          Quota:
-            Limit: 1000
-            Period: DAY
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
+          DataTraceEnabled: false
 
-  # Counts of questions and residents' views per plan map (the council view). Counts only: no message text is stored.
+  GatewayKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Enabled: true
+      Value: !Ref OriginKey
+  SitePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    Properties:
+      ApiStages:
+        - ApiId: !Ref SuaraPlanApi
+          Stage: !Ref SuaraPlanApiprodStage
+      Throttle: {RateLimit: 5, BurstLimit: 10}
+      Quota: {Limit: 10000, Period: DAY}
+  SiteKey:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref GatewayKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref SitePlan
+
+  # Counts of questions and views per plan map, and the feedback forms residents send to the council view.
+  # A form holds the map, stance, topic, section, time and the resident's words with personal details removed;
+  # nothing that identifies the resident is ever sent. Forms delete themselves after 90 days through the TTL.
   PulseTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: expires
+        Enabled: true
       AttributeDefinitions:
         - AttributeName: figure
           AttributeType: S
@@ -148,12 +210,39 @@ Resources:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
       RetentionInDays: 14
 
+  # Checked on every model call: the resident's message going in and the model's reply coming out.
+  ChatGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-guardrail'
+      Description: Blocks harmful content and prompt attacks in residents' messages and in the model's replies.
+      BlockedInputMessaging: "Sorry, I can't help with that message. / Maaf, saya tidak dapat membantu dengan mesej itu."
+      BlockedOutputsMessaging: "Sorry, I can't give that answer. / Maaf, saya tidak dapat memberikan jawapan itu."
+      CrossRegionConfig:
+        GuardrailProfileArn: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+      ContentPolicyConfig:
+        ContentFiltersTierConfig:
+          TierName: STANDARD
+        FiltersConfig:
+          - { Type: HATE, InputStrength: HIGH, OutputStrength: HIGH }
+          - { Type: SEXUAL, InputStrength: HIGH, OutputStrength: HIGH }
+          - { Type: INSULTS, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: VIOLENCE, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: MISCONDUCT, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE }
+
+  ChatGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt ChatGuardrail.GuardrailId
+      Description: v1
+
   ChatFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub '${AWS::StackName}-chat'
       CodeUri: ../backend/chat/
-      Handler: app.handler
+      Handler: entry.handler
       Runtime: python3.13
       Timeout: 25
       MemorySize: 512
@@ -162,11 +251,34 @@ Resources:
       Environment:
         Variables:
           MODEL_ID: !Ref ModelId
-          ALLOWED_ORIGIN: !Sub 'https://${Distribution.DomainName}'
+          ALLOWED_ORIGIN: !Ref SiteOrigin
+          SESSION_TABLE: !ImportValue SuaraPlan-Sessions
+          RESIDENT_POOL: !ImportValue SuaraPlan-ResidentPool
+          RESIDENT_CLIENT: !ImportValue SuaraPlan-ResidentClient
+          OFFICER_POOL: !ImportValue SuaraPlan-OfficerPool
+          OFFICER_CLIENT: !ImportValue SuaraPlan-OfficerClient
           TABLE_NAME: !Ref PulseTable
+          GUARDRAIL_ID: !GetAtt ChatGuardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt ChatGuardrailVersion.Version
       Policies:
         - Version: '2012-10-17'
           Statement:
+            - Sid: Login
+              Effect: Allow
+              Action: [cognito-idp:AdminInitiateAuth, cognito-idp:DescribeUserPoolClient]
+              Resource:
+                - !Sub
+                  - 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
+                  - Pool: !ImportValue SuaraPlan-ResidentPool
+                - !Sub
+                  - 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
+                  - Pool: !ImportValue SuaraPlan-OfficerPool
+            - Sid: Sessions
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+              Resource: !Sub
+                - 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Sessions}'
+                - Sessions: !ImportValue SuaraPlan-Sessions
             - Sid: InvokeTheChosenModelOnly
               Effect: Allow
               Action: bedrock:InvokeModel
@@ -178,10 +290,17 @@ Resources:
                 - !Sub
                   - 'arn:aws:bedrock:::foundation-model/${BaseModelId}'
                   - BaseModelId: !Select [1, !Split ['global.', !Ref ModelId]]
-            - Sid: CountQuestionsPerMap
+            - Sid: ApplyTheChatGuardrailOnly
+              Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource:
+                - !GetAtt ChatGuardrail.GuardrailArn
+                - !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+            - Sid: CountsAndFeedbackForms
               Effect: Allow
               Action:
                 - dynamodb:UpdateItem
+                - dynamodb:PutItem
                 - dynamodb:Scan
               Resource: !GetAtt PulseTable.Arn
             # Lets the function sign 60-second voice links. The browser streams to Transcribe; nothing is stored.
@@ -190,43 +309,19 @@ Resources:
               Action: transcribe:StartStreamTranscriptionWebSocket
               Resource: '*'
       Events:
-        Chat:
+        Application:
           Type: Api
           Properties:
             RestApiId: !Ref SuaraPlanApi
-            Path: /chat
-            Method: POST
-        Pulse:
-          Type: Api
-          Properties:
-            RestApiId: !Ref SuaraPlanApi
-            Path: /pulse
-            Method: GET
-        Feedback:
-          Type: Api
-          Properties:
-            RestApiId: !Ref SuaraPlanApi
-            Path: /feedback
-            Method: POST
-        Briefing:
-          Type: Api
-          Properties:
-            RestApiId: !Ref SuaraPlanApi
-            Path: /briefing
-            Method: GET
-        Voice:
-          Type: Api
-          Properties:
-            RestApiId: !Ref SuaraPlanApi
-            Path: /voice
-            Method: GET
+            Path: /api/{proxy+}
+            Method: ANY
 
 Outputs:
   FrontendUrl:
     Description: Website address (HTTPS)
     Value: !Sub 'https://${Distribution.DomainName}'
   ApiUrl:
-    Description: API base address. The chat endpoint is POST {ApiUrl}/chat
+    Description: API base address. The browser uses same-origin /api/* through CloudFront
     Value: !Sub 'https://${SuaraPlanApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
   FrontendBucketName:
     Value: !Ref FrontendBucket
@@ -234,4 +329,9 @@ Outputs:
     Value: !Ref Distribution
   ApiKeyId:
     Description: ID of the API key (not its value)
-    Value: !Ref SuaraPlanApiApiKey
+    Value: !Ref GatewayKey
+  GuardrailId:
+    Description: Bedrock guardrail the chat Lambda applies to every model call
+    Value: !GetAtt ChatGuardrail.GuardrailId
+  GuardrailVersion:
+    Value: !GetAtt ChatGuardrailVersion.Version

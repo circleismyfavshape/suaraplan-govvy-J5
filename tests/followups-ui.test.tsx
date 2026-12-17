@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ResidentApp } from "../app/components/resident-app";
 import { byId, cardFromPlan, type Reply } from "../app/lib/plan";
-import { profileStore } from "../components/suaraplan/resident/profile";
 
 const network = vi.fn<typeof fetch>();
 const e13 = cardFromPlan(byId["E1.3"]);
@@ -30,7 +29,7 @@ const outside: Reply = {
 
 const chatBodies = () =>
   network.mock.calls
-    .filter(([url]) => url === "/chat")
+    .filter(([url]) => url === "/api/chat")
     .map(([, init]) => JSON.parse(String(init?.body)).messages as { role: string; content: string }[]);
 
 beforeEach(() => {
@@ -48,13 +47,12 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   network.mockReset();
-  profileStore.signOut();
 });
 
 function reply(...replies: Reply[]) {
   let i = 0;
   network.mockImplementation(async (url) =>
-    url === "/pulse"
+    url === "/api/pulse"
       ? Response.json({ matched: 0, outside: 0, figures: [] })
       : Response.json(replies[Math.min(i++, replies.length - 1)]),
   );

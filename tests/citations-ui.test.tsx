@@ -91,7 +91,7 @@ describe("Inline citations, source previews, Source details, and copy answer", (
 
     let chatCall = 0;
     network.mockImplementation(async (url) => {
-      if (url === "/pulse") return Response.json({ matched: 0, outside: 0, figures: [] });
+      if (url === "/api/pulse") return Response.json({ matched: 0, outside: 0, figures: [] });
       chatCall += 1;
       return Response.json(chatCall === 1 ? enReply : msReply);
     });
@@ -180,14 +180,14 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     expect(document.activeElement).toBe(msMarker);
 
     // Zero additional /chat or /feedback calls from previewing, opening, switching tabs, or closing
-    expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(2);
-    expect(network.mock.calls.filter(([url]) => url === "/feedback")).toHaveLength(0);
+    expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(2);
+    expect(network.mock.calls.filter(([url]) => url === "/api/feedback")).toHaveLength(0);
   });
 
   it("opens full-screen Source details dialog at phone width and returns focus on close", async () => {
     stubViewport(true);
     network.mockImplementation(async (url) =>
-      url === "/pulse"
+      url === "/api/pulse"
         ? Response.json({ matched: 0, outside: 0, figures: [] })
         : Response.json(makeReply({ proposals: [makeCard("E1.3")] })),
     );
@@ -218,7 +218,7 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     const reopened = await screen.findByRole("dialog", { name: "Source details" });
     fireEvent.click(within(reopened).getByRole("button", { name: "Prepare feedback draft" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Source details" })).toBeNull());
-    expect(document.activeElement).toBe(screen.getByLabelText(/Your observation/));
+    expect(document.activeElement).toBe(screen.getByLabelText(/Your feedback, in your own words/));
   });
 
   it("reuses citation numbers for repeated items, copies numbered official links, and exposes selectable text on clipboard failure", async () => {
@@ -238,7 +238,7 @@ describe("Inline citations, source previews, Source details, and copy answer", (
       ],
     });
     network.mockImplementation(async (url) =>
-      url === "/pulse"
+      url === "/api/pulse"
         ? Response.json({ matched: 0, outside: 0, figures: [] })
         : Response.json(bothReply),
     );
@@ -300,14 +300,14 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     expect(
       screen.getByText("Couldn’t copy. Select the text to copy it manually."),
     ).toBeTruthy();
-    expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(1);
-    expect(network.mock.calls.filter(([url]) => url === "/feedback")).toHaveLength(0);
+    expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(1);
+    expect(network.mock.calls.filter(([url]) => url === "/api/feedback")).toHaveLength(0);
   });
 
   it("omits missing or conflicting factual blocks, retains valid material, and retries without duplicating the question", async () => {
     let chatCall = 0;
     network.mockImplementation(async (url) => {
-      if (url === "/pulse") return Response.json({ matched: 0, outside: 0, figures: [] });
+      if (url === "/api/pulse") return Response.json({ matched: 0, outside: 0, figures: [] });
       chatCall += 1;
       if (chatCall === 1) {
         return Response.json(
@@ -356,12 +356,12 @@ describe("Inline citations, source previews, Source details, and copy answer", (
     );
     expect(screen.getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
     expect(within(log).getAllByRole("button", { name: "Source 1, map E1.3, PDF page 114" })).toHaveLength(1);
-    expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(3);
+    expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(3);
   });
 
   it("labels AI explanations, reuses citation [1] across answer and points, and opens Source details", async () => {
     network.mockImplementation(async (url) =>
-      url === "/pulse"
+      url === "/api/pulse"
         ? Response.json({ matched: 0, outside: 0, figures: [] })
         : Response.json(
             makeReply({

@@ -28,7 +28,6 @@ const validReply: Reply = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  delete window.APP_CONFIG;
 });
 
 describe("inferPendingOperation", () => {
@@ -202,7 +201,7 @@ describe("api ask error guidance and abort support", () => {
     await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
       name: "ApiError",
       kind: "auth",
-      message: "The site's API key was refused. Reload the page and try again.",
+      message: "Access denied. Sign in with the right account.",
     });
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "   " }, { status: 500 })));

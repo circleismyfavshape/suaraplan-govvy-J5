@@ -4,11 +4,13 @@ import { useProfile, type Section } from "@/components/suaraplan/resident/profil
 
 export function ResidentIntro() {
   const profile = useProfile();
-  const section = profile?.section ?? "Seksyen 19";
+  const section = profile?.section === "Other" ? "the plan area" : profile?.section ?? "Seksyen 19";
   return (
     <header className="r-hero" id="top">
       <div className="wrap">
-        {profile && <p className="r-hello">Selamat datang, {profile.firstName}.</p>}
+        <p className="r-hello">
+          Selamat datang{profile ? `, ${profile.firstName}` : ""}. <span>{profile?.role === "demo" ? "Demo" : "Email verified"} · {section}</span>
+        </p>
         <h1>What&apos;s planned for {section}?</h1>
         <p className="lede">
           Ask about MBPJ&apos;s draft plan and see the proposal map and page behind each answer.
@@ -64,12 +66,18 @@ const starters: Record<Section, { text: string; lang?: "ms" }[]> = {
     { text: "Apakah cadangan untuk taman permainan di Seksyen 51A?", lang: "ms" },
     { text: "Where does the plan propose new roads in Seksyen 51A?" },
   ],
+  // Residents outside the three sections see one starter from across the plan area.
+  Other: [
+    { text: "What road upgrades are proposed for Seksyen 19?" },
+    { text: "Adakah taman permainan di Jalan 19/9 akan dibaiki?", lang: "ms" },
+    { text: "Where does the plan propose new roads in Seksyen 51A?" },
+  ],
 };
 
 export function Examples({ select }: { select: (text: string) => void }) {
   const section = useProfile()?.section ?? "Seksyen 19";
   return (
-    <ul className="examples" aria-label={`Suggested questions for ${section}`}>
+    <ul className="examples" aria-label={`Suggested questions for ${section === "Other" ? "the plan area" : section}`}>
       {starters[section].map(({ text, lang }) => (
         <li key={text}>
           <button type="button" lang={lang} onClick={() => select(text)}>

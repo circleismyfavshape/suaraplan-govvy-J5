@@ -1,6 +1,7 @@
 /* The landing page's opening story. Light theme, Arc tokens throughout; the folder is clear plastic tinted with the accent. */
 
-.track { position: relative; height: 860svh; }
+/* Scroll length sets the pace: about one screen of scrolling per beat of copy. */
+.track { position: relative; height: 1300svh; }
 .stage {
   --w: min(24vw, 42svh, 330px);
   --h: calc(var(--w) * 1.38);

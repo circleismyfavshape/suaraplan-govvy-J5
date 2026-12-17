@@ -3,19 +3,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { GraduationCap, LogOut, Map, Menu, MessageSquare, X } from "lucide-react";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { BrandMark } from "../brand-mark";
-import { profileStore, useProfile } from "./profile";
+import { signOut, useProfile } from "./profile";
 import { Practice, openPractice } from "./practice";
 import styles from "./shell.module.css";
 
-/** Residents with a profile on this device can open the app. Otherwise, send them to sign-up. */
+/** AccountGate has already checked the session; this waits for its profile before rendering the app. */
 export function ResidentShell({ children }: { children: ReactNode }) {
   const profile = useProfile();
-  useEffect(() => {
-    if (profile === null) window.location.replace("/join");
-  }, [profile]);
   if (!profile) return <div className={styles.loading} aria-busy="true"><BrandMark size={28} /></div>;
   return <>{children}<Practice /></>;
 }
@@ -44,10 +40,10 @@ function Navigation({ view, navigate, close }: NavigationProps & { close?: () =>
       {profile && (
         <div className={styles.account}>
           <div className={styles.profile}>
-            <Avatar name={profile.firstName} aria-hidden="true" />
-            <div><b>{profile.firstName}</b><small>{profile.section}</small></div>
+            <span className={styles.avatar} aria-hidden="true">{profile.firstName.slice(0, 1).toUpperCase()}</span>
+            <div><b>{profile.firstName}</b><small>{profile.role === "demo" ? "Demo · " : ""}{profile.section}</small></div>
           </div>
-          <button type="button" aria-label="Sign out" title="Sign out" onClick={() => { profileStore.signOut(); window.location.assign("/"); }}>
+          <button type="button" aria-label="Sign out" title="Sign out" onClick={signOut}>
             <LogOut size={19} aria-hidden="true" /><span>Sign out</span>
           </button>
         </div>

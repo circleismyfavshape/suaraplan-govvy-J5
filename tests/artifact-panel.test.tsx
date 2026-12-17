@@ -61,7 +61,7 @@ function makeCard(id: keyof typeof byId, overrides: Partial<Card> = {}): Card {
 function answerWith(...replies: Reply[]) {
   let call = 0;
   network.mockImplementation(async (url) => {
-    if (url === "/pulse") return Response.json({ matched: 0, outside: 0, figures: [] });
+    if (url === "/api/pulse") return Response.json({ matched: 0, outside: 0, figures: [] });
     const reply = replies[Math.min(call, replies.length - 1)];
     call += 1;
     return Response.json(reply);
@@ -131,8 +131,8 @@ describe("Map artifact panel", () => {
     expect(within(panel).getByRole("img", { name: /Rajah E1\.3/ }).getAttribute("src")).toBe(E13_FULL);
     expect(within(panel).getByRole("button", { name: "Prepare feedback draft" })).toBeTruthy();
 
-    expect(requests("/chat")).toBe(1);
-    expect(requests("/feedback")).toBe(0);
+    expect(requests("/api/chat")).toBe(1);
+    expect(requests("/api/feedback")).toBe(0);
   });
 
   it("zooms the map in and out, fits it, links the full-size image, and pans by keyboard and pointer", async () => {
@@ -189,8 +189,8 @@ describe("Map artifact panel", () => {
     fireEvent.keyDown(viewport, { key: "0" });
     expect(level.textContent).toBe("Fit");
 
-    expect(requests("/chat")).toBe(1);
-    expect(requests("/feedback")).toBe(0);
+    expect(requests("/api/chat")).toBe(1);
+    expect(requests("/api/feedback")).toBe(0);
   });
 
   it("keeps the caption, retry, and PDF action when the map image fails, then recovers on retry", async () => {
@@ -215,8 +215,8 @@ describe("Map artifact panel", () => {
     expect(within(panel).queryByText("The map image couldn't load.")).toBeNull();
     expect((within(panel).getByRole("button", { name: "Zoom in" }) as HTMLButtonElement).disabled).toBe(false);
 
-    expect(requests("/chat")).toBe(1);
-    expect(requests("/feedback")).toBe(0);
+    expect(requests("/api/chat")).toBe(1);
+    expect(requests("/api/feedback")).toBe(0);
   });
 
   it("opens Source details from a citation on the same artifact, keeps its zoom when reopened, and leaves it in view when a new answer arrives", async () => {
@@ -257,8 +257,8 @@ describe("Map artifact panel", () => {
     panel = screen.getByRole("region", { name: "Proposal map" });
     expect(within(panel).getByRole("status", { name: "Zoom level" }).textContent).toBe("150%");
 
-    expect(requests("/chat")).toBe(2);
-    expect(requests("/feedback")).toBe(0);
+    expect(requests("/api/chat")).toBe(2);
+    expect(requests("/api/feedback")).toBe(0);
   });
 
   it("starts a new conversation with fresh artifacts", async () => {
@@ -309,8 +309,8 @@ describe("Map artifact panel", () => {
     expect(document.activeElement).toBe(card);
     expect(currentTop).toBe(300);
     expect(box.value).toBe("Unsent follow-up");
-    expect(requests("/chat")).toBe(1);
-    expect(requests("/feedback")).toBe(0);
+    expect(requests("/api/chat")).toBe(1);
+    expect(requests("/api/feedback")).toBe(0);
   });
 
   it("moves the open artifact between the side panel and the dialog when the window is resized, keeping its view and zoom", async () => {
@@ -332,7 +332,7 @@ describe("Map artifact panel", () => {
     expect(within(panel).getByRole("status", { name: "Zoom level" }).textContent).toBe("150%");
     expect(document.querySelector(".resident-workspace")?.getAttribute("data-panel-open")).toBe("true");
 
-    expect(requests("/chat")).toBe(1);
-    expect(requests("/feedback")).toBe(0);
+    expect(requests("/api/chat")).toBe(1);
+    expect(requests("/api/feedback")).toBe(0);
   });
 });

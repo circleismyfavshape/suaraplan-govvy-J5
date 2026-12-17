@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ResidentApp } from "../app/components/resident-app";
 import { ask } from "../app/lib/api";
 import { byId, cardFromPlan, concernBehind, type Message, type Reply } from "../app/lib/plan";
-import { profileStore } from "../components/suaraplan/resident/profile";
+import { ResidentContext } from "../components/suaraplan/resident/profile";
 
 const network = vi.fn<typeof fetch>();
 const map = cardFromPlan(byId["B1.5"]);
@@ -42,7 +42,7 @@ beforeEach(() => {
   }));
   HTMLElement.prototype.scrollIntoView = vi.fn();
   network.mockImplementation(async (url) =>
-    url === "/pulse"
+    url === "/api/pulse"
       ? Response.json({ matched: 0, outside: 0, figures: [] })
       : Response.json(answer),
   );
@@ -52,13 +52,14 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   network.mockReset();
-  delete window.APP_CONFIG;
-  profileStore.signOut();
 });
 
 it("fills an editable starter for the resident's section without sending it", () => {
-  profileStore.save({ firstName: "Aisyah", section: "Seksyen 51", verifiedAt: 1 });
-  render(<ResidentApp />);
+  render(
+    <ResidentContext.Provider value={{ role: "resident", firstName: "Aisyah", section: "Seksyen 51" }}>
+      <ResidentApp />
+    </ResidentContext.Provider>,
+  );
   const starter = "Where does the plan propose new roads in Seksyen 51?";
   fireEvent.click(screen.getByRole("button", { name: starter }));
   const composer = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
@@ -66,7 +67,7 @@ it("fills an editable starter for the resident's section without sending it", ()
   expect(document.activeElement).toBe(composer);
   fireEvent.input(composer, { target: { value: starter + " Near Jalan 51/203?" } });
   expect(composer.value).toContain("Near Jalan 51/203?");
-  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(0);
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(0);
 });
 
 it("accepts a mixed-language question after composition and renders the Malay answer", async () => {
@@ -154,10 +155,10 @@ it("shows the checked pages and opens a local map without sending a question", (
   expect(screen.getByRole("link", { name: /official PDF/ }).getAttribute("href")).toBe(
     byId["E1.3"].page_link,
   );
-  fireEvent.click(screen.getByText(/prepare a feedback draft/));
-  expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe("");
-  expect((screen.getByText("Copy draft") as HTMLButtonElement).disabled).toBe(true);
-  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(0);
+  fireEvent.click(screen.getByText(/give feedback on this map/));
+  expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe("");
+  expect((screen.getByText("Send to the council") as HTMLButtonElement).disabled).toBe(true);
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "New question" }));
   fireEvent.click(screen.getByRole("button", { name: "Start new" }));
   expect(container.querySelector(".sheet, #draft, .hit")).toBeNull();
@@ -174,24 +175,21 @@ it("lets a resident retry without duplicating their question, then edit a local 
   expect(await within(log).findByText(/too many requests/i)).toBeTruthy();
   fireEvent.input(box, { target: { value: "Follow-up already typed" } });
   fireEvent.click(within(log).getByRole("button", { name: "Retry" }));
-  fireEvent.click(await screen.findByText(/prepare a feedback draft/));
+  fireEvent.click(await screen.findByText(/give feedback on this map/));
   expect(screen.getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
   expect(box.value).toBe("Follow-up already typed");
-  const draft = screen.getByLabelText(/Your observation/);
+  const draft = screen.getByLabelText(/Your feedback, in your own words/);
   expect((draft as HTMLTextAreaElement).value).toBe(question);
   fireEvent.input(draft, { target: { value: "My revised question" } });
-  expect(screen.getByText(/My revised question/, { selector: "pre" }).textContent).toContain(
-    map.caption,
-  );
+  expect((draft as HTMLTextAreaElement).value).toBe("My revised question");
   expect(
     network.mock.calls
-      .filter(([url]) => url === "/chat")
+      .filter(([url]) => url === "/api/chat")
       .map(([, init]) => JSON.parse(String(init?.body))),
   ).toEqual(Array(2).fill({ messages: [{ role: "user", content: question }] }));
 });
 
 it("keeps only the latest ten roles and texts on the wire in static mode", async () => {
-  window.APP_CONFIG = { apiUrl: "https://example.test/prod/", apiKey: "usage-plan" };
   const messages: Message[] = Array.from({ length: 13 }, (_, i) => ({
     role: i % 2 ? "assistant" : "user",
     content: String(i),
@@ -200,8 +198,8 @@ it("keeps only the latest ten roles and texts on the wire in static mode", async
   }));
   await ask(messages);
   const [url, options] = network.mock.calls[0];
-  expect(url).toBe("https://example.test/prod/chat");
-  expect(new Headers(options?.headers).get("x-api-key")).toBe("usage-plan");
+  expect(url).toBe("/api/chat");
+  expect(new Headers(options?.headers).get("x-api-key")).toBeNull();
   expect(JSON.parse(String(options?.body)).messages).toEqual(
     messages.slice(3).map(({ role, content }) => ({ role, content })),
   );
@@ -226,12 +224,12 @@ it("keeps an edited draft when the resident asks a follow-up", async () => {
   render(<ResidentApp />);
   fireEvent.click(screen.getByRole("button", { name: "What road upgrades are proposed for Seksyen 19?" }));
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  fireEvent.click(await screen.findByText(/prepare a feedback draft/));
-  const field = screen.getByLabelText(/Your observation/) as HTMLTextAreaElement;
+  fireEvent.click(await screen.findByText(/give feedback on this map/));
+  const field = screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement;
   fireEvent.input(field, { target: { value: "Keep this observation" } });
   fireEvent.click(screen.getByText("Explain in simple English"));
   await waitFor(() => expect(screen.getAllByText(map.caption)).toHaveLength(2));
-  expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe(
+  expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe(
     "Keep this observation",
   );
 });
@@ -251,7 +249,7 @@ it("deduplicates repeated sends and describes explanation follow-ups truthfully"
   let resolveExplain!: (response: Response) => void;
   let chatCall = 0;
   network.mockImplementation((url) => {
-    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
     chatCall += 1;
     if (chatCall === 1) return new Promise((resolve) => { resolveFirst = resolve; });
     return new Promise((resolve) => { resolveExplain = resolve; });
@@ -268,7 +266,7 @@ it("deduplicates repeated sends and describes explanation follow-ups truthfully"
 
   const log = screen.getByRole("log", { name: "Conversation" });
   expect(within(log).getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
-  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(1);
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(1);
   expect(within(log).getByText("Finding the relevant proposal…")).toBeTruthy();
 
   resolveFirst(Response.json(answer));
@@ -276,7 +274,7 @@ it("deduplicates repeated sends and describes explanation follow-ups truthfully"
   fireEvent.click(explainButton);
   fireEvent.click(explainButton);
 
-  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(2);
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(2);
   expect(within(log).getAllByText("Explain in simple English", { selector: ".msg.user" })).toHaveLength(1);
   expect(within(log).getByText("Preparing an explanation…")).toBeTruthy();
   expect(screen.getByRole("status", { name: "Conversation status" }).textContent).toBe(
@@ -293,7 +291,7 @@ it("announces delayed replies after 15 seconds while keeping earlier messages re
     let resolveSlow!: (response: Response) => void;
     let chatCall = 0;
     network.mockImplementation((url) => {
-      if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+      if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
       chatCall += 1;
       if (chatCall === 1) return Promise.resolve(Response.json(answer));
       return new Promise((resolve) => { resolveSlow = resolve; });
@@ -352,7 +350,7 @@ it("shows connection guidance on network failure, retries once, and preserves ty
   let resolveRetry!: (response: Response) => void;
   let chatCall = 0;
   network.mockImplementation((url) => {
-    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
     chatCall += 1;
     if (chatCall === 1) return Promise.reject(new TypeError("Failed to fetch"));
     return new Promise((resolve) => { resolveRetry = resolve; });
@@ -381,7 +379,7 @@ it("shows connection guidance on network failure, retries once, and preserves ty
   fireEvent.click(retryButton);
   fireEvent.click(retryButton);
 
-  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(2);
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(2);
   expect(within(log).getAllByText(question, { selector: ".msg.user" })).toHaveLength(1);
   expect(box.value).toBe("My next typed question");
 
@@ -400,7 +398,7 @@ it("retains state on New question cancel and ignores stale successes and failure
   let chatCall = 0;
 
   network.mockImplementation((url, init) => {
-    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
     chatCall += 1;
     if (chatCall === 1) {
       firstSignal = init?.signal ?? undefined;
@@ -420,8 +418,8 @@ it("retains state on New question cancel and ignores stale successes and failure
   // Open a local map, draft, and map viewer, then start a pending request and type a draft message.
   fireEvent.click(screen.getByRole("button", { name: "Explore the plan" }));
   fireEvent.click(screen.getByLabelText(/^Page 114:/));
-  fireEvent.click(screen.getByText(/prepare a feedback draft/));
-  fireEvent.input(screen.getByLabelText(/Your observation/), { target: { value: "Unsaved draft note" } });
+  fireEvent.click(screen.getByText(/give feedback on this map/));
+  fireEvent.input(screen.getByLabelText(/Your feedback, in your own words/), { target: { value: "Unsaved draft note" } });
   fireEvent.input(composer(), { target: { value: "First in-flight question" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   fireEvent.input(composer(), { target: { value: "Next message in composer" } });
@@ -434,7 +432,7 @@ it("retains state on New question cancel and ignores stale successes and failure
   );
   expect(within(log).getByText("First in-flight question")).toBeTruthy();
   expect(within(log).getByText("Finding the relevant proposal…")).toBeTruthy();
-  expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe("Unsaved draft note");
+  expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe("Unsaved draft note");
   expect(composer().value).toBe("Next message in composer");
   expect(firstSignal?.aborted).toBe(false);
 
@@ -445,7 +443,7 @@ it("retains state on New question cancel and ignores stale successes and failure
   await waitFor(() => expect(document.activeElement).toBe(composer()));
   expect(within(log).queryByText("First in-flight question")).toBeNull();
   expect(within(log).queryByText("Finding the relevant proposal…")).toBeNull();
-  expect(screen.queryByLabelText(/Your observation/)).toBeNull();
+  expect(screen.queryByLabelText(/Your feedback, in your own words/)).toBeNull();
   expect(composer().value).toBe("");
   expect(status.textContent).toBe("");
 
@@ -486,7 +484,7 @@ it("preserves reading position when scrolled up and exposes a keyboard-accessibl
   let resolveSecond!: (response: Response) => void;
   let chatCall = 0;
   network.mockImplementation((url) => {
-    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
     chatCall += 1;
     if (chatCall === 1) return Promise.resolve(Response.json({ ...answer, intro: ["First reply"] }));
     return new Promise((resolve) => { resolveSecond = resolve; });
@@ -536,7 +534,7 @@ it("preserves reading position when scrolled up and exposes a keyboard-accessibl
 it("drops an abandoned failed user prompt from history when sending a new question instead of retrying", async () => {
   let chatCall = 0;
   network.mockImplementation((url) => {
-    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
     chatCall += 1;
     if (chatCall === 1) return Promise.reject(new TypeError("Failed to fetch"));
     return Promise.resolve(Response.json({ ...answer, intro: ["Answer to second question"] }));
@@ -555,7 +553,7 @@ it("drops an abandoned failed user prompt from history when sending a new questi
   expect(await within(log).findByText("Answer to second question")).toBeTruthy();
 
   const chatBodies = network.mock.calls
-    .filter(([url]) => url === "/chat")
+    .filter(([url]) => url === "/api/chat")
     .map(([, init]) => JSON.parse(String(init?.body)));
   expect(chatBodies).toEqual([
     { messages: [{ role: "user", content: "Abandoned failed question" }] },
@@ -573,7 +571,7 @@ it("keeps conversation text out of console logs and browser storage", async () =
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   let chatCall = 0;
   network.mockImplementation((url) => {
-    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    if (url === "/api/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
     chatCall += 1;
     if (chatCall === 1) return Promise.reject(new TypeError("Failed to fetch"));
     return Promise.resolve(Response.json({ ...answer, intro: [secretReply] }));
@@ -607,6 +605,32 @@ it("keeps conversation text out of console logs and browser storage", async () =
     warnSpy.mockRestore();
     errorSpy.mockRestore();
   }
+});
+
+it("ignores legacy browser profile data and lets the server supply the feedback section", async () => {
+  localStorage.setItem(
+    "suaraplan.resident.v1",
+    JSON.stringify({ firstName: "Aisyah", section: "Seksyen 51A", verifiedAt: 1, practiced: true }),
+  );
+  render(<ResidentApp />);
+  fireEvent.click(screen.getByRole("button", { name: "Explore the plan" }));
+  fireEvent.click(screen.getByLabelText(/^Page 72:/));
+  fireEvent.click(await screen.findByText(/give feedback on this map/));
+  fireEvent.click(screen.getByLabelText("I have a concern"));
+  fireEvent.input(screen.getByLabelText(/Your feedback, in your own words/), { target: { value: "Too much traffic" } });
+  network.mockResolvedValueOnce(
+    Response.json({ recorded: true, tag: "traffic", tag_label: "Traffic and congestion", reference: "SP-1A2B3C" }),
+  );
+  fireEvent.click(screen.getByText("Send to the council"));
+  expect(await screen.findByText("SP-1A2B3C")).toBeTruthy();
+  const [, init] = network.mock.calls.find(([url]) => url === "/api/feedback")!;
+  expect(JSON.parse(String(init?.body))).toEqual({
+    proposal_id: map.id,
+    stance: "concern",
+    language: "en",
+    statement: "Too much traffic",
+  });
+  localStorage.clear();
 });
 
 it("shows map counts on the waveform without rendering the council panel", async () => {

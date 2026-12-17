@@ -73,8 +73,8 @@ export function Tour({ browse, send, focus }: { browse: Browse; send: Send; focu
       <div className="wrap">
         <h2 className="section-title" id="explore-title">Fly through the plan</h2>
         <p className="section-lede">
-          A guided tour of what the plan proposes, on the streets themselves. Tap a section&apos;s name to list every map for it. Drag to look around;
-          hold Ctrl (or use two fingers) to zoom.
+          A guided tour of what the plan proposes, on the streets themselves. Tap a section&apos;s name to list every map for it. Drag to look around
+          and zoom with the + and − buttons.
         </p>
         <div className={styles.stage}>
           <div className={styles.map} ref={container} aria-label="3D map of Seksyen 19, 51 and 51A, Petaling Jaya" role="region" />

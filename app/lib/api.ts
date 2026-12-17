@@ -1,13 +1,9 @@
 import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
 
-declare global {
-  interface Window {
-    // Generated only for the standalone S3 export.
-    APP_CONFIG?: { apiUrl: string; apiKey: string };
-  }
-}
+type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
+  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "demo";
 
-type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice";
+export class SessionExpired extends Error {}
 
 export type ApiErrorKind = "network" | "rate-limit" | "auth" | "incomplete" | "server";
 
@@ -82,20 +78,20 @@ function isValidReply(data: unknown): data is Reply {
   return hasContent;
 }
 
-async function request<T>(
+export async function request<T>(
   endpoint: Endpoint,
   payload?: unknown,
   signal?: AbortSignal,
   query = "",
 ): Promise<T> {
-  const config = window.APP_CONFIG;
-  const base = config?.apiUrl.replace(/\/+$/, "") ?? "";
   const headers = new Headers();
-  if (config?.apiKey) headers.set("x-api-key", config.apiKey);
   if (payload) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
-    response = await fetch(`${base}/${endpoint}${query}`, {
+    response = await fetch(`/api/${endpoint}${query}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
       signal,
       headers,
       method: payload ? "POST" : "GET",
@@ -113,11 +109,16 @@ async function request<T>(
     data = null;
   }
   if (!response.ok) {
+    if (response.status === 401 && endpoint === "session") throw new SessionExpired();
+    if (response.status === 401 && endpoint !== "login" && endpoint !== "officer") {
+      window.dispatchEvent(new Event("suaraplan:expired"));
+      throw new ApiError("auth", "Please sign in again.");
+    }
     if (response.status === 429) {
       throw new ApiError("rate-limit", RATE_LIMIT_ERROR_MESSAGE);
     }
     if (response.status === 403) {
-      throw new ApiError("auth", "The site's API key was refused. Reload the page and try again.");
+      throw new ApiError("auth", "Access denied. Sign in with the right account.");
     }
     const serverError =
       data && typeof data === "object" ? (data as Record<string, unknown>).error : undefined;
@@ -178,7 +179,7 @@ export function chatWindow(messages: Message[]): Pick<Message, "role" | "content
 
 export const ask = (messages: Message[], signal?: AbortSignal) =>
   request<Reply>("chat", { messages: chatWindow(messages) }, signal);
-/** Adds one resident's view to the counts. The statement is read to pick an issue tag and is never stored. */
+/** Sends a resident's feedback to the council view. Their name, MyKad, phone and address are never part of it. */
 export const sendFeedback = (view: {
   proposal_id: string;
   stance: Stance;

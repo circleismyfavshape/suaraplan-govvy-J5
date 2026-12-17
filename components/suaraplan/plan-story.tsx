@@ -53,7 +53,7 @@ function Page({ p, index, id, lift: liftAt, rest }: { p: MotionValue<number>; in
   return (
     <motion.figure className={styles.page} style={{ ...vars({ "--lift": lift, "--done": done, "--arc": arc, "--tilt": `${-2.5 + index * 2}deg` }), zIndex }} aria-hidden="true">
       <img src={imageUrl(record.image_preview)} alt="" decoding="async" />
-      <figcaption className={styles.tag}>Rajah {record.id} · page {record.pdf_page}</figcaption>
+      <figcaption className={styles.tag}>Rajah {record.id}, page {record.pdf_page}</figcaption>
     </motion.figure>
   );
 }
@@ -110,7 +110,8 @@ export function PlanStory() {
   const track = useRef<HTMLElement>(null);
   const reduced = useReducedMotion() ?? false;
   const { scrollYProgress } = useScroll({ target: track, offset: ["start start", "end end"] });
-  const eased = useSpring(scrollYProgress, { stiffness: 110, damping: 26, mass: 0.4, restDelta: 0.0001 });
+  // A soft spring so the folder follows the scroll at reading pace instead of snapping to it.
+  const eased = useSpring(scrollYProgress, { stiffness: 55, damping: 22, mass: 0.6, restDelta: 0.0001 });
   const p = reduced ? scrollYProgress : eased;
 
   const hero = useTransform(p, beat.hero, [1, 0], { ease: easeInOut });
@@ -149,7 +150,7 @@ export function PlanStory() {
 
         <Beat p={p} at={[0, 0.07]} place="hero">
           <h1 className={styles.display}>Understand the plan for your neighbourhood.</h1>
-          <p className={styles.lede}>MBPJ has a draft plan for Seksyen 19, 51 and 51A. SuaraPlan explains it in plain words, in Bahasa Melayu or English.</p>
+          <p className={styles.lede}>MBPJ has a draft plan for Seksyen 19, 51 and 51A. SuaraPlan explains it to the residents who live there, in plain Bahasa Melayu or English.</p>
           <div className={styles.actions}>
             <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
             <LinkButton href="#maps" size="lg" variant="secondary">How it works</LinkButton>
@@ -169,7 +170,7 @@ export function PlanStory() {
         <Beat p={p} at={[0.31, 0.43]}>
           <h2 className={styles.title}>Ask in your own words.</h2>
           <p className={styles.bubble}>Is anything planned for the playground on Jalan 19/9?</p>
-          <p className={styles.lede}>Type or speak. You don&apos;t need an account.</p>
+          <p className={styles.lede}>Type or speak. Sign in with your email or try the demo.</p>
         </Beat>
 
         <Beat p={p} at={[0.43, 0.555]}>
@@ -192,7 +193,7 @@ export function PlanStory() {
 
         <Beat p={p} at={[0.695, 0.81]}>
           <h2 className={styles.title}>The council sees what matters to you.</h2>
-          <p className={styles.lede}>SuaraPlan counts which topics people ask about. It never keeps your name or your words.</p>
+          <p className={styles.lede}>Your feedback goes straight to the planning team, sorted by topic. Never your name, MyKad or phone number.</p>
           <motion.div className={styles.chart} style={vars({ "--grow": bars })}>
             <div className={styles.chartHead}><span>Questions by topic</span><Badge tone="warning" size="sm">Sample numbers</Badge></div>
             {sampleTopics.map(topic => (

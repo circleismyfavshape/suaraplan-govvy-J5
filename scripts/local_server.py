@@ -99,7 +99,13 @@ if os.environ.get("MOCK") == "1":
             if "SET updated" in UpdateExpression:
                 item["updated"] = (ExpressionAttributeValues or {}).get(":now", int(time.time()))
 
-        def scan(self):
+        def put_item(self, Item):
+            self.items[Item["figure"]] = dict(Item)
+
+        def delete_item(self, Key):
+            self.items.pop(Key["figure"], None)
+
+        def scan(self, **_):
             return {"Items": list(self.items.values())}
 
     app.TABLE_NAME, app._table = "mock", _MemoryTable()
@@ -110,20 +116,6 @@ if os.environ.get("MOCK") == "1":
                   "cost": ("cost", "kos", "when", "bila"), "transit": ("bus", "lrt", "walk", "jalan kaki")}
     app.call_tagger = lambda _pid, text: next((t for t, ws in _TAG_WORDS.items() if any(w in text.lower() for w in ws)), "other")
     app.call_briefer = lambda _issues, _language: None  # the template briefing stands in for the model
-
-    # A few views so the council view has something to show. Mock mode only; the real table starts empty.
-    # The last number is how many hours ago the latest of those views came in.
-    for pid, stance, lang, tag, n, hours in (("B1.3", "concern", "ms", "traffic", 7, 3), ("B1.3", "concern", "en", "safety", 3, 2),
-                                             ("B1.3", "support", "en", "traffic", 2, 9), ("E1.3", "concern", "en", "parking", 4, 5),
-                                             ("E1.3", "support", "ms", "green", 3, 30), ("E1.3", "question", "en", "cost", 2, 48),
-                                             ("H1.2", "question", "ms", "transit", 4, 26), ("H1.2", "concern", "en", "construction", 2, 70),
-                                             ("C1.1", "support", "en", "other", 3, 50), ("A1.3", "question", "ms", "density", 2, 96)):
-        for _ in range(n):
-            item = app._table.items.get(app.FEEDBACK_PREFIX + pid, {})
-            app._table.update_item(Key={"figure": app.FEEDBACK_PREFIX + pid},
-                                   UpdateExpression="ADD #total :one, #s :one, #l :one, #t :one SET updated = :now",
-                                   ExpressionAttributeNames={"#total": "total", "#s": "s_" + stance, "#l": "l_" + lang, "#t": "t_" + tag},
-                                   ExpressionAttributeValues={":now": max(item.get("updated", 0), int(time.time()) - hours * 3600)})
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -146,7 +138,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path not in ("/chat", "/feedback"):
+        if path not in ("/chat", "/feedback", "/reset"):
             self.send_error(404)
             return
         length = int(self.headers.get("Content-Length") or 0)

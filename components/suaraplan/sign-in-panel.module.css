@@ -15,3 +15,6 @@
 .wide { width: 100%; }
 .tick { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: var(--radius-pill); background: var(--accent-subtle); color: var(--accent-strong); }
 @media (max-width: 420px) { .panel { padding: var(--space-6); } }
+
+
+.error { color: var(--danger); font-size: var(--text-sm); }
