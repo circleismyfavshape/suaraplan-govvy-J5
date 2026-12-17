@@ -21,6 +21,8 @@ function fill(label: RegExp, value: string) {
 }
 
 it("shows no Google button unless the site was built with Google sign-in", () => {
+  // Set the flag explicitly: CI builds with it on, so the test can't rely on the environment.
+  vi.stubEnv("NEXT_PUBLIC_GOOGLE_SIGN_IN", "");
   render(<SignInPanel />);
   expect(screen.queryByText("Continue with Google")).toBeNull();
   cleanup();
