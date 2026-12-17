@@ -37,5 +37,5 @@ All 15 answers passed the app's validation.
 
 - Five inputs and one run each is a small sample. It shows no large quality gap; it does not prove one model is better.
 - The guardrail was not attached in this test, so it measures the classifier only.
-- Cost was not measured. Haiku 5.5 reads about 55% more input tokens than Nova for the same prompt, and Claude models cost more per token than Nova. Check the Bedrock pricing page for the real rates and watch the USD 20 budget alert after the switch. The API usage plan (10,000 requests a day, shared with sign-in and council refreshes) limits how many questions can reach the model. It is a request limit, not a spending cap.
+- Cost was not measured. Haiku 5.5 reads about 55% more input tokens than Nova for the same prompt, and Claude models cost more per token than Nova. Check the Bedrock pricing page for the real rates and watch the USD 20 budget alert after the switch. The API usage plan (100,000 requests a day, shared with sign-in and council refreshes) limits how many questions can reach the model. It is a request limit, not a spending cap.
 - Input 1 gave CLARIFY on all three models. We expected a match, but the question could mean either the widened road or the new road, so we treat CLARIFY as acceptable.

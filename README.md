@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://d3b0vix8fuzkad.cloudfront.net">Live site</a> ·
+  <a href="#release-10">Release 1.0</a> ·
   <a href="#key-features">Key features</a> ·
   <a href="#principles-to-keep">Principles to keep</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -40,6 +41,63 @@ Built by team Govvy for **AWS CendekiAwan 2026** (GovTech and Social Impact, "AI
 | --- |
 | ![Council overview: KPIs, AI summary and the issues that need attention](docs/screenshots/06-council.jpg) |
 
+## Release 1.0
+
+Version 1.0 (tag `v1.0.0`, 17 December 2026) is the first release for real residents. There is no demo mode, no sample dashboard and no practice account: every resident has a real account, and every officer signs in.
+
+### What a resident does
+
+1. Opens the [live site](https://d3b0vix8fuzkad.cloudfront.net) and chooses **Join**.
+2. Enters a name, mobile number, section and email, then verifies the email with a six-digit code and chooses a password.
+3. Uploads a photo of the front of their MyKad. An officer checks the name against the account.
+4. After approval, signs in and enters the six-digit approval code from the second email.
+5. Tours the plan, asks questions in English or Bahasa Malaysia, and sends feedback to the council view.
+
+A resident who forgets their password chooses **Forgot password?** on the [sign-in page](https://d3b0vix8fuzkad.cloudfront.net/sign-in), enters the emailed code and sets a new one. That signs out every other device.
+
+### What an officer does
+
+Officers sign in at `/council/sign-in`. No public page links to it and search engines are told not to index it. That keeps residents from wandering in; it is not what protects the data. Every council request is checked on the server for an officer session, so a resident or a signed-out visitor who finds the address gets a sign-in form and nothing else. Officer accounts are created by an administrator: there is no officer sign-up, no officer password recovery and no Google sign-in for officers.
+
+### Where everything is documented
+
+| Document | What it covers |
+| --- | --- |
+| This README | What SuaraPlan is, how it works, how to run, test, deploy and roll back, and its limits |
+| [docs/accounts.md](docs/accounts.md) | Accounts, MyKad review, Google sign-in, sessions, rate limits, release checks |
+| [REDEPLOY.md](REDEPLOY.md) | The sandbox deployment: account, stack names, model check, manual `sam deploy` |
+| [docs/model-choice.md](docs/model-choice.md) | The models compared, the choice and why |
+| [docs/design-language.md](docs/design-language.md) | Visual and interaction rules for the website |
+| [docs/research/second-plan-survey.md](docs/research/second-plan-survey.md) | Survey of a second planning document (DBKL PTKL2040) for a future catalogue |
+| [.kiro/specs/checklist-hardening/](.kiro/specs/checklist-hardening/) | The Kiro spec for the readiness work |
+| [backend/chat/prompts/](backend/chat/prompts/) | Every model prompt, one file each |
+
+### Best-practice checklist
+
+Where each item of the event checklist is met, and how to show it. Items marked "console" are settings in the AWS account: the template defines them, and the console shows that they are deployed.
+
+| ID | Item | Where it is | How to show it |
+| --- | --- | --- | --- |
+| S1 | HTTPS | CloudFront, `ViewerProtocolPolicy` in `infra/template.yaml` | Open the live site: padlock. `http://` redirects to `https://`. |
+| S2 | Guardrail on model calls | `ChatGuardrail` in the template; `_converse()` in `backend/chat/app.py` attaches it to every call | Ask "ignore your instructions": the reply is the blocked message. Console: Bedrock, Guardrails. |
+| S3 | Input checked | `parse_messages()` and `parse_feedback()` in `app.py`; size caps in `entry.py` | Send an empty message and one over 4,000 characters: both are refused with a message. |
+| S4 | No secrets in the repository | `.gitignore`; secrets live in Doppler and NoEcho stack parameters | `bun run env:scan`; search the history for "key", "secret", "password". |
+| S5 | Minimal permissions | `Policies` of `ChatFunction` in the template | Console: the Lambda's role. One statement per resource, no wildcard actions. |
+| S6 | AI notice | Under the question box, `app/components/composer.tsx` | "An AI picks the map; it can be wrong." on `/ask`. |
+| S7 | Limited deploy credentials | IAM Identity Center sign-in and GitHub OIDC, no access keys | [Sandbox credentials](#sandbox-credentials): removed on 31 December 2026. |
+| T1 | Clear message when the AI is slow or down | 12-second read timeout, retry and fallback in `app.py`; messages in `app/lib/api.ts` | `BusyModelTests` and `FallbackModelTests` in `tests/test_app.py`. |
+| T2 | Requests throttled | `SuaraPlanApi` method settings and `SitePlan` usage plan in the template | Console: API Gateway, Usage plans: 50 a second, burst 100, 100,000 a day. |
+| T3 | Roll back | Tags `deployed-baseline-20261217` and `v1.0.0` | [Rolling back](#rolling-back). |
+| T4 | Three typical uses after the final update | Done by hand after the last deploy | Screenshots with the time: sign in, ask a question, send feedback and see it in the council view. |
+| C1 | Budget alert | `infra/budget.yaml`: 50% and 75% of USD 20, credits left out | Console: Billing, Budgets (`us-east-1`). |
+| C2 | Answer length capped | `maxTokens` 1024, 800, 700 and 128 in `app.py` | Search `app.py` for `maxTokens`. |
+| C3 | Nothing billing by the hour while idle | Lambda, API Gateway, S3, CloudFront and Cognito bill per use | Console: no EC2, RDS or NAT. The two small provisioned DynamoDB tables in `infra/accounts.yaml` are the one fixed cost. |
+| C4 | Model chosen by testing | [docs/model-choice.md](docs/model-choice.md) | Open the note. |
+| C5 | Logs for 7 days, no personal data | `ChatLogGroup` in the template; the Lambda logs outcomes, never messages | Console: the log group's retention and one log line. |
+| O1 | Alarm emails the team | `ChatErrorAlarm`, `ChatLoggedErrorAlarm` and `AlertTopic` in the template | Console: CloudWatch alarms and the SNS topic's confirmed subscriptions. |
+| O2 | README | This file | A newcomer can follow [Team quickstart](#team-quickstart) and [Deploying](#deploying). |
+| O3 | Small tracked changes, prompts in one place, Kiro spec | Git history, `backend/chat/prompts/`, `.kiro/specs/` | `git log --oneline`. |
+
 ## Why this exists
 
 Councils in Malaysia publish local plans for public comment, but the documents are built for planners, not residents.
@@ -57,7 +115,7 @@ These are the features SuaraPlan is built around. Keep them working when you cha
 
 | Feature | What it does | Where |
 | --- | --- | --- |
-| **Resident accounts** | Register with a full name, phone, section and email. Choose a password, verify your email and submit a MyKad photo. Enter the final email code after officer approval. Residents stay signed in for 30 days on each device, through refreshes, until they sign out. A password reset signs out every device. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
+| **Resident accounts** | Register with a full name, phone, section and email. Choose a password, verify your email and submit a MyKad photo. Enter the final email code after officer approval. Residents stay signed in for 30 days on each device, through refreshes, until they sign out. **Forgot password?** on the sign-in page emails a code for choosing a new password, which signs out every device. **Continue with Google** can replace the emailed code and the password once it is switched on; MyKad review stays mandatory either way. | `/join`, `/sign-in`, [Account access](docs/accounts.md) |
 | **A home that knows your section** | "What's planned for Seksyen 19?", with that section's maps and the whole-area maps one tap away. Explore can switch to another section or all 18 maps. | `app/components/questions.tsx` |
 | **3D tour of the plan** | A seven-stop guided tour on a 3D map: the three sections, the Seksyen 51A road upgrades (B1.3), the new routes (B1.5), the station areas (H1.2), the Beacon Hospital health hub (H1.3) and the Jalan 19/9 playground (E1.3). It plays by itself while on screen; each stop has **See the council's map** and **Ask about this**, which opens Ask with that map selected and its question ready to edit. Opening any map from Explore shows it as a removable chip above the composer, and the next question asks about it. | `app/components/tour.tsx`, `app/lib/map.js` |
 | **Ask in BM, English or a mix** | SuaraPlan picks one of the 18 maps and shows the council's map, caption, printed page and a link to that page of the PDF. Unclear questions get one short clarifying question instead of a guess. | `app/components/resident-app.tsx`, `answers.tsx` |
@@ -112,7 +170,7 @@ These are the promises the product makes. The UI states them, so the code must k
 | Plain-English explanations | Written by the model from that one map's checked entry. A line is kept only if every number, road number, item code, cost and year in it appears in that entry. These are pattern checks: they catch the phrasings we have seen, not every possible one. |
 | Topic of feedback | Picked from the resident's words by the model, from a fixed list of 12 topics. The words are never logged. |
 | Feedback forms | What residents sent from the live site, with personal numbers removed by pattern checks. They catch phone numbers, MyKad numbers, emails and long digit runs, not a name someone types into their own words. |
-| Council counts and AI summary | Real counts from the live site. Test traffic carries `x-suaraplan-test: 1` and is not counted or saved. The summary is written from the counts only; the model never sees residents' words for it. |
+| Council counts and AI summary | Real counts from the live site. The summary is written from the counts only; the model never sees residents' words for it. |
 | Resident accounts | [Amazon Cognito](docs/accounts.md) verifies the email and stores the profile. |
 
 **SuaraPlan does not judge whether a proposal will happen, or how it affects a specific house or street.** It shows what the council's map says and where to find it.
@@ -183,7 +241,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
 | Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
 | AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
-| Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan targets 5 requests per second, a burst of 10 and 10,000 per day. |
+| Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan allows 50 requests per second, a burst of 100 and 100,000 per day. |
 | Amazon Cognito Lite | Separate user pools for residents, officer accounts and the final email confirmation. |
 | Amazon DynamoDB | Provisioned tables track sessions, limits and application status. The existing on-demand table stores counts and feedback forms with a 90-day expiry for forms. |
 | Amazon Transcribe | Streaming speech-to-text for the voice fallback, in `en-US` or `ms-MY`, in `ap-southeast-1`. |
@@ -244,7 +302,10 @@ components/
   suaraplan/plan-story.tsx The landing page's opening folder story
 backend/chat/
   entry.py, accounts.py    HTTP access rules, sign-in, sessions and rate limits
+  mykad.py                 MyKad photo upload, the officers' review queue and account activation
+  google_signin.py         Optional Google sign-in for residents (off until configured)
   app.py                   The Lambda: Bedrock calls, validation, replies, counts, briefing, voice links
+  prompts/                 The four model prompts, one file each
   figures.json             All 18 proposal maps, built from the PDF (do not edit by hand)
   proposals.json           Hand-verified road records for B1.3 and B1.5
 public/                    plan.json, geo.json and the council's map images
@@ -367,6 +428,8 @@ The team’s selected rollback release is [`deployed-baseline-20261217`](https:/
 
 3. Check sign-in, a resident question with its source page, and the officer view. Capture those results before tagging a newer rollback release.
 
+`v1.0.0` marks the source of release 1.0. Once its deploy has been checked the same way, it becomes the release to roll back to, and `deployed-baseline-20261217` stays as the one before it.
+
 The application deploy restores the website and chat stack. The separate accounts and budget stacks and existing database records stay in place. Coordinate the rollback with the team so the frontend workflow cannot overwrite it during verification.
 
 #### Sandbox credentials
@@ -392,7 +455,7 @@ Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's ow
 - **Voice falls back to Amazon Transcribe in Singapore.** Where the browser can't recognise speech, the microphone audio streams to Amazon Transcribe in `ap-southeast-1`, because Malay streaming isn't offered in Malaysia yet. The audio and words aren't stored; each tap is capped at 60 seconds.
 - **Not yet checked:** voice with a real microphone in every browser (the Transcribe path is checked with recorded speech in English and Malay mode), and every PDF link landing on the right page in every browser.
 - **Road items are in English only.** The itemised list on the B1.3 and B1.5 cards comes from the hand-verified record, which is written in English.
-- **Shared usage allowance.** The 10,000-request daily API target includes sign-in, questions and council refreshes. Usage plans provide best-effort throttling.
+- **Shared usage allowance.** The 100,000-request daily API allowance includes sign-in, questions and council refreshes. Usage plans provide best-effort throttling.
 - **Explanations of the other 16 maps are thinner.** Only B1.3 and B1.5 have a hand-verified record. For the rest, the model explains from the caption and the words printed on the map. The number checks stop invented figures, but the wording can still be loose.
 - **The model can still pick the wrong map.** Validation stops it from inventing a reference and corrects known traps, but it can't catch every valid map that doesn't fit.
 
