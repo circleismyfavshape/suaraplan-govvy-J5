@@ -10,7 +10,7 @@ from functools import lru_cache
 from http.cookies import SimpleCookie
 
 COOKIE = "__Host-suaraplan"
-SESSION_SECONDS = {"resident": 8 * 3600, "officer": 3600, "demo": 3600}
+SESSION_SECONDS = {"applicant": 900, "resident": 8 * 3600, "officer": 3600, "demo": 3600}
 SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A", "Other")
 GENERIC_LOGIN = "Check your email, password and sign-in type, or finish verifying your email."
 INVALID_CODE = "The code is invalid or expired. Request a new code and try again."
@@ -42,16 +42,16 @@ def error_code(exc):
     return getattr(exc, "response", {}).get("Error", {}).get("Code", "")
 
 
-def limit(scope, key, count, seconds):
+def limit(scope, key, count, seconds, offset=0):
     """Atomic fixed windows. Store a digest in place of an IP or an email address."""
     now = int(time.time())
-    window = now // seconds
+    window = (now - offset) // seconds
     try:
         table().update_item(
             Key={"id": f"limit:{scope}:{window}:{digest(key)}"},
             UpdateExpression="SET expires = :ttl ADD attempts :one",
             ConditionExpression="attribute_not_exists(attempts) OR attempts < :cap",
-            ExpressionAttributeValues={":one": 1, ":cap": count, ":ttl": (window + 1) * seconds},
+            ExpressionAttributeValues={":one": 1, ":cap": count, ":ttl": (window + 1) * seconds + offset},
         )
     except Exception as exc:
         if error_code(exc) == "ConditionalCheckFailedException":
@@ -93,7 +93,7 @@ def start_session(headers, profile, email=None):
     item = {"id": key, "profile": profile, "expires": expires}
     if email:
         # One active login per account. A new login or password reset revokes old cookies.
-        item["owner"] = account_key(role, email)
+        item["owner"] = account_key("resident" if role == "applicant" else role, email)
         table().put_item(Item={"id": item["owner"], "current": key, "expires": expires})
     table().put_item(Item=item)
     return profile, cookie(token, lifetime)
@@ -143,7 +143,9 @@ def login(role, email, password, headers):
     if role == "resident":
         if user.get("email_verified") != "true":
             raise Denied(401, GENERIC_LOGIN)
+        import mykad
         profile.update(firstName=user["given_name"], section=user["custom:section"])
+        return mykad.begin(user, email, profile, headers)
     return start_session(headers, profile, email)
 
 
@@ -161,6 +163,14 @@ def registration(data):
             {"Name": "custom:section", "Value": section}]
 
 
+def delivery_limit(email, approval=False):
+    # An officer may approve within a minute of registration. Both flows share hourly and daily caps.
+    limit("approval-address" if approval else "delivery-address", email, 1, 60)
+    limit("delivery-hour", email, 4, 3600)
+    # Cognito's built-in mail allowance resets at 09:00 UTC.
+    limit("delivery-day", "all", 45, 86400, offset=9 * 3600)
+
+
 def authenticate(action, data, ip, headers):
     if not isinstance(data, dict) or any(not isinstance(v, str) for v in data.values()):
         raise Denied(400, "Check your account details.")
@@ -175,7 +185,7 @@ def authenticate(action, data, ip, headers):
     code = data.get("code", "")
     if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise Denied(400, "Enter a valid email address.")
-    if action in ("signup", "recover") and not re.fullmatch(r"\S{15,128}", password):
+    if action in ("confirm", "recover") and not re.fullmatch(r"\S{15,128}", password):
         raise Denied(400, "Use 15 to 128 characters without spaces for your password.")
     if action in ("confirm", "recover") and not re.fullmatch(r"[0-9]{6}", code):
         raise Denied(400, INVALID_CODE)
@@ -183,9 +193,7 @@ def authenticate(action, data, ip, headers):
     limit("auth", ip, 30, 900)
     if action in ("signup", "resend", "forgot"):
         limit("delivery-ip", ip, 6, 3600)
-        limit("delivery-address", email, 1, 60)
-        limit("delivery-hour", email, 4, 3600)
-        limit("delivery-day", "all", 45, 86400)
+        delivery_limit(email)
     else:
         limit("attempt-" + action, email, 8, 900)
 
@@ -194,13 +202,21 @@ def authenticate(action, data, ip, headers):
             role = "officer" if action == "officer" else "resident"
             return login(role, email, password, headers)
 
-        _, args = client_args("resident", email)
+        pool, args = client_args("resident", email)
         if action == "signup":
-            directory().sign_up(**args, Password=password, UserAttributes=registration(data))
+            # Anyone can start registration. Only the mailbox owner may choose a usable password.
+            directory().sign_up(**args, Password=secrets.token_urlsafe(32), UserAttributes=registration(data))
         elif action == "resend":
             directory().resend_confirmation_code(**args)
         elif action == "confirm":
             directory().confirm_sign_up(**args, ConfirmationCode=code, ForceAliasCreation=False)
+            try:
+                directory().admin_set_user_password(
+                    UserPoolId=pool, Username=email, Password=password, Permanent=True,
+                )
+            except Exception:
+                # The single-use code has already been consumed. Recovery still requires the inbox.
+                raise Denied(503, "Email verified. Use Forgot password on the sign-in page to finish setup.") from None
         elif action == "forgot":
             directory().forgot_password(**args)
         elif action == "recover":

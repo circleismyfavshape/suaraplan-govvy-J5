@@ -33,6 +33,7 @@ class Accounts(unittest.TestCase):
         self.enterContext(patch.object(accounts, "table", return_value=self.db))
         self.enterContext(patch.object(accounts, "directory", return_value=self.directory))
         self.enterContext(patch.object(accounts, "client", side_effect=lambda role: (role, "client", "test")))
+        self.apply_limit = accounts.limit
         self.limits = self.enterContext(patch.object(accounts, "limit"))
 
     def call(self, route, post=None, cookie="", headers=None):
@@ -108,6 +109,47 @@ class Accounts(unittest.TestCase):
         accounts.client.assert_called_once_with("resident")
         self.assertNotIn("Set-Cookie", result["headers"])
         self.assertNotIn("role", str(self.directory.sign_up.call_args.kwargs["UserAttributes"]))
+        self.assertNotEqual(self.directory.sign_up.call_args.kwargs["Password"], data["password"])
+
+    def test_only_email_confirmation_sets_the_resident_password(self):
+        details = {"email": "resident@example.test", "password": "test-password-only", "code": "123456"}
+        result = self.call("confirm", {**details, "role": "officer"})
+        self.assertEqual(result["statusCode"], 200)
+        self.directory.confirm_sign_up.assert_called_once()
+        self.directory.admin_set_user_password.assert_called_once_with(
+            UserPoolId="resident", Username=details["email"], Password=details["password"], Permanent=True,
+        )
+        self.assertNotIn("Set-Cookie", result["headers"])
+
+    def test_failed_confirmation_never_changes_password(self):
+        details = {"email": "resident@example.test", "code": "123456"}
+        self.assertEqual(self.call("confirm", details)["statusCode"], 400)
+        self.directory.confirm_sign_up.assert_not_called()
+        for reason in ("CodeMismatchException", "NotAuthorizedException", "ExpiredCodeException"):
+            error = Exception()
+            error.response = {"Error": {"Code": reason}}
+            self.directory.confirm_sign_up.side_effect = error
+            self.assertEqual(self.call("confirm", {**details, "password": "test-password-only"})["statusCode"], 400)
+        self.directory.admin_set_user_password.assert_not_called()
+
+    def test_password_setup_failure_after_confirmation_points_to_recovery(self):
+        self.directory.admin_set_user_password.side_effect = Exception()
+        response = self.call("confirm", {"email": "resident@example.test", "password": "test-password-only", "code": "123456"})
+        self.assertEqual(response["statusCode"], 503)
+        self.assertIn("Forgot password", response["body"])
+        self.assertNotIn("Set-Cookie", response["headers"])
+
+    def test_mail_allowance_resets_at_nine_utc(self):
+        db = Mock()
+        reset = 10 * 86400 + 9 * 3600
+        self.limits.side_effect = self.apply_limit
+        with patch.object(accounts, "table", return_value=db):
+            for now, expiry in [(reset - 1, reset), (reset, reset + 86400)]:
+                with patch.object(accounts.time, "time", return_value=now):
+                    self.assertEqual(self.call("resend", {"email": "resident@example.test"})["statusCode"], 200)
+                    last = db.update_item.call_args.kwargs
+                    self.assertTrue(last["Key"]["id"].startswith("limit:delivery-day:"))
+                    self.assertEqual(last["ExpressionAttributeValues"], {":one": 1, ":cap": 45, ":ttl": expiry})
 
     def test_csrf_and_content_type(self):
         for key, val, status in [("Origin", "https://other.test", 403), ("Sec-Fetch-Site", "cross-site", 403),

@@ -44,7 +44,7 @@ Resources:
         RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
       Policies:
         PasswordPolicy:
-          MinimumLength: 20
+          MinimumLength: 6
           RequireUppercase: true
           RequireLowercase: true
           RequireNumbers: true
@@ -68,6 +68,67 @@ Resources:
       PreventUserExistenceErrors: ENABLED
       EnableTokenRevocation: true
       ReadAttributes: [email]
+  # Separate confirmation codes keep the resident's sign-in password unchanged after review.
+  Activations:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: suaraplan-activations
+      UserPoolTier: LITE
+      AutoVerifiedAttributes: [email]
+      EmailConfiguration: {EmailSendingAccount: COGNITO_DEFAULT}
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your SuaraPlan application is approved
+        EmailMessage: 'Your MyKad review is complete. Sign in to SuaraPlan with your email and password, then enter {####} to activate your account. This code expires in 24 hours. Never share it.'
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
+  ActivationClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Activations
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH]
+      WriteAttributes: [email]
+      ReadAttributes: [email]
+  Reviews:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: {ReadCapacityUnits: 4, WriteCapacityUnits: 4}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+  Documents:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireReviewPhotos
+            Status: Enabled
+            ExpirationInDays: 7
+  DocumentsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Documents
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Documents.Arn, !Sub '${Documents.Arn}/*']
+            Condition:
+              Bool: {'aws:SecureTransport': 'false'}
   Sessions:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -77,6 +138,18 @@ Resources:
       KeySchema: [{AttributeName: id, KeyType: HASH}]
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 Outputs:
+  ActivationPool:
+    Value: !Ref Activations
+    Export: {Name: SuaraPlan-ActivationPool}
+  ActivationClient:
+    Value: !Ref ActivationClient
+    Export: {Name: SuaraPlan-ActivationClient}
+  Reviews:
+    Value: !Ref Reviews
+    Export: {Name: SuaraPlan-Reviews}
+  Documents:
+    Value: !Ref Documents
+    Export: {Name: SuaraPlan-Documents}
   ResidentPool:
     Value: !Ref Residents
     Export: {Name: SuaraPlan-ResidentPool}

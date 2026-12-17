@@ -44,7 +44,7 @@ const SCENES: Scene[] = [
   {
     title: "Send your feedback",
     body: "Say if you support it, have a concern or have a question, then say why in your own words.",
-    look: ["The council reads your words and sees your section.", "Never your name, MyKad, phone number or address."],
+    look: ["The council reads your words and sees your section.", "Leave out your name, MyKad number, phone number and address."],
     stage: ViewStage,
   },
   {

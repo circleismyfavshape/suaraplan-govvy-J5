@@ -17,10 +17,10 @@ The [original Kiro prompt](kiro-prompts/2-deploy.md) records the initial setup.
 | AWS profile | sandbox |
 | Stack name | my-partyrock-app-app |
 | Website | https://d3b0vix8fuzkad.cloudfront.net |
-| API | https://bwcxqmhvvf.execute-api.ap-southeast-5.amazonaws.com/prod (endpoints: `POST /chat`, `GET /pulse`) |
+| API | https://bwcxqmhvvf.execute-api.ap-southeast-5.amazonaws.com/prod (server origin, browser calls use `/api/*`) |
 | Frontend bucket | my-partyrock-app-app-frontendbucket-0szeeof6ud7g |
 | CloudFront distribution | E1HOCKGQI23LD6 |
-| API key ID (not the value) | 9kydx2vvj8 |
+| API key ID | Read the current `ApiKeyId` stack output. |
 | Bedrock model | global.amazon.nova-2-lite-v1:0 |
 
 The website address, API address, bucket, distribution and key ID all change in a new sandbox. Read them from the stack outputs.
@@ -60,47 +60,9 @@ sam validate --lint --template infra/template.yaml --region ap-southeast-5 --pro
 sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.amazon.nova-2-lite-v1:0
 ```
 
-The deployment script runs `bun run build:static` before writing the API usage-plan key to `out/config.js`.
-The export uses API Gateway directly because S3 serves static files.
-Use the deployment script to generate the configuration before syncing.
+[Account access](docs/accounts.md) covers the separate authentication stack. For an existing stack, preserve the previous `OriginKey` and `SiteOrigin` parameters. The key must never be written to browser configuration or echoed during deployment.
 
-```
-aws s3 sync out/ s3://<FrontendBucketName>/ --delete --cache-control no-cache --profile sandbox --region ap-southeast-5
-aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/*" --profile sandbox --region ap-southeast-5
-```
-
-`out/config.js` has this shape:
-
-```
-window.APP_CONFIG = { apiUrl: "<ApiUrl>", apiKey: "<key value>" };
-```
-
-Tests:
-
-```
-bun run check
-py -3.13 tests/live_acceptance.py .logs/live-results.md
-py -3.13 tests/live_acceptance.py .logs/live-repeat.md 5
-```
-
-The first command runs local checks with stubbed services.
-The other two call the deployed API for acceptance and consistency checks.
-
-Before deploying a backend change, try it with the real model on this computer (needs `pip install boto3`):
-
-```
-bun run dev
-# In a second terminal
-$env:SUARAPLAN_API_URL = "http://localhost:8765"; python tests/live_acceptance.py .logs/local-results.md
-Remove-Item Env:SUARAPLAN_API_URL   # so later runs test the deployed API again
-bun tests/browser_check.mjs http://localhost:8765/ .logs/browser-local
-```
-
-After deploying, check the page itself in a headless browser:
-
-```
-bun tests/browser_check.mjs https://d3b0vix8fuzkad.cloudfront.net/ test-results/browser
-```
+Run `bun run check` and `bun run build:static` locally. For an authenticated release, check the sign-in, demo and logout journeys described in the account notes. Older acceptance scripts that call unprotected endpoints directly are for the legacy local adapter only.
 
 Deploy from `main` only, after the change is merged. `scripts/deploy.ps1` uploads whatever is in the folder, so a deploy from an unmerged branch leaves the live site ahead of GitHub.
 
@@ -117,6 +79,6 @@ Empty the frontend bucket, then:
 sam delete --stack-name my-partyrock-app-app --region ap-southeast-5 --profile sandbox --no-prompts
 ```
 
-## The API key is not a password
+## Origin key
 
-The key is in `out/config.js`, which every visitor's browser downloads. It only ties requests to the usage plan (2 requests per second, 1000 per day) to cap spend. Keep `config.js` out of git and off screen in the demo video.
+CloudFront adds the API key on requests to API Gateway. Credentials for the development proxy live in Doppler. API Gateway usage limits complement server-side authentication.

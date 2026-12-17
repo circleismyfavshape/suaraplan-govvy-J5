@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, FileText, LayoutDashboard, Map, MessageSquareText, Printer, LogOut } from "lucide-react";
+import { ArrowUpRight, IdCard, FileText, LayoutDashboard, Map, MessageSquareText, Printer, LogOut } from "lucide-react";
 import { getBriefing, getPulse } from "@/app/lib/api";
 import type { Briefing, FeedbackForm, Language, Pulse } from "@/app/lib/plan";
 import { Button } from "@/components/arc/button/button";
@@ -15,6 +15,7 @@ import { buildIssues, clock } from "./model";
 import { MapsPage, ReportPage, type PageProps } from "./pages";
 import { SummaryPage } from "./summary";
 import { FeedbackPage } from "./feedback";
+import { ReviewDesk } from "./reviews";
 import { MapPanel } from "./map-panel";
 import styles from "./council.module.css";
 
@@ -22,6 +23,7 @@ const PAGES = [
   { page: "summary", label: "Overview", title: "Council overview", icon: LayoutDashboard },
   { page: "feedback", label: "Feedback", title: "Resident feedback", icon: MessageSquareText },
   { page: "maps", label: "Maps", title: "Proposal maps", icon: Map },
+  { page: "reviews", label: "MyKad", title: "MyKad verification", icon: IdCard },
   { page: "report", label: "Report", title: "Council report", icon: FileText },
 ] as const;
 
@@ -82,12 +84,12 @@ const REFRESH_MS = 15000;
  * fails the counts are tried alone, with template sentences. Once live data has loaded, a failed refresh keeps it;
  * if nothing live ever loads, clearly labelled sample data keeps the layout readable.
  */
-function useCouncilData(language: Language) {
+function useCouncilData(language: Language, paused: boolean) {
   const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number; stale?: boolean }>({ source: "loading", at: 0 });
   const [tick, setTick] = useState(0);
   const live = useRef(false);
   useEffect(() => {
-    if (previewSamples()) return;
+    if (paused || previewSamples()) return;
     const refresh = () => document.visibilityState === "visible" && setTick(t => t + 1);
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
@@ -95,8 +97,9 @@ function useCouncilData(language: Language) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, []);
+  }, [paused]);
   useEffect(() => {
+    if (paused) return;
     const sample = (source: "sample" | "preview" = "sample") => {
       if (live.current) {
         setData(last => ({ ...last, stale: true }));
@@ -128,7 +131,7 @@ function useCouncilData(language: Language) {
         );
       });
     return () => controller.abort();
-  }, [language, tick]);
+  }, [language, tick, paused]);
   return data;
 }
 
@@ -144,7 +147,8 @@ function useArrivals(forms: FeedbackForm[], source: Source) {
 export function CouncilApp() {
   const [language, setLanguage] = useState<Language>("en");
   const { current, open, openMap, filters } = useRoute();
-  const data = useCouncilData(language);
+  const reviewing = current.page === "reviews";
+  const data = useCouncilData(language, reviewing);
   const { pulse, source, at, stale } = data;
   const briefing = data.briefing?.language === language ? data.briefing : undefined;
   const issues = useMemo(() => pulse ? buildIssues(pulse, briefing, language) : [], [pulse, briefing, language]);
@@ -182,27 +186,27 @@ export function CouncilApp() {
         <header className={styles.top}>
           <div>
             <h1>{current.title}</h1>
-            <p className={styles.status} data-stale={stale || sample}>
+            {reviewing ? <p className={styles.quiet}>Check pending resident applications</p> : <p className={styles.status} data-stale={stale || sample}>
               {sample && "Sample data · "}
               {source === "preview" ? (
                 <a className={styles.link} href="/sign-in?role=officer">Exit preview</a>
               ) : (
                 <span>{stale && "Refresh failed · "}{at ? `Updated ${clock(at)}` : "Loading feedback…"}</span>
               )}
-            </p>
+            </p>}
           </div>
-          <SegmentedControl label="Language of the summaries" options={[{ value: "en", label: "EN" }, { value: "ms", label: "BM" }]}
-            value={language} onValueChange={value => setLanguage(value as Language)} />
-          {current.page === "report" ? (
+          {!reviewing && <SegmentedControl label="Language of the summaries" options={[{ value: "en", label: "EN" }, { value: "ms", label: "BM" }]}
+            value={language} onValueChange={value => setLanguage(value as Language)} />}
+          {reviewing ? <LinkButton size="sm" variant="secondary" href="#/summary">Overview</LinkButton> : current.page === "report" ? (
             <Button size="sm" disabled={!pulse} onClick={() => window.print()}><Printer size={16} /> Print or save PDF</Button>
           ) : (
             <LinkButton size="sm" className={styles.reportLink} href="#/report"><FileText size={16} /> View report</LinkButton>
           )}
         </header>
 
-        {source === "sample" && <p className={styles.notice} role="note">Couldn’t load the council data. All counts and comments below are examples.</p>}
-        {source === "counts" && <p className={styles.notice} role="note">Showing counts only. We’ll retry the full briefing automatically.</p>}
-        {!props ? <p role="status" className={styles.empty}>Loading council data…</p> : (
+        {!reviewing && source === "sample" && <p className={styles.notice} role="note">Couldn’t load the council data. All counts and comments below are examples.</p>}
+        {!reviewing && source === "counts" && <p className={styles.notice} role="note">Showing counts only. We’ll retry the full briefing automatically.</p>}
+        {reviewing ? <ReviewDesk preview={previewSamples()} /> : !props ? <p role="status" className={styles.empty}>Loading council data…</p> : (
           <>
             {current.page === "summary" && <SummaryPage {...props} />}
             {current.page === "feedback" && <FeedbackPage {...props} filters={filters} />}
@@ -212,7 +216,7 @@ export function CouncilApp() {
         )}
       </main>
 
-      {open && props && <MapPanel key={open} {...props} id={open} onClose={() => openMap()} />}
+      {!reviewing && open && props && <MapPanel key={open} {...props} id={open} onClose={() => openMap()} />}
     </div>
   );
 }

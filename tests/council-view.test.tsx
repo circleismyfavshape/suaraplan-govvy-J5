@@ -72,3 +72,19 @@ it("keeps the local example separate from real feedback and reset controls", asy
   expect(screen.queryByRole("button", { name: "Reset demo" })).toBeNull();
   expect(network).not.toHaveBeenCalled();
 });
+
+it("keeps the sample ID review isolated and requires a manual name check", async () => {
+  history.replaceState(null, "", "/council?sample=1#/reviews");
+  sessionStorage.clear();
+  const network = vi.fn();
+  vi.stubGlobal("fetch", network);
+  render(<CouncilApp />);
+  fireEvent.click(await screen.findByText("Review MyKad"));
+  const approve = screen.getByRole("button", { name: "Approve resident" }) as HTMLButtonElement;
+  expect(approve.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(approve);
+  expect(await screen.findByText("Sample application approved")).toBeTruthy();
+  expect(network).not.toHaveBeenCalled();
+  sessionStorage.clear();
+});
