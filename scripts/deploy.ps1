@@ -7,7 +7,8 @@
 #
 # CloudFront supplies the usage key at the origin. Never write it into the static export.
 param(
-  [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
+  [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.anthropic.claude-haiku-5-5" }),
+  [string]$FallbackModelId = $(if ($env:FALLBACK_MODEL_ID) { $env:FALLBACK_MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
   [switch]$FrontendOnly,
   [switch]$UseEnvironmentCredentials,
   [switch]$WaitForInvalidation
@@ -38,9 +39,17 @@ if (-not $FrontendOnly) {
   sam validate --lint --template infra/template.yaml @AwsArgs
   Assert-Ok "sam validate"
   # sam deploy keeps a parameter's previous value when it is not given, so ModelId is always passed.
+  # ALERT_EMAILS (comma-separated, up to five) comes from the environment so addresses stay out of the repository.
+  $Overrides = @("ModelId=$ModelId", "FallbackModelId=$FallbackModelId")
+  if ($env:ALERT_EMAILS) {
+    $emails = @($env:ALERT_EMAILS -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 5)
+    for ($i = 0; $i -lt $emails.Count; $i++) { $Overrides += "AlertEmail$($i + 1)=$($emails[$i])" }
+  }
+  # Only needed when the review PIN changes. Otherwise the stack keeps its current value. See docs/accounts.md.
+  if ($env:REVIEW_PIN_HASH) { $Overrides += "ReviewPinHash=$($env:REVIEW_PIN_HASH)" }
   sam deploy --template-file infra/template.yaml --stack-name $Stack --resolve-s3 --capabilities CAPABILITY_IAM `
     @AwsArgs --no-confirm-changeset --no-fail-on-empty-changeset `
-    --parameter-overrides "ModelId=$ModelId"
+    --parameter-overrides $Overrides
   Assert-Ok "sam deploy"
 }
 

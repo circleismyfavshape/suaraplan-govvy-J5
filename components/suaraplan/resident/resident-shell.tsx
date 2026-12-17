@@ -2,18 +2,17 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { GraduationCap, LogOut, Map, Menu, MessageSquare, X } from "lucide-react";
+import { LogOut, Map, Menu, MessageSquare, X } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { BrandMark } from "../brand-mark";
 import { signOut, useProfile } from "./profile";
-import { Practice, openPractice } from "./practice";
 import styles from "./shell.module.css";
 
 /** AccountGate has already checked the session; this waits for its profile before rendering the app. */
 export function ResidentShell({ children }: { children: ReactNode }) {
   const profile = useProfile();
   if (!profile) return <div className={styles.loading} aria-busy="true"><BrandMark size={28} /></div>;
-  return <>{children}<Practice /></>;
+  return children;
 }
 
 export type ResidentView = "ask" | "explore";
@@ -33,17 +32,15 @@ function Navigation({ view, navigate, close }: NavigationProps & { close?: () =>
         <button type="button" aria-current={view === "explore" ? "page" : undefined} aria-label="Explore the plan" title="Explore the plan" onClick={() => { navigate("explore"); close?.(); }}>
           <Map size={19} aria-hidden="true" /><span>Explore the plan</span>
         </button>
-        <button type="button" aria-label="Practice run" title="Practice run" onClick={() => { close?.(); navigate("ask"); openPractice(); }}>
-          <GraduationCap size={19} aria-hidden="true" /><span>Practice run</span>
-        </button>
       </div>
       {profile && (
         <div className={styles.account}>
+          <small><a href="/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="/terms" target="_blank" rel="noreferrer">Terms</a></small>
           <div className={styles.profile}>
             <span className={styles.avatar} aria-hidden="true">{profile.firstName.slice(0, 1).toUpperCase()}</span>
-            <div><b>{profile.firstName}</b><small>{profile.role === "demo" ? "Demo · " : ""}{profile.section}</small></div>
+            <div><b>{profile.firstName}</b><small>{profile.section}</small></div>
           </div>
-          <button type="button" aria-label="Sign out" title="Sign out" onClick={signOut}>
+          <button type="button" aria-label="Sign out" title="Sign out" onClick={() => signOut()}>
             <LogOut size={19} aria-hidden="true" /><span>Sign out</span>
           </button>
         </div>

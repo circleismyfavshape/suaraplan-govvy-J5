@@ -40,22 +40,21 @@ it("requests a code without a password, then sends both together and stops on a 
 });
 
 it("keeps resident registration and password recovery out of the officer form", async () => {
-  window.history.replaceState(null, "", "/sign-in?role=officer");
-  render(<SignInPanel />);
+  render(<SignInPanel officer />);
   await waitFor(() => expect(screen.getByText("Council sign-in")).toBeTruthy());
   expect(screen.queryByText("Create a resident account")).toBeNull();
   expect(screen.queryByText("Forgot password?")).toBeNull();
-  expect(screen.getByText("Explore the sample dashboard").closest("a")?.getAttribute("href")).toBe("/council?sample=1");
+  expect(screen.queryByText(/sample dashboard/i)).toBeNull();
 });
 
-it("autofills a fictional application and never uploads a real ID", async () => {
+it("ignores legacy officer URLs and removes public shortcuts", () => {
+  window.history.replaceState(null, "", "/sign-in?role=officer");
+  render(<SignInPanel />);
+  expect(screen.getByText("Create a resident account")).toBeTruthy();
+  expect(screen.queryByText(/council|demo/i)).toBeNull();
+  cleanup();
   render(<JoinFlow />);
-  fireEvent.click(screen.getByText("Autofill demo application"));
-  expect(screen.getByText("Sample MyKad")).toBeTruthy();
-  expect(screen.queryByLabelText("MyKad photo")).toBeNull();
-  fireEvent.click(screen.getByText("Submit sample application"));
-  expect(await screen.findByText(/1–2 business days/)).toBeTruthy();
-  expect(screen.getByText("Review sample as an officer").closest("a")?.getAttribute("href")).toBe("/council?sample=1#/reviews");
+  expect(screen.queryByText(/demo|sample application/i)).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
 

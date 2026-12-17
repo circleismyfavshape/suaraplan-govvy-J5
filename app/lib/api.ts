@@ -1,8 +1,8 @@
 import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
 
 type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
-  "upload" | "activate" | "reissue" | "reviews" | "document" | "decision" |
-  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "demo";
+  "upload" | "activate" | "reissue" | "review-access" | "unlock" | "reviews" | "document" | "decision" |
+  "resend" | "login" | "officer" | "forgot" | "recover" | "logout";
 
 export class SessionExpired extends Error {}
 

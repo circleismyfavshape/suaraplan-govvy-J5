@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'SuaraPlan by Govvy - monthly cost budget with email alerts. Deploy in us-east-1, because AWS Budgets is not available in ap-southeast-5. Separate stack from infra/template.yaml.'
+
+Parameters:
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 20
+    Description: Monthly cost budget in USD. Alerts at 50% and 75% of it, and when the forecast reaches 100%.
+  # Kept out of the repository: pass them with --parameter-overrides from the ALERT_EMAILS environment variable.
+  AlertEmail1:
+    Type: String
+  AlertEmail2:
+    Type: String
+    Default: ''
+  AlertEmail3:
+    Type: String
+    Default: ''
+  AlertEmail4:
+    Type: String
+    Default: ''
+  AlertEmail5:
+    Type: String
+    Default: ''
+
+Conditions:
+  HasAlertEmail2: !Not [!Equals [!Ref AlertEmail2, '']]
+  HasAlertEmail3: !Not [!Equals [!Ref AlertEmail3, '']]
+  HasAlertEmail4: !Not [!Equals [!Ref AlertEmail4, '']]
+  HasAlertEmail5: !Not [!Equals [!Ref AlertEmail5, '']]
+
+Resources:
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-monthly'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE}
+          Subscribers:
+            - {SubscriptionType: EMAIL, Address: !Ref AlertEmail1}
+            - !If [HasAlertEmail2, {SubscriptionType: EMAIL, Address: !Ref AlertEmail2}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail3, {SubscriptionType: EMAIL, Address: !Ref AlertEmail3}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail4, {SubscriptionType: EMAIL, Address: !Ref AlertEmail4}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail5, {SubscriptionType: EMAIL, Address: !Ref AlertEmail5}, !Ref 'AWS::NoValue']
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 75, ThresholdType: PERCENTAGE}
+          Subscribers:
+            - {SubscriptionType: EMAIL, Address: !Ref AlertEmail1}
+            - !If [HasAlertEmail2, {SubscriptionType: EMAIL, Address: !Ref AlertEmail2}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail3, {SubscriptionType: EMAIL, Address: !Ref AlertEmail3}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail4, {SubscriptionType: EMAIL, Address: !Ref AlertEmail4}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail5, {SubscriptionType: EMAIL, Address: !Ref AlertEmail5}, !Ref 'AWS::NoValue']
+        - Notification: {NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE}
+          Subscribers:
+            - {SubscriptionType: EMAIL, Address: !Ref AlertEmail1}
+            - !If [HasAlertEmail2, {SubscriptionType: EMAIL, Address: !Ref AlertEmail2}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail3, {SubscriptionType: EMAIL, Address: !Ref AlertEmail3}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail4, {SubscriptionType: EMAIL, Address: !Ref AlertEmail4}, !Ref 'AWS::NoValue']
+            - !If [HasAlertEmail5, {SubscriptionType: EMAIL, Address: !Ref AlertEmail5}, !Ref 'AWS::NoValue']

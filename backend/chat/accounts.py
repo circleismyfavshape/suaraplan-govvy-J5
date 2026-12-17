@@ -10,9 +10,9 @@ from functools import lru_cache
 from http.cookies import SimpleCookie
 
 COOKIE = "__Host-suaraplan"
-SESSION_SECONDS = {"applicant": 900, "resident": 8 * 3600, "officer": 3600, "demo": 3600}
+SESSION_SECONDS = {"applicant": 900, "resident": 30 * 86400, "officer": 12 * 3600}
 SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A", "Other")
-GENERIC_LOGIN = "Check your email, password and sign-in type, or finish verifying your email."
+GENERIC_LOGIN = "Check your email and password, or finish verifying your email."
 INVALID_CODE = "The code is invalid or expired. Request a new code and try again."
 
 
@@ -59,17 +59,18 @@ def limit(scope, key, count, seconds, offset=0):
         raise
 
 
-def cookie_key(headers):
+def cookie_key(headers, name=COOKIE):
     jar = SimpleCookie()
     jar.load(headers.get("cookie", ""))
-    item = jar.get(COOKIE)
+    item = jar.get(name)
     if item and re.fullmatch(r"[A-Za-z0-9_-]{43}", item.value):
-        return "session:" + digest(item.value)
+        prefix = "session:" if name == COOKIE else "device:"
+        return prefix + digest(item.value)
     return None
 
 
-def cookie(value, age):
-    return f"{COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}"
+def cookie(value, age, name=COOKIE):
+    return f"{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}"
 
 
 def logout(headers):
@@ -83,32 +84,50 @@ def account_key(role, email):
     return "current:" + digest(role + ":" + email)
 
 
-def start_session(headers, profile, email=None):
+def revoked_key(owner):
+    return "revoked:" + owner.removeprefix("current:")
+
+
+def start_session(headers, profile, email):
     logout(headers)
     token = secrets.token_urlsafe(32)
     role = profile["role"]
     lifetime = SESSION_SECONDS[role]
-    expires = int(time.time()) + lifetime
+    now = time.time()
+    expires = int(now) + lifetime
     key = "session:" + digest(token)
-    item = {"id": key, "profile": profile, "expires": expires}
-    if email:
-        # One active login per account. A new login or password reset revokes old cookies.
-        item["owner"] = account_key("resident" if role == "applicant" else role, email)
-        table().put_item(Item={"id": item["owner"], "current": key, "expires": expires})
+    owner = account_key("resident" if role == "applicant" else role, email)
+    item = {"id": key, "profile": profile, "expires": expires, "owner": owner, "issued": int(now * 1000)}
+    if role != "resident":
+        # Applicant and officer accounts keep one active login. A new login revokes the old cookie.
+        table().put_item(Item={"id": owner, "current": key, "expires": expires})
     table().put_item(Item=item)
     return profile, cookie(token, lifetime)
+
+
+def revoke_all(owner):
+    """End every login for an account on every device. Used after a password reset."""
+    now = time.time()
+    table().put_item(Item={"id": revoked_key(owner), "revoked": int(now * 1000),
+                           "expires": int(now) + max(SESSION_SECONDS.values())})
+    table().delete_item(Key={"id": owner})
 
 
 def session(headers):
     key = cookie_key(headers)
     if key:
         item = table().get_item(Key={"id": key}, ConsistentRead=True).get("Item", {})
-        if item.get("expires", 0) > time.time():
-            if not item.get("owner"):
-                return item["profile"], key
-            owner = table().get_item(Key={"id": item["owner"]}, ConsistentRead=True).get("Item", {})
-            if owner.get("current") == key:
-                return item["profile"], item["owner"]
+        owner = item.get("owner")
+        if owner and item.get("expires", 0) > time.time():
+            if item["profile"].get("role") == "resident":
+                # Residents stay signed in on each device until sign-out, expiry or a password reset.
+                revoked = table().get_item(Key={"id": revoked_key(owner)}, ConsistentRead=True).get("Item", {})
+                if item.get("issued", 0) > revoked.get("revoked", -1):
+                    return item["profile"], owner
+            else:
+                current = table().get_item(Key={"id": owner}, ConsistentRead=True).get("Item", {})
+                if current.get("current") == key:
+                    return item["profile"], owner
     raise Denied(401, "Please sign in again.")
 
 
@@ -176,9 +195,6 @@ def authenticate(action, data, ip, headers):
         raise Denied(400, "Check your account details.")
     if action == "logout":
         return {}, logout(headers)
-    if action == "demo":
-        limit("demo", ip, 12, 900)
-        return start_session(headers, {"role": "demo", "firstName": "Aisyah", "section": "Seksyen 19"})
 
     email = data.get("email", "").strip().lower()
     password = data.get("password", "")
@@ -221,7 +237,7 @@ def authenticate(action, data, ip, headers):
             directory().forgot_password(**args)
         elif action == "recover":
             directory().confirm_forgot_password(**args, ConfirmationCode=code, Password=password)
-            table().delete_item(Key={"id": account_key("resident", email)})
+            revoke_all(account_key("resident", email))
         else:
             raise Denied(404, "Unknown account action.")
     except Denied:

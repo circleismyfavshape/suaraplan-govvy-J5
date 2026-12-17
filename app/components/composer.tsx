@@ -212,6 +212,13 @@ export function Composer({
         </div>
       </div>
       <div id="voice-status" role="status">{status}</div>
+      <p className="hint ai-notice">
+        An AI picks the map; it can be wrong. Check the page numbers in the council's draft plan.
+        <span lang="ms">
+          {" "}
+          AI memilih peta dan boleh tersilap. Semak nombor halaman dalam draf rancangan majlis.
+        </span>
+      </p>
     </form>
   );
 }

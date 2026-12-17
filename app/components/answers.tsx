@@ -2,7 +2,6 @@ import { BrandMark } from "@/components/suaraplan/brand-mark";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { isOfficialUrl } from "@/components/suaraplan/plan-records";
-import { useProfile } from "@/components/suaraplan/resident/profile";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { sendFeedback } from "../lib/api";
 import {
@@ -531,7 +530,6 @@ const STANCES: Stance[] = ["concern", "question", "support"];
  */
 export function Feedback({ card, language, concern }: Draft) {
   const t = DRAFT_TEXT[language];
-  const profile = useProfile();
   const [stance, setStance] = useState<Stance>();
   const [statement, setStatement] = useState(concern);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -548,9 +546,7 @@ export function Feedback({ card, language, concern }: Draft) {
     if (!stance || !ready) return;
     setState("sending");
     try {
-      const sent = profile?.role === "demo"
-        ? { recorded: false, tag: null, tag_label: null }
-        : await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim() });
+      const sent = await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim() });
       setResult(sent);
       setState("sent");
     } catch {
@@ -605,7 +601,7 @@ export function Feedback({ card, language, concern }: Draft) {
       ) : (
         <div className="draft-actions">
           <button className="button primary" type="submit" disabled={!ready || state === "sending"}>
-            {state === "sending" ? t.sending : profile?.role === "demo" ? (language === "ms" ? "Cuba hantar (demo)" : "Practice sending (demo)") : t.send}
+            {state === "sending" ? t.sending : t.send}
           </button>
           <button
             className="link-button"

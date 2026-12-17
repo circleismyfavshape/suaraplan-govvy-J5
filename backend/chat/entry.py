@@ -9,17 +9,18 @@ import accounts
 import mykad
 import app
 
-AUTH = {"signup", "confirm", "resend", "login", "officer", "forgot", "recover", "logout", "demo"}
+AUTH = {"signup", "confirm", "resend", "login", "officer", "forgot", "recover", "logout"}
 APPLICANT = {"upload", "activate", "reissue"}
-REVIEW = {"reviews", "document", "decision"}
+REVIEW = {"unlock", "reviews", "document", "decision"}
 ACCESS = {
     **{("POST", action): {"applicant"} for action in APPLICANT},
     **{("POST", action): {"officer"} for action in REVIEW},
-    ("GET", "session"): {"resident", "demo", "officer"},
-    ("GET", "pulse"): {"resident", "demo", "officer"},
+    ("GET", "review-access"): {"officer"},
+    ("GET", "session"): {"resident", "officer"},
+    ("GET", "pulse"): {"resident", "officer"},
     ("GET", "briefing"): {"officer"},
     ("GET", "voice"): {"resident"},
-    ("POST", "chat"): {"resident", "demo"},
+    ("POST", "chat"): {"resident"},
     ("POST", "feedback"): {"resident"},
 }
 
@@ -66,12 +67,18 @@ def handle(event):
     role = profile["role"]
     if role not in ACCESS[method, route]:
         raise accounts.Denied(403, "This account cannot perform that action.")
+    if route == "review-access":
+        return reply(200, {"trusted": mykad.trusted(headers, owner)})
     if route in APPLICANT or route in REVIEW:
         data = json.loads(event.get("body") or "{}")
         if not isinstance(data, dict):
             raise accounts.Denied(400, "Invalid application.")
+        if route == "unlock":
+            payload, cookie = mykad.unlock(data, owner, ip, headers)
+            return reply(200, payload, cookie)
         if route in REVIEW:
-            return reply(200, mykad.officer(route, data, owner, ip))
+            mykad.require_grant(data.get("grant"), headers, owner)
+            return reply(200, mykad.officer(route, data, owner))
         payload, cookie = mykad.applicant(route, profile, data, headers, ip)
         return reply(200, payload, cookie)
     if route == "session":
@@ -96,9 +103,8 @@ def handle(event):
         counts.pop("forms", None)
         return reply(200, counts)
 
-    # Never forward a browser-supplied test flag. Demo questions don't affect the council results.
-    flags = {"x-suaraplan-test": "1"} if role == "demo" else {}
-    return app.handler({**event, "resource": "/" + route, "headers": flags}, None)
+    # Only the server decides whether to record activity.
+    return app.handler({**event, "resource": "/" + route, "headers": {}}, None)
 
 
 def handler(event, context):

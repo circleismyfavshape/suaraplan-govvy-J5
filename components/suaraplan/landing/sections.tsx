@@ -165,7 +165,7 @@ function PrivacyCard() {
   return (
     <div ref={ref} className={styles.card}>
       <header>
-        <h3>The council hears you, never who you are.</h3>
+        <h3>Keep personal details out of comments.</h3>
         <p>Your contact details stay separate from your feedback.</p>
       </header>
       <p className={styles.redact} aria-label="A resident's feedback reaches the council without their name or phone number.">
@@ -260,7 +260,7 @@ export function CouncilReveal() {
 
   return (
     <section ref={ref} id="council" className={`${styles.section} ${styles.council}`} aria-labelledby="council-title">
-      <Head id="council-title" title="For the planning team, the whole picture." lede="Feedback arrives live, filed against its map and topic. The council view ranks what residents raise most, suggests a next step and shows every resident's feedback, without who sent it." center />
+      <Head id="council-title" title="For the planning team, the whole picture." lede="Feedback arrives live, filed against its map and topic. The council view ranks what residents raise most, suggests a next step and shows comments without attaching contact details." center />
       <div className={styles.frameStage}>
         <motion.div ref={frame} className={styles.frame} style={vars({ "--rx": rotate, "--s": scale, "--y": y })} aria-label="Preview of the council view with sample numbers" role="img">
           <div className={styles.chrome}><i /><i /><i /><span>Council view</span><Badge size="sm">Sample numbers</Badge></div>
@@ -302,10 +302,6 @@ export function CouncilReveal() {
           </div>
         </motion.div>
       </div>
-      <div className={styles.councilFoot}>
-        <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
-        <p>Public preview. Officer sign-in would come with a real rollout.</p>
-      </div>
     </section>
   );
 }
@@ -333,7 +329,7 @@ export function TrustStatement() {
       </p>
       <ul className={styles.trustFacts}>
         <li><b>{figures.length}</b> maps, checked against the PDF</li>
-        <li><b>0</b> names or messages stored</li>
+        <li><b>0</b> account emails attached to feedback</li>
         <li><b>2</b> languages, one answer</li>
       </ul>
     </section>
@@ -362,9 +358,9 @@ export function Closing() {
         <p className={styles.lede}>SuaraPlan shows you the council&apos;s own map, and the page it is on.</p>
         <div className={styles.actions}>
           <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
-          <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
+          <LinkButton href="/sign-in" variant="secondary" size="lg">Resident sign-in</LinkButton>
         </div>
-        <p className={styles.small}>Anyone can join with a verified email or try the demo. A historical example: the consultation closed on 27 October 2025.</p>
+        <p className={styles.small}>Joining requires email and MyKad verification. The consultation closed on 27 October 2025. Feedback stays in SuaraPlan.</p>
       </div>
     </section>
   );

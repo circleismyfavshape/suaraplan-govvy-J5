@@ -27,11 +27,15 @@ class ReviewTests(unittest.TestCase):
         self.identity = accounts.digest("user-id")
         self.row = {"id": self.identity, "email": "sample@example.test", "version": "one",
                     "state": "pending", "name": "Sample", "submitted": 100, "expires": time.time() + 600}
-        self.auth = {"reviewKey": "private test key", "id": self.identity, "version": "one"}
+        self.auth = {"grant": "g" * 43, "id": self.identity, "version": "one"}
         self.profile = {"role": "applicant", "id": self.identity, "firstName": "Sample",
                         "section": "Other", "email": self.row["email"]}
         self.enterContext(patch.dict(os.environ, DOCUMENT_BUCKET="example", ACTIVATION_POOL="activation", ALLOWED_ORIGIN="https://site.test",
-                                     REVIEW_KEY_HASH=accounts.digest(self.auth["reviewKey"])))
+                                     REVIEW_KEY_HASH=accounts.digest("private test key"), REVIEW_PIN_HASH="a" * 64))
+        self.enterContext(patch.object(mykad, "trusted", return_value=True))
+        sessions = self.enterContext(patch.object(accounts, "table")).return_value
+        sessions.get_item.return_value = {"Item": {"expires": time.time() + 300, "session": "session:test"}}
+        self.enterContext(patch.object(accounts, "cookie_key", return_value="session:test"))
         self.enterContext(patch.object(accounts, "limit"))
         self.db = self.enterContext(patch.object(mykad, "records")).return_value
         self.db.get_item.return_value = {"Item": self.row}
@@ -48,7 +52,7 @@ class ReviewTests(unittest.TestCase):
         with patch.object(accounts, "session", return_value=({**self.profile, "role": role}, "owner")):
             return entry.handler(payload, None)["statusCode"]
 
-    def test_only_officers_with_review_key_can_open_documents(self):
+    def test_only_officers_with_review_grant_can_open_documents(self):
         for role in ("demo", "applicant", "resident"):
             for route in ("reviews", "document", "decision"):
                 self.assertEqual(self.post(role, route, self.auth), 403)

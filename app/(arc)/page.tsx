@@ -20,7 +20,7 @@ export default function LandingPage() {
           { value: "council", label: "For the council", href: "#council" },
           { value: "trust", label: "Why trust it", href: "#trust" },
         ]}
-        secondaryAction={{ label: "Council view", href: "/council" }}
+        secondaryAction={{ label: "Sign in", href: "/sign-in" }}
         primaryAction={{ label: "Join as a resident", href: "/join" }}
         label="SuaraPlan"
       />
@@ -42,10 +42,9 @@ export default function LandingPage() {
         links={[
           { label: "Join as a resident", href: "/join" },
           { label: "Resident sign-in", href: "/sign-in" },
-          { label: "Council view", href: "/council" },
           { label: "Read the draft plan", href: planDocument.pdf, external: true },
         ]}
-        legal={[]}
+        legal={[{ label: "Privacy policy", href: "/privacy" }, { label: "Terms of service", href: "/terms" }]}
         socials={[]}
         newsletter={null}
         status={null}

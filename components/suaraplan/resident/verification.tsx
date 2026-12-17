@@ -5,7 +5,6 @@ import { Check, FileImage, MailCheck } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { request } from "@/app/lib/api";
-import { SampleCard, demoReviewKey, sampleResident } from "../sample-application";
 import { LinkButton } from "../link-button";
 import styles from "./join.module.css";
 
@@ -34,9 +33,9 @@ async function preparePhoto(file: File) {
   }
 }
 
-type Props = { result: LoginResult; demo?: boolean; onReady: () => void; onExit: () => void };
+type Props = { result: LoginResult; onReady: () => void; onExit: () => void };
 
-export function Verification({ result, demo, onReady, onExit }: Props) {
+export function Verification({ result, onReady, onExit }: Props) {
   const [step, setStep] = useState(result.next);
   const [photo, setPhoto] = useState("");
   const [code, setCode] = useState("");
@@ -71,8 +70,7 @@ export function Verification({ result, demo, onReady, onExit }: Props) {
         await request("activate", { code });
         onReady();
       } else {
-        if (demo) sessionStorage.setItem(demoReviewKey, "pending");
-        else await request("upload", { photo: photo.split(",")[1], consent });
+        await request("upload", { photo: photo.split(",")[1], consent });
         setPhoto("");
         setStep("pending");
       }
@@ -105,14 +103,8 @@ export function Verification({ result, demo, onReady, onExit }: Props) {
         <h1>All set!</h1>
         <p>MyKad review can take 1–2 business days.</p>
       </header>
-      {demo ? <>
-        <p>This is a sample application. No document was sent. Continue as an officer to practise approval.</p>
-        <LinkButton href="/council?sample=1#/reviews" size="lg">Review sample as an officer</LinkButton>
-        <Button variant="ghost" onClick={onExit}>Exit demo</Button>
-      </> : <>
-        <p>We’ll email you when your application is approved. Sign in with your email and password, then enter the code in that email.</p>
-        <LinkButton href="/sign-in" size="lg">Back to sign-in</LinkButton>
-      </>}
+      <p>We’ll email you when your application is approved. Sign in with your email and password, then enter the code in that email.</p>
+      <LinkButton href="/sign-in" size="lg">Back to sign-in</LinkButton>
     </section>
   );
 
@@ -128,35 +120,29 @@ export function Verification({ result, demo, onReady, onExit }: Props) {
         <Button type="button" variant="ghost" disabled={busy} onClick={resend}>Send another code</Button>
       </> : <>
         <header className={styles.head}>
-          <p>{demo ? "Autofilled demo" : "Final step"}</p>
+          <p>Final step</p>
           <h1>{result.retry ? "Send a clearer photo" : "MyKad verification"}</h1>
         </header>
-        {demo ? <>
-          <p>{sampleResident.name} · {sampleResident.section}<br />{sampleResident.email} · {sampleResident.phone}</p>
-          <SampleCard />
-          <p className={styles.small}>This sample stays in your browser. It creates no account.</p>
-        </> : <>
-          <p>Photograph the front of your MyKad in landscape. Keep your name and photo visible. Cover your ID number, address and other details.</p>
-          <label className={styles.picker}>
-            {photo ? <img src={photo} alt="MyKad preview" /> : <FileImage size={28} />}
-            <b>{photo ? "Choose a different photo" : "Take or choose a photo"}</b>
-            <span>JPEG or PNG · Up to 10 MB</span>
-            <input aria-label="MyKad photo" type="file" accept="image/jpeg,image/png" disabled={busy}
-              onChange={e => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
-          </label>
-          <p className={styles.disclosure}>SuaraPlan is an independent prototype. An authorised project reviewer checks this image. It stays separate from feedback and is deleted after review or scheduled for deletion after seven days. Use the demo to try it without an ID.</p>
-          <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-            I agree to have this photo reviewed for my SuaraPlan account.
-          </label>
-        </>}
+        <p>Photograph the front of your MyKad in landscape. Keep your name and photo visible. Cover your ID number, address and other details.</p>
+        <label className={styles.picker}>
+          {photo ? <img src={photo} alt="MyKad preview" /> : <FileImage size={28} />}
+          <b>{photo ? "Choose a different photo" : "Take or choose a photo"}</b>
+          <span>JPEG or PNG · Up to 10 MB</span>
+          <input aria-label="MyKad photo" type="file" accept="image/jpeg,image/png" disabled={busy}
+            onChange={e => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        <p className={styles.disclosure}>SuaraPlan is independent of MBPJ. An authorised project reviewer checks this image. It stays separate from feedback and is deleted after review or scheduled for deletion after seven days. Read the <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</p>
+        <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+          I agree to have this photo reviewed for my SuaraPlan account.
+        </label>
       </>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <Button type="submit" size="lg" loading={busy}
-        disabled={step === "activate" ? code.length !== 6 : !demo && (!photo || !consent)}>
-        {step === "activate" ? "Activate and sign in" : demo ? "Submit sample application" : "Submit for review"}
+        disabled={step === "activate" ? code.length !== 6 : !photo || !consent}>
+        {step === "activate" ? "Activate and sign in" : "Submit for review"}
       </Button>
-      <Button type="button" variant="ghost" disabled={busy} onClick={onExit}>{demo ? "Exit demo" : "Back to sign-in"}</Button>
+      <Button type="button" variant="ghost" disabled={busy} onClick={onExit}>Back to sign-in</Button>
     </form>
   );
 }

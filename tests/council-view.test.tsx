@@ -62,29 +62,21 @@ it("keeps the catalogue accessible before the first response", async () => {
 });
 
 
-it("keeps the local example separate from real feedback and reset controls", async () => {
-  vi.stubEnv("NODE_ENV", "development");
+it("never replaces unavailable council data with examples", async () => {
   history.replaceState(null, "", "/council?sample=1");
-  const network = vi.fn();
-  vi.stubGlobal("fetch", network);
+  vi.stubGlobal("fetch", async () => Response.json({}, { status: 503 }));
   render(<CouncilApp />);
-  expect(await screen.findByRole("link", { name: "Exit preview" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Reset demo" })).toBeNull();
-  expect(network).not.toHaveBeenCalled();
+  expect(await screen.findByText(/Couldn’t load council data/)).toBeTruthy();
+  expect(screen.queryByText(/Sample data|Exit preview/)).toBeNull();
 });
 
-it("keeps the sample ID review isolated and requires a manual name check", async () => {
+it.each([true, false])("checks device trust before loading the review queue (%s)", async trusted => {
   history.replaceState(null, "", "/council?sample=1#/reviews");
-  sessionStorage.clear();
-  const network = vi.fn();
+  const network = vi.fn(async () => Response.json({ trusted }));
   vi.stubGlobal("fetch", network);
   render(<CouncilApp />);
-  fireEvent.click(await screen.findByText("Review MyKad"));
-  const approve = screen.getByRole("button", { name: "Approve resident" }) as HTMLButtonElement;
-  expect(approve.disabled).toBe(true);
-  fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(approve);
-  expect(await screen.findByText("Sample application approved")).toBeTruthy();
-  expect(network).not.toHaveBeenCalled();
-  sessionStorage.clear();
+  expect(await screen.findByLabelText(/Review PIN/)).toBeTruthy();
+  expect(Boolean(screen.queryByLabelText(/Review key/))).toBe(!trusted);
+  expect(network).toHaveBeenCalledWith("/api/review-access", expect.anything());
+  expect(network).not.toHaveBeenCalledWith("/api/reviews", expect.anything());
 });
