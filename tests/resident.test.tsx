@@ -429,16 +429,20 @@ it("retains state on New question cancel and ignores stale successes and failure
   // Cancel must retain everything, including the pending request, draft, and composer text.
   fireEvent.click(screen.getByRole("button", { name: "New question" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New question" })),
+  );
   expect(within(log).getByText("First in-flight question")).toBeTruthy();
   expect(within(log).getByText("Finding the relevant proposal…")).toBeTruthy();
   expect((screen.getByLabelText(/Your observation/) as HTMLTextAreaElement).value).toBe("Unsaved draft note");
   expect(composer().value).toBe("Next message in composer");
   expect(firstSignal?.aborted).toBe(false);
 
-  // Confirming Start new clears conversation, draft, composer, and aborts the active request.
+  // Confirming Start new clears conversation, draft, composer, returns focus to composer, and aborts the active request.
   fireEvent.click(screen.getByRole("button", { name: "New question" }));
   fireEvent.click(screen.getByRole("button", { name: "Start new" }));
   expect(firstSignal?.aborted).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(composer()));
   expect(within(log).queryByText("First in-flight question")).toBeNull();
   expect(within(log).queryByText("Finding the relevant proposal…")).toBeNull();
   expect(screen.queryByLabelText(/Your observation/)).toBeNull();
@@ -526,13 +530,45 @@ it("preserves reading position when scrolled up and exposes a keyboard-accessibl
   fireEvent.click(jump);
   expect(document.activeElement).toBe(document.getElementById("thread"));
   await waitFor(() => expect(screen.queryByRole("button", { name: /Latest message/ })).toBeNull());
+  await waitFor(() => expect(currentTop).toBeGreaterThanOrEqual(1290));
 });
 
-it("keeps conversation text out of console logs and localStorage", async () => {
+it("drops an abandoned failed user prompt from history when sending a new question instead of retrying", async () => {
+  let chatCall = 0;
+  network.mockImplementation((url) => {
+    if (url === "/pulse") return Promise.resolve(Response.json({ matched: 0, outside: 0, figures: [] }));
+    chatCall += 1;
+    if (chatCall === 1) return Promise.reject(new TypeError("Failed to fetch"));
+    return Promise.resolve(Response.json({ ...answer, intro: ["Answer to second question"] }));
+  });
+
+  render(<ResidentApp />);
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your concern" });
+
+  fireEvent.input(box, { target: { value: "Abandoned failed question" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await within(log).findByRole("button", { name: "Retry" })).toBeTruthy();
+
+  fireEvent.input(box, { target: { value: "Brand new question" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await within(log).findByText("Answer to second question")).toBeTruthy();
+
+  const chatBodies = network.mock.calls
+    .filter(([url]) => url === "/chat")
+    .map(([, init]) => JSON.parse(String(init?.body)));
+  expect(chatBodies).toEqual([
+    { messages: [{ role: "user", content: "Abandoned failed question" }] },
+    { messages: [{ role: "user", content: "Brand new question" }] },
+  ]);
+});
+
+it("keeps conversation text out of console logs and browser storage", async () => {
   const secretQuestion = "Private resident concern about Jalan 19/9 house";
   const secretReply = "Private answer payload";
   const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+  const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
   const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   let chatCall = 0;
@@ -551,19 +587,23 @@ it("keeps conversation text out of console logs and localStorage", async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByText(secretReply)).toBeTruthy();
 
-    const logged = [logSpy, infoSpy, warnSpy, errorSpy]
+    const logged = [logSpy, infoSpy, debugSpy, warnSpy, errorSpy]
       .flatMap((spy) => spy.mock.calls.flat())
       .map(String)
       .join(" ");
     expect(logged).not.toContain(secretQuestion);
     expect(logged).not.toContain(secretReply);
 
-    const stored = Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? "").join(" ");
+    const stored = [
+      ...Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? ""),
+      ...Object.keys(sessionStorage).map((k) => sessionStorage.getItem(k) ?? ""),
+    ].join(" ");
     expect(stored).not.toContain(secretQuestion);
     expect(stored).not.toContain(secretReply);
   } finally {
     logSpy.mockRestore();
     infoSpy.mockRestore();
+    debugSpy.mockRestore();
     warnSpy.mockRestore();
     errorSpy.mockRestore();
   }

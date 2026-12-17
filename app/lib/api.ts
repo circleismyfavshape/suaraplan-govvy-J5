@@ -44,19 +44,42 @@ function isValidReply(data: unknown): data is Reply {
   ) {
     return false;
   }
+  if (
+    !d.intro.every((item) => typeof item === "string") ||
+    !d.outro.every((item) => typeof item === "string") ||
+    !d.options.every(
+      (opt) =>
+        Boolean(opt) &&
+        typeof opt === "object" &&
+        typeof (opt as Record<string, unknown>).label === "string" &&
+        typeof (opt as Record<string, unknown>).send === "string",
+    ) ||
+    (d.question !== null && d.question !== undefined && typeof d.question !== "string")
+  ) {
+    return false;
+  }
   if (d.explain !== null && d.explain !== undefined) {
     if (typeof d.explain !== "object") return false;
     const e = d.explain as Record<string, unknown>;
     if (
       typeof e.answer !== "string" ||
       !Array.isArray(e.points) ||
+      !e.points.every((point) => typeof point === "string") ||
       !e.source ||
       typeof e.source !== "object"
     ) {
       return false;
     }
   }
-  return true;
+  const hasContent =
+    d.text.trim().length > 0 ||
+    d.intro.length > 0 ||
+    d.outro.length > 0 ||
+    d.proposals.length > 0 ||
+    d.options.length > 0 ||
+    (typeof d.question === "string" && d.question.trim().length > 0) ||
+    Boolean(d.explain);
+  return hasContent;
 }
 
 async function request<T>(
@@ -82,7 +105,13 @@ async function request<T>(
     if (isAbortError(error, signal)) throw error;
     throw new ApiError("network", NETWORK_ERROR_MESSAGE);
   }
-  const data = await response.json().catch(() => null);
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    data = null;
+  }
   if (!response.ok) {
     if (response.status === 429) {
       throw new ApiError("rate-limit", RATE_LIMIT_ERROR_MESSAGE);
@@ -90,7 +119,11 @@ async function request<T>(
     if (response.status === 403) {
       throw new ApiError("auth", "The site's API key was refused. Reload the page and try again.");
     }
-    if (typeof data?.error === "string") throw new ApiError("server", data.error);
+    const serverError =
+      data && typeof data === "object" ? (data as Record<string, unknown>).error : undefined;
+    if (typeof serverError === "string" && serverError.trim()) {
+      throw new ApiError("server", serverError);
+    }
     throw new ApiError(
       "server",
       `The service had a problem (HTTP ${response.status}). Try again in a moment.`,
@@ -108,7 +141,7 @@ async function request<T>(
       `The service had a problem (HTTP ${response.status}). Try again in a moment.`,
     );
   }
-  return data;
+  return data as T;
 }
 
 export const getPulse = (signal: AbortSignal) => request<Pulse>("pulse", undefined, signal);

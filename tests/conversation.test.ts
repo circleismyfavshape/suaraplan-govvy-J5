@@ -160,8 +160,29 @@ describe("api ask error guidance and abort support", () => {
     });
   });
 
-  it("maps malformed or non-JSON 200 chat replies to incomplete-answer guidance", async () => {
+  it("maps malformed, empty-shell, or non-JSON 200 chat replies to incomplete-answer guidance", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ language: "en" })));
+    await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "incomplete",
+      message: "We couldn't prepare a complete answer. Please try again.",
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          language: "en",
+          text: "   ",
+          intro: [],
+          outro: [],
+          proposals: [],
+          options: [],
+          question: null,
+          explain: null,
+        }),
+      ),
+    );
     await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
       name: "ApiError",
       kind: "incomplete",
@@ -176,7 +197,23 @@ describe("api ask error guidance and abort support", () => {
     });
   });
 
-  it("passes AbortSignal to fetch and rethrows aborts without wrapping them as network errors", async () => {
+  it("maps HTTP 403, 500, and empty server error strings to clear guidance", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Forbidden", { status: 403 })));
+    await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "auth",
+      message: "The site's API key was refused. Reload the page and try again.",
+    });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "   " }, { status: 500 })));
+    await expect(ask([{ role: "user", content: "Hello" }])).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "server",
+      message: "The service had a problem (HTTP 500). Try again in a moment.",
+    });
+  });
+
+  it("passes AbortSignal to fetch and rethrows aborts during fetch or body read without wrapping them", async () => {
     const controller = new AbortController();
     const fetchMock = vi.fn().mockImplementation((_url, init?: RequestInit) => {
       expect(init?.signal).toBe(controller.signal);
@@ -185,6 +222,22 @@ describe("api ask error guidance and abort support", () => {
     vi.stubGlobal("fetch", fetchMock);
     controller.abort();
     await expect(ask([{ role: "user", content: "Hello" }], controller.signal)).rejects.toSatisfy(
+      (err: unknown) => !(err instanceof ApiError),
+    );
+
+    const bodyController = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => {
+          bodyController.abort();
+          return Promise.reject(new DOMException("Aborted", "AbortError"));
+        },
+      }),
+    );
+    await expect(ask([{ role: "user", content: "Hello" }], bodyController.signal)).rejects.toSatisfy(
       (err: unknown) => !(err instanceof ApiError),
     );
   });

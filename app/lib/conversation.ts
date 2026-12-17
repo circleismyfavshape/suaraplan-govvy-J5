@@ -23,12 +23,14 @@ export type RequestState =
       turnId: number;
       operation: PendingOperation;
       delayed: boolean;
+      replaceAnswerId?: number;
     }
   | {
       phase: "failed";
       turnId: number;
       operation: PendingOperation;
       message: string;
+      replaceAnswerId?: number;
     };
 
 export type ConversationStatusState = {
@@ -38,7 +40,13 @@ export type ConversationStatusState = {
 };
 
 export type ConversationEvent =
-  | { type: "start"; requestId: number; turnId: number; operation: PendingOperation }
+  | {
+      type: "start";
+      requestId: number;
+      turnId: number;
+      operation: PendingOperation;
+      replaceAnswerId?: number;
+    }
   | { type: "delay"; requestId: number }
   | { type: "complete"; requestId: number }
   | { type: "fail"; requestId: number; message: string }
@@ -66,6 +74,7 @@ export function transitionConversation(
           turnId: event.turnId,
           operation: event.operation,
           delayed: false,
+          replaceAnswerId: event.replaceAnswerId,
         },
         announcement: PENDING_COPY[event.operation],
         announcementSeq: state.announcementSeq + 1,
@@ -102,6 +111,7 @@ export function transitionConversation(
           turnId: state.request.turnId,
           operation: state.request.operation,
           message: event.message,
+          replaceAnswerId: state.request.replaceAnswerId,
         },
         announcement: event.message,
         announcementSeq: state.announcementSeq + 1,
@@ -109,8 +119,9 @@ export function transitionConversation(
     case "clearError":
       if (state.request.phase !== "failed") return state;
       return {
-        ...state,
         request: { phase: "idle" },
+        announcement: "",
+        announcementSeq: state.announcementSeq,
       };
     case "reset":
       return {

@@ -79,12 +79,15 @@ export function ResidentApp() {
     requestMessages?: Message[];
   } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const resetButton = useRef<HTMLButtonElement>(null);
   const conversation = useRef<StickToBottomContext>(null);
+  const prevDraft = useRef(draft);
   const nextTurnId = useRef(1);
   const nextRequestId = useRef(1);
   const activeRequest = useRef<{ id: number; controller: AbortController } | null>(null);
   const delayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetConfirmed = useRef(false);
+  const hasTrailingFailedUser = useRef(false);
   const [revision, setRevision] = useState(0);
   const busy = convState.request.phase === "pending";
 
@@ -143,13 +146,15 @@ export function ResidentApp() {
   }, [revision]);
 
   useEffect(() => {
+    const draftChanged = prevDraft.current !== draft;
+    prevDraft.current = draft;
     const context = conversation.current;
     const viewport = context?.scrollRef.current;
     const item = context?.contentRef.current?.lastElementChild;
     const turn = turns.at(-1);
     if (!context || !viewport || !(item instanceof HTMLElement) || !turn || turn.kind === "user") return;
 
-    const openedByResident = turn.kind === "browse" || item.id === "draft";
+    const openedByResident = turn.kind === "browse" || (draftChanged && item.id === "draft");
     // Long replies and maps should be readable from the start, even when their actions are below the fold.
     if ((openedByResident || context.isAtBottom) && item.offsetHeight > viewport.clientHeight) {
       const top = viewport.scrollTop + item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
@@ -159,8 +164,16 @@ export function ResidentApp() {
     if (turn.kind === "browse" && item.id !== "draft") item.focus({ preventScroll: true });
   }, [turns, draft]);
 
+  const dropAbandonedFailedUser = useCallback(() => {
+    if (hasTrailingFailedUser.current && history.current.at(-1)?.role === "user") {
+      history.current.pop();
+    }
+    hasTrailingFailedUser.current = false;
+  }, []);
+
   const browse = useCallback((figure: Figure) => {
     if (activeRequest.current) return;
+    dropAbandonedFailedUser();
     const card = cardFromPlan(figure);
     history.current.push(
       {
@@ -176,7 +189,7 @@ export function ResidentApp() {
     setTurns((old) => [...old, { id, kind: "browse", card }]);
     setView("ask");
     void conversation.current?.scrollToBottom("instant");
-  }, []);
+  }, [dropAbandonedFailedUser]);
 
   async function startRequest(
     turnId: number,
@@ -239,6 +252,7 @@ export function ResidentApp() {
           ),
         );
       } else {
+        hasTrailingFailedUser.current = false;
         const assistantHistoryIndex = history.current.push(assistantMessage) - 1;
         const answerId = nextTurnId.current++;
         answerRequests.current.set(answerId, {
@@ -255,6 +269,7 @@ export function ResidentApp() {
       if (activeRequest.current?.id !== requestId) return;
       clearDelayTimer();
       activeRequest.current = null;
+      if (replaceAnswerId === undefined) hasTrailingFailedUser.current = true;
       failedRetryTarget.current =
         replaceAnswerId !== undefined ? { replaceAnswerId, requestMessages: snapshot } : null;
       const message =
@@ -315,6 +330,7 @@ export function ResidentApp() {
   const send: Send = (raw, shown, auto, explicitOperation) => {
     const cleaned = raw.trim();
     if (!cleaned || activeRequest.current) return false;
+    dropAbandonedFailedUser();
     const operation = inferPendingOperation(history.current, cleaned, explicitOperation);
     const turnId = nextTurnId.current++;
     history.current.push({ role: "user", content: cleaned, auto });
@@ -369,6 +385,7 @@ export function ResidentApp() {
     setText("");
     setComposerKey((key) => key + 1);
     history.current = [];
+    hasTrailingFailedUser.current = false;
     answerRequests.current.clear();
     dispatch({ type: "reset" });
     setDraft(undefined);
@@ -440,7 +457,7 @@ export function ResidentApp() {
             </details>
           </div>
           {view === "ask" && (
-            <Button id="reset" className="new-question" variant="secondary" size="sm" type="button"
+            <Button ref={resetButton} id="reset" className="new-question" variant="secondary" size="sm" type="button"
               aria-label="New question"
               onClick={() => {
                 if (hasStateToClear) {
@@ -553,7 +570,7 @@ export function ResidentApp() {
               resetConfirmed.current = false;
               input.current?.focus({ preventScroll: true });
             } else {
-              document.getElementById("reset")?.focus();
+              resetButton.current?.focus();
             }
           }}>
             <Dialog.Title>Start a new question?</Dialog.Title>

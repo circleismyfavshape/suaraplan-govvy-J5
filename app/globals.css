@@ -215,12 +215,12 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
 .msg.bot { align-self: stretch; }
 .msg .assistant-name { display: flex; align-items: center; gap: var(--space-2); margin-block-end: var(--space-3); font-size: var(--text-base); font-weight: 650; }
 .chat-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-muted); }
-.chat-error p { margin: 0; color: var(--error); }
+.chat-error p { margin: 0; color: var(--danger); }
 .chat-error button { min-height: 44px; min-width: 44px; flex: none; }
 .waiting { color: var(--text-secondary); }
-.waiting-text::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+.waiting-text { animation: waiting-pulse 1.4s ease-in-out infinite; }
 .waiting-delayed { margin-block-start: var(--space-1); font-size: var(--text-sm); color: var(--text-secondary); }
-@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+@keyframes waiting-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 .note { color: var(--muted); font-size: .93rem; }
 .question { font-weight: 600; }
 .options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
@@ -295,7 +295,7 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
 .copy-status { font-size: var(--text-sm); color: var(--text-secondary); }
 .copy-fallback { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-muted); display: grid; gap: var(--space-2); }
 .copy-fallback-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--foreground); }
-.copy-fallback-text { width: 100%; padding: var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--foreground); font: var(--text-sm)/var(--leading-body) var(--font-body); resize: vertical; }
+.copy-fallback-text { width: 100%; padding: var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--foreground); font: max(var(--text-base), var(--text-field))/var(--leading-body) var(--font-body); resize: vertical; }
 .sheet-actions .button, .next button { min-height: 44px; }
 .sheet-actions a { display: inline-flex; align-items: center; }
 @media (max-width: 560px) { .source { flex-wrap: wrap; } .items li { grid-template-columns: 1fr; gap: 0; } }
