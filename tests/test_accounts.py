@@ -77,11 +77,30 @@ class Accounts(unittest.TestCase):
         with patch.object(accounts.time, "time", return_value=9999999999):
             self.assertEqual(self.call("session", cookie=phone)["statusCode"], 401)
 
-    def test_officer_login_rotates_the_previous_session(self):
+    def test_officers_sharing_the_council_account_do_not_sign_each_other_out(self):
         first = self.login("officer@example.test", "officer")
-        current = self.login("officer@example.test", "officer")
-        self.assertEqual(self.call("session", cookie=first)["statusCode"], 401)
-        self.assertEqual(self.call("session", cookie=current)["statusCode"], 200)
+        second = self.login("officer@example.test", "officer")
+        for cookie in (first, second):
+            self.assertEqual(self.call("session", cookie=cookie)["statusCode"], 200)
+
+    def test_only_wrong_passwords_count_towards_the_account_lock(self):
+        login = {"email": "officer@example.test", "password": "pw"}
+        with patch.object(accounts, "login", return_value=({"role": "officer"}, None)):
+            for _ in range(20):
+                self.assertEqual(self.call("officer", login)["statusCode"], 200)
+        self.assertFalse([c for c in self.limits.call_args_list if c.args[0] == "failed-officer"])
+
+        with patch.object(accounts, "login", side_effect=accounts.Denied(401, accounts.GENERIC_LOGIN)):
+            self.assertEqual(self.call("officer", login)["statusCode"], 401)
+        self.assertTrue([c for c in self.limits.call_args_list if c.args[0] == "failed-officer"])
+
+        window = int(accounts.time.time()) // 900
+        key = f"limit:failed-officer:{window}:{accounts.digest('officer@example.test')}"
+        self.db.items[key] = {"id": key, "attempts": 10}
+        with patch.object(accounts, "login", return_value=({"role": "officer"}, None)):
+            response = self.call("officer", login)
+        self.assertEqual(response["statusCode"], 429)
+        self.assertIn("Wait 15 minutes", json.loads(response["body"])["error"])
 
     def test_password_reset_signs_out_every_device(self):
         phone, laptop = self.login(), self.login()

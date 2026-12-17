@@ -85,7 +85,7 @@ def handle(event):
         return reply(200, profile)
 
     if route in ("chat", "voice", "feedback"):
-        accounts.limit("requests", ip, 30, 60)
+        accounts.limit("requests", ip, 150, 60)
         accounts.limit(route, owner, {"chat": 20, "feedback": 5, "voice": 10}[route], 600)
     if route == "feedback":
         data = json.loads(event.get("body") or "{}")

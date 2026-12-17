@@ -203,8 +203,8 @@ Resources:
       MethodSettings:
         - ResourcePath: '/*'
           HttpMethod: '*'
-          ThrottlingRateLimit: 5
-          ThrottlingBurstLimit: 10
+          ThrottlingRateLimit: 50
+          ThrottlingBurstLimit: 100
           DataTraceEnabled: false
 
   GatewayKey:
@@ -218,8 +218,9 @@ Resources:
       ApiStages:
         - ApiId: !Ref SuaraPlanApi
           Stage: !Ref SuaraPlanApiprodStage
-      Throttle: {RateLimit: 5, BurstLimit: 10}
-      Quota: {Limit: 10000, Period: DAY}
+      Throttle: {RateLimit: 50, BurstLimit: 100}
+      # Each open council view checks for new feedback every 15 seconds. Per-account limits cap the AI calls.
+      Quota: {Limit: 100000, Period: DAY}
   SiteKey:
     Type: AWS::ApiGateway::UsagePlanKey
     Properties:

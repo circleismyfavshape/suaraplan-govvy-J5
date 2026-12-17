@@ -59,6 +59,14 @@ def limit(scope, key, count, seconds, offset=0):
         raise
 
 
+def blocked(scope, key, count, seconds):
+    """Refuse when a fixed window already holds `count` recorded failures. Reading never adds to the count."""
+    window = int(time.time()) // seconds
+    item = table().get_item(Key={"id": f"limit:{scope}:{window}:{digest(key)}"}, ConsistentRead=True).get("Item", {})
+    if item.get("attempts", 0) >= count:
+        raise Denied(429, "Too many wrong passwords for this account. Wait 15 minutes and try again.")
+
+
 def cookie_key(headers, name=COOKIE):
     jar = SimpleCookie()
     jar.load(headers.get("cookie", ""))
@@ -98,8 +106,8 @@ def start_session(headers, profile, email):
     key = "session:" + digest(token)
     owner = account_key("resident" if role == "applicant" else role, email)
     item = {"id": key, "profile": profile, "expires": expires, "owner": owner, "issued": int(now * 1000)}
-    if role != "resident":
-        # Applicant and officer accounts keep one active login. A new login revokes the old cookie.
+    if role == "applicant":
+        # A limited registration login stays single. A new login revokes the old cookie.
         table().put_item(Item={"id": owner, "current": key, "expires": expires})
     table().put_item(Item=item)
     return profile, cookie(token, lifetime)
@@ -119,8 +127,9 @@ def session(headers):
         item = table().get_item(Key={"id": key}, ConsistentRead=True).get("Item", {})
         owner = item.get("owner")
         if owner and item.get("expires", 0) > time.time():
-            if item["profile"].get("role") == "resident":
-                # Residents stay signed in on each device until sign-out, expiry or a password reset.
+            if item["profile"].get("role") in ("resident", "officer"):
+                # Residents and officers stay signed in on each device until sign-out, expiry or a password reset.
+                # Several officers can share the council account without signing each other out.
                 revoked = table().get_item(Key={"id": revoked_key(owner)}, ConsistentRead=True).get("Item", {})
                 if item.get("issued", 0) > revoked.get("revoked", -1):
                     return item["profile"], owner
@@ -206,17 +215,28 @@ def authenticate(action, data, ip, headers):
     if action in ("confirm", "recover") and not re.fullmatch(r"[0-9]{6}", code):
         raise Denied(400, INVALID_CODE)
 
-    limit("auth", ip, 30, 900)
+    # Many people can share one public address (a venue's Wi-Fi, a mobile carrier), so per-IP caps stay generous.
+    limit("auth", ip, 200, 900)
     if action in ("signup", "resend", "forgot"):
-        limit("delivery-ip", ip, 6, 3600)
+        limit("delivery-ip", ip, 40, 3600)
         delivery_limit(email)
+    elif action in ("login", "officer"):
+        # Only wrong passwords count, so a shared account isn't locked by people signing in correctly.
+        blocked("failed-" + action, email, 10, 900)
     else:
         limit("attempt-" + action, email, 8, 900)
 
     try:
         if action in ("login", "officer"):
             role = "officer" if action == "officer" else "resident"
-            return login(role, email, password, headers)
+            try:
+                return login(role, email, password, headers)
+            except Exception as exc:
+                wrong = exc.status == 401 if isinstance(exc, Denied) else error_code(exc) in (
+                    "NotAuthorizedException", "UserNotFoundException")
+                if wrong:
+                    limit("failed-" + action, email, 1000, 900)
+                raise
 
         pool, args = client_args("resident", email)
         if action == "signup":

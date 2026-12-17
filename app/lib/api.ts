@@ -117,11 +117,12 @@ export async function request<T>(
       window.dispatchEvent(new Event("suaraplan:expired"));
       throw new ApiError("auth", "Please sign in again.");
     }
-    if (response.status === 429) {
-      throw new ApiError("rate-limit", RATE_LIMIT_ERROR_MESSAGE);
-    }
     const body = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
     const serverError = typeof body.error === "string" && body.error.trim() ? body.error : null;
+    if (response.status === 429) {
+      // Account screens show our own limit's explanation. Chat keeps one consistent message.
+      throw new ApiError("rate-limit", (endpoint !== "chat" && serverError) || RATE_LIMIT_ERROR_MESSAGE);
+    }
     if (response.status === 403) {
       if (serverError) throw new ApiError("auth", serverError);
       // API Gateway answers {"message": "Forbidden"} when it refuses the site's own key or route.

@@ -169,14 +169,14 @@ def activate(profile, code):
 
 
 def applicant(action, profile, data, headers, ip):
-    accounts.limit("application-ip", ip, 20, 900)
+    accounts.limit("application-ip", ip, 100, 900)
     if action == "upload":
         upload(profile, data)
         return {"next": "pending"}, accounts.logout(headers)
     if action == "reissue":
         if find(profile["id"]).get("state") != "approved":
             raise Denied(403, "Approval is required first.")
-        accounts.limit("delivery-ip", ip, 6, 3600)
+        accounts.limit("delivery-ip", ip, 40, 3600)
         send_code(profile["email"])
         return {"ok": True}, None
     activate(profile, data.get("code"))
@@ -212,8 +212,8 @@ def trusted(headers, owner):
 
 def unlock(data, owner, ip, headers):
     # Require the private enrollment key on a new browser. A PIN alone cannot enroll one.
-    accounts.limit("review-unlock-ip", ip, 12, 900)
-    accounts.limit("review-unlock", owner, 12, 900)
+    accounts.limit("review-unlock-ip", ip, 40, 900)
+    accounts.limit("review-unlock", owner, 40, 900)
     expected = os.environ.get("REVIEW_KEY_HASH", "")
     expected_pin = os.environ.get("REVIEW_PIN_HASH", "")
     if not expected or not expected_pin:
@@ -253,7 +253,7 @@ def require_grant(grant, headers, owner):
 
 
 def officer(action, data, owner):
-    accounts.limit("review", owner, 60, 600)
+    accounts.limit("review", owner, 300, 600)
     if action == "reviews":
         return {"items": pending()}
     identity = data.get("id")
