@@ -16,7 +16,6 @@ import type { SourceReference } from "../lib/citations";
 import type { Language } from "../lib/plan";
 import styles from "./map-viewer.module.css";
 
-
 /** Pixel size of the checked full-resolution maps, used to reserve space before the image arrives. */
 const FULL_SIZE = { width: 1125, height: 1625 } as const;
 const PAN_STEP = 48;
@@ -75,23 +74,37 @@ export function MapViewer({
   const hintId = useId();
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
-  const shownZoom = useRef(zoom);
+  const image = useRef<HTMLImageElement>(null);
+  /** The point of the map at the viewport's centre, as a fraction of the image, captured before a zoom step. */
+  const anchor = useRef<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [imageAttempt, setImageAttempt] = useState(0);
   const [aspect, setAspect] = useState(FULL_SIZE.width / FULL_SIZE.height);
 
-  // Keep the point at the centre of the viewport in place when the zoom changes.
+  // Keep the point at the centre of the viewport in place when the zoom changes. The fitted map is centred
+  // with margins, so the point is measured against the image itself rather than the scroll origin.
+  const zoomTo = (next: ZoomLevel) => {
+    const node = viewport.current;
+    const img = image.current;
+    anchor.current =
+      node && img && img.offsetWidth && img.offsetHeight
+        ? {
+            x: (node.scrollLeft + node.clientWidth / 2 - img.offsetLeft) / img.offsetWidth,
+            y: (node.scrollTop + node.clientHeight / 2 - img.offsetTop) / img.offsetHeight,
+          }
+        : null;
+    onZoomChange(next);
+  };
+
   useLayoutEffect(() => {
     const node = viewport.current;
-    const previous = shownZoom.current;
-    shownZoom.current = zoom;
-    if (!node || previous === zoom) return;
-    const ratio = zoom / previous;
-    const halfWidth = node.clientWidth / 2;
-    const halfHeight = node.clientHeight / 2;
-    node.scrollLeft = Math.max(0, (node.scrollLeft + halfWidth) * ratio - halfWidth);
-    node.scrollTop = Math.max(0, (node.scrollTop + halfHeight) * ratio - halfHeight);
+    const img = image.current;
+    const point = anchor.current;
+    anchor.current = null;
+    if (!node || !img || !point) return;
+    node.scrollLeft = Math.max(0, img.offsetLeft + point.x * img.offsetWidth - node.clientWidth / 2);
+    node.scrollTop = Math.max(0, img.offsetTop + point.y * img.offsetHeight - node.clientHeight / 2);
   }, [zoom]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -100,14 +113,14 @@ export function MapViewer({
     switch (event.key) {
       case "+":
       case "=":
-        onZoomChange(step(zoom, 1));
+        zoomTo(step(zoom, 1));
         break;
       case "-":
       case "_":
-        onZoomChange(step(zoom, -1));
+        zoomTo(step(zoom, -1));
         break;
       case "0":
-        onZoomChange(1);
+        zoomTo(1);
         break;
       case "ArrowLeft":
         node.scrollLeft -= PAN_STEP;
@@ -169,7 +182,7 @@ export function MapViewer({
           className={styles.iconButton}
           aria-label={t.zoomOut}
           disabled={imageError || zoom === ZOOM_LEVELS[0]}
-          onClick={() => onZoomChange(step(zoom, -1))}
+          onClick={() => zoomTo(step(zoom, -1))}
         >
           <ZoomOut size={16} aria-hidden="true" />
         </Button>
@@ -183,7 +196,7 @@ export function MapViewer({
           className={styles.iconButton}
           aria-label={t.zoomIn}
           disabled={imageError || zoom === ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
-          onClick={() => onZoomChange(step(zoom, 1))}
+          onClick={() => zoomTo(step(zoom, 1))}
         >
           <ZoomIn size={16} aria-hidden="true" />
         </Button>
@@ -194,7 +207,7 @@ export function MapViewer({
           className={styles.textButton}
           aria-label={t.fit}
           disabled={imageError || zoom === 1}
-          onClick={() => onZoomChange(1)}
+          onClick={() => zoomTo(1)}
         >
           <Scan size={16} aria-hidden="true" />
           <span>{t.fitShort}</span>
@@ -251,6 +264,7 @@ export function MapViewer({
             <div className={styles.stage}>
               <img
                 key={`${source.key}-${imageAttempt}`}
+                ref={image}
                 className={styles.image}
                 src={imageAttempt > 0 ? `${source.image}?retry=${imageAttempt}` : source.image}
                 alt={source.imageAlt}
