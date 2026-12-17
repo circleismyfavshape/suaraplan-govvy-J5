@@ -161,18 +161,17 @@ export function mapInContext(messages: Message[]): { id: string; outsideWindow: 
 }
 
 /**
- * The service accepts at most ten messages. When the map being discussed has scrolled out of those
- * ten, its question and answer replace the oldest messages, so a follow-up such as "how much will
- * it cost?" still has a map to refer to.
+ * The service accepts at most ten messages and discards a reply at the very start. When the map being
+ * discussed would fall outside those ten, or open them as that discarded reply, its question and
+ * answer lead instead, followed by the most recent messages starting with a resident's.
  */
 export function chatWindow(messages: Message[]): Pick<Message, "role" | "content">[] {
   let window = messages.slice(-WINDOW);
-  if (mapInContext(messages)?.outsideWindow) {
-    const index = mapIndex(messages);
-    const earlier = messages.slice(Math.max(0, index - 1), index + 1);
-    if (earlier[0]?.role === "user") {
-      window = [...earlier, ...messages.slice(-(WINDOW - earlier.length))];
-    }
+  const index = mapIndex(messages);
+  if (index > 0 && messages[index - 1].role === "user" && index <= messages.length - window.length) {
+    let rest = messages.slice(-(WINDOW - 2));
+    if (rest[0]?.role === "assistant") rest = rest.slice(1);
+    window = [messages[index - 1], messages[index], ...rest];
   }
   return window.map(({ role, content }) => ({ role, content }));
 }

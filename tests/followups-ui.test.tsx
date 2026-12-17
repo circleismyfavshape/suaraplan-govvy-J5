@@ -94,7 +94,8 @@ it("keeps the map a typed follow-up is about after a long thread and says which 
 
   await type("How much will it cost?", "That is not covered by this plan.");
   const last = chatBodies().at(-1)!;
-  expect(last).toHaveLength(10);
+  expect(last.length).toBeLessThanOrEqual(10);
+  expect(last[0].role).toBe("user");
   expect(last.some((m) => m.role === "assistant" && m.content.includes("Rajah E1.3"))).toBe(true);
   expect(last.at(-1)?.content).toBe("How much will it cost?");
 });
