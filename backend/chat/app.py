@@ -30,7 +30,7 @@ logger.setLevel(logging.INFO)
 def _load_prompt(name):
     """The model prompts live in backend/chat/prompts/<name>.md so they can be read and changed in one place."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts", name + ".md")
-    with open(path, encoding="utf-8", newline="") as handle:
+    with open(path, encoding="utf-8") as handle:  # reads CRLF and LF alike
         return handle.read()
 
 MODEL_ID = os.environ.get("MODEL_ID", "")
