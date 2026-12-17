@@ -1260,6 +1260,22 @@ class BusyModelTests(unittest.TestCase):
             app._with_retry(always_busy)
         self.assertEqual(self.slept, [])
 
+    def test_a_model_that_hung_is_not_tried_again_when_a_second_try_could_not_finish(self):
+        class ReadTimeoutError(Exception):
+            pass
+
+        calls = []
+
+        def hung():
+            calls.append(1)
+            raise ReadTimeoutError("timed out")
+
+        # What is left of the request after one call hung for its whole read timeout.
+        app._deadline = app.time.monotonic() + app.REQUEST_BUDGET - app.READ_TIMEOUT
+        with self.assertRaises(ReadTimeoutError):
+            app._with_retry(hung)
+        self.assertEqual((len(calls), self.slept), (1, []))
+
     def test_slow_or_busy_model_shows_the_busy_message(self):
         class ReadTimeoutError(Exception):
             pass
@@ -1275,14 +1291,18 @@ class FallbackModelTests(unittest.TestCase):
     """When the main model fails, the fallback model answers once."""
 
     class Fake:
-        def __init__(self, fail_for):
-            self.fail_for, self.seen = fail_for, []
+        def __init__(self, fail_for, error=None):
+            self.fail_for, self.error, self.seen = fail_for, error or RuntimeError("main model down"), []
 
         def converse(self, **kw):
             self.seen.append(kw["modelId"])
             if kw["modelId"] in self.fail_for:
-                raise RuntimeError("main model down")
+                raise self.error
             return {"output": {"message": {"content": []}}, "stopReason": "end_turn"}
+
+    class Refused(Exception):
+        def __init__(self, code):
+            self.response = {"Error": {"Code": code, "Message": "the resident's words must stay out of the log"}}
 
     def setUp(self):
         self._old = (app._client, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION, app.FALLBACK_MODEL_ID)
@@ -1312,3 +1332,30 @@ class FallbackModelTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             app._converse(modelId="main-model", messages=[])
         self.assertEqual(app._client.seen, ["main-model", "fallback-model"])
+
+    def test_no_fallback_when_it_could_not_finish_in_time(self):
+        app._deadline = app.time.monotonic() + app.ATTEMPT_SECONDS - 1
+        app._client = self.Fake({"main-model"})
+        with self.assertRaises(RuntimeError):
+            app._converse(modelId="main-model", messages=[])
+        self.assertEqual(app._client.seen, ["main-model"])
+
+    def test_a_refused_main_model_is_logged_as_an_error_with_its_code_only(self):
+        # The fallback keeps the site answering, so the log is the only place a broken main model shows.
+        app._client = self.Fake({"main-model"}, self.Refused("AccessDeniedException"))
+        with self.assertLogs(level="WARNING") as captured:
+            app._converse(modelId="main-model", messages=[])
+        self.assertEqual([r.levelname for r in captured.records], ["ERROR"])
+        self.assertIn("AccessDeniedException", captured.output[0])
+        self.assertNotIn("resident's words", captured.output[0])
+
+    def test_a_busy_main_model_is_logged_as_a_warning(self):
+        old_sleep, app.time.sleep = app.time.sleep, lambda _seconds: None
+        try:
+            app._client = self.Fake({"main-model"}, self.Refused("ThrottlingException"))
+            with self.assertLogs(level="WARNING") as captured:
+                app._converse(modelId="main-model", messages=[])
+        finally:
+            app.time.sleep = old_sleep
+        self.assertEqual({r.levelname for r in captured.records}, {"WARNING"})
+        self.assertEqual(app._client.seen[-1], "fallback-model")
