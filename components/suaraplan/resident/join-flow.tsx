@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { IdCard, Check, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { request } from "@/app/lib/api";
 import { BrandMark } from "../brand-mark";
+import { GoogleButton, googleSignInEnabled, takeGoogleOutcome } from "../google-sign-in";
 import { ThemeSwitch } from "../theme/theme-switch";
 import { enterApp } from "../sign-in-panel";
 import { Verification, type LoginResult } from "./verification";
@@ -33,6 +34,13 @@ export function JoinFlow() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const google = googleSignInEnabled();
+
+  // A Google sign-in for an email with no account lands here, to collect the details an account needs.
+  useEffect(() => {
+    const outcome = takeGoogleOutcome();
+    if (outcome?.message) setNotice(outcome.message);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -126,7 +134,7 @@ export function JoinFlow() {
               <Input label="Email address" type="email" autoComplete="username" required maxLength={254}
                 value={email} onChange={e => setEmail(e.target.value)} />
               <p className={styles.small}>We save your name, email, mobile and section in Amazon Cognito. After email verification, upload a MyKad photo for review. Allow 1–2 business days.</p>
-              <p className={styles.small}>By requesting a code you agree to our <a href="/terms" target="_blank" rel="noreferrer">terms of service</a>. Read our <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a> before continuing.</p>
+              <p className={styles.small}>By requesting a code{google && " or continuing with Google"} you agree to our <a href="/terms" target="_blank" rel="noreferrer">terms of service</a>. Read our <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a> before continuing.</p>
             </>}
             {step === 2 && <>
               <p>Check <b>{email}</b> for a six-digit code. If this email already has an account, the code sets a new password for it.</p>
@@ -141,6 +149,8 @@ export function JoinFlow() {
             <Button type="submit" size="lg" loading={busy} disabled={step === 2 && code.length !== 6}>
               {["Continue", "Email me a code", "Verify and continue"][step]}
             </Button>
+            {/* Google confirms the email, so this skips the emailed code and the password. MyKad review still follows. */}
+            {google && step === 1 && <GoogleButton details={{ name, section, phone }} disabled={busy} onError={setError} />}
             {step > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={() => {
               setError(""); setNotice(""); setCode(""); setPassword(""); setStep(step - 1);
             }}>Back</Button>}

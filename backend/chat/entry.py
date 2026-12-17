@@ -6,10 +6,12 @@ import os
 from http.cookies import CookieError
 
 import accounts
+import google_signin
 import mykad
 import app
 
 AUTH = {"signup", "confirm", "resend", "login", "officer", "forgot", "recover", "logout"}
+PUBLIC_POST = AUTH | {google_signin.START}
 APPLICANT = {"upload", "activate", "reissue"}
 REVIEW = {"unlock", "reviews", "document", "decision"}
 ACCESS = {
@@ -46,7 +48,11 @@ def handle(event):
     path = event.get("path", "")
     route = path.removeprefix("/api/")
     headers = {key.lower(): value for key, value in (event.get("headers") or {}).items()}
-    if not path.startswith("/api/") or (method, route) not in ACCESS and not (method == "POST" and route in AUTH):
+    if method == "GET" and path == "/api/" + google_signin.CALLBACK:
+        # Google sends the resident back by a cross-site redirect, so the same-origin checks below cannot apply.
+        # A single-use state, bound to a cookie in the browser that started the sign-in, takes their place.
+        return google_signin.callback(event.get("queryStringParameters") or {}, headers, source_ip(event, headers))
+    if not path.startswith("/api/") or (method, route) not in ACCESS and not (method == "POST" and route in PUBLIC_POST):
         raise accounts.Denied(404, "Unknown endpoint.")
     if headers.get("sec-fetch-site", "same-origin") != "same-origin":
         raise accounts.Denied(403, "Use the SuaraPlan website.")
@@ -59,6 +65,9 @@ def handle(event):
         if event.get("isBase64Encoded") or len(event.get("body") or "") > max_size:
             raise accounts.Denied(413, "Request too large.")
     ip = source_ip(event, headers)
+    if route == google_signin.START:
+        payload, cookie = google_signin.start(json.loads(event.get("body") or "{}"), ip, headers)
+        return reply(200, payload, cookie)
     if route in AUTH:
         payload, cookie = accounts.authenticate(route, json.loads(event.get("body") or "{}"), ip, headers)
         return reply(200, payload, cookie)

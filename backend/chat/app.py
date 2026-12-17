@@ -285,12 +285,20 @@ def _bedrock():
         # (max_attempts=1 means one try) because _with_retry below does the limited, timed retry.
         _client = boto3.client(
             "bedrock-runtime",
-            config=Config(connect_timeout=3, read_timeout=12, retries={"max_attempts": 1}),
+            config=Config(connect_timeout=CONNECT_TIMEOUT, read_timeout=READ_TIMEOUT, retries={"max_attempts": 1}),
         )
     return _client
 
 
-# Retry a busy or slow model after 1, 2 and 4 seconds, then give up with a clear message.
+CONNECT_TIMEOUT = 3
+READ_TIMEOUT = 12
+# The longest one model call can take before it gives up.
+ATTEMPT_SECONDS = CONNECT_TIMEOUT + READ_TIMEOUT
+
+
+# Retry a busy or slow model after 1, 2 and 4 seconds, then give up with a clear message. A retry starts only
+# while a whole attempt still fits in the request budget (RETRY_MARGIN), so a live request usually gets the first
+# two and then the fallback model.
 RETRY_DELAYS = (1, 2, 4)
 RETRYABLE_CODES = {
     "ThrottlingException",
@@ -300,8 +308,10 @@ RETRYABLE_CODES = {
     "InternalServerException",
 }
 TIMEOUT_ERRORS = {"ReadTimeoutError", "ConnectTimeoutError", "EndpointConnectionError"}
-# Retrying stops when less than this many seconds of the request budget would remain after the wait.
-RETRY_MARGIN = 6
+# Retrying stops when less than this many seconds of the request budget would remain after the wait. It is a whole
+# attempt: a model that hung for its 12 seconds must not be tried again when the second try could only end after
+# the Lambda's 25 seconds, which the resident would see as a bare gateway error instead of the busy message.
+RETRY_MARGIN = ATTEMPT_SECONDS
 REQUEST_BUDGET = 22
 _deadline = 0.0
 
@@ -357,7 +367,7 @@ def _strings(value):
 
 
 # The fallback model starts only if this many seconds of the request budget are left, so it can finish in time.
-FALLBACK_MIN_SECONDS = 12
+FALLBACK_MIN_SECONDS = ATTEMPT_SECONDS
 
 
 def _converse_with_fallback(guardrail, request):
@@ -374,7 +384,11 @@ def _converse_with_fallback(guardrail, request):
         fallback = FALLBACK_MODEL_ID
         if not fallback or fallback == request["modelId"] or _deadline - time.monotonic() < FALLBACK_MIN_SECONDS:
             raise
-        logger.warning("Main model failed (%s); using the fallback model", type(exc).__name__)
+        # A busy main model clears by itself, so that is a warning. Anything else (access refused, a wrong model ID)
+        # fails on every request while the fallback hides it from residents, so it is logged as an error: the
+        # logged-errors alarm then tells the team. Only the error code is logged, never the message.
+        level = logging.WARNING if is_busy_error(exc) else logging.ERROR
+        logger.log(level, "Main model failed (%s); using the fallback model", _error_code(exc) or type(exc).__name__)
         return call(fallback)
 
 

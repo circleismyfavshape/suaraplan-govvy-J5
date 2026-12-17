@@ -9,6 +9,16 @@ Parameters:
     Default: ''
     AllowedPattern: '([0-9a-f]{64})?'
     Description: Keyed digest of the review PIN used on enrolled devices.
+  GoogleClientId:
+    Type: String
+    Default: ''
+    AllowedPattern: '([0-9a-z.-]+\.apps\.googleusercontent\.com)?'
+    Description: OAuth client ID for resident sign-in with Google. Leave empty to switch Google sign-in off.
+  GoogleClientSecret:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Client secret of that OAuth client. Never stored in the repository.
   ReviewKeyHash:
     Type: String
     Default: ''
@@ -29,7 +39,7 @@ Parameters:
     Description: Bedrock model or inference profile ID used by the chat Lambda. Must start with "global.".
   FallbackModelId:
     Type: String
-    Default: global.amazon.nova-2-lite-v1:0
+    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
     Description: Model the Lambda uses once if the main model is busy, slow or failing. Must start with "global.".
   # Team addresses for the error alarm (the budget is in infra/budget.yaml). Kept out of the repository: scripts/deploy.ps1 passes
   # them from the ALERT_EMAILS environment variable (comma-separated, up to five). Empty means no alert is sent.
@@ -135,13 +145,15 @@ Resources:
         Name: !Sub '${AWS::StackName}-session'
         CookiesConfig:
           CookieBehavior: whitelist
-          Cookies: [__Host-suaraplan, __Host-suaraplan-review]
+          # The third cookie lives ten minutes and ties a Google sign-in to the browser that started it.
+          Cookies: [__Host-suaraplan, __Host-suaraplan-review, __Host-suaraplan-google]
         HeadersConfig:
           HeaderBehavior: whitelist
           Headers: [CloudFront-Viewer-Address, Content-Type, Origin, Sec-Fetch-Site]
         QueryStringsConfig:
           QueryStringBehavior: whitelist
-          QueryStrings: [lang]
+          # code, state and error are what Google adds when it returns the resident to /api/auth/google/callback.
+          QueryStrings: [lang, code, state, error]
 
   SecurityHeaders:
     Type: AWS::CloudFront::ResponseHeadersPolicy
@@ -297,6 +309,8 @@ Resources:
           MODEL_ID: !Ref ModelId
           FALLBACK_MODEL_ID: !Ref FallbackModelId
           ALLOWED_ORIGIN: !Ref SiteOrigin
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          GOOGLE_CLIENT_SECRET: !Ref GoogleClientSecret
           REVIEW_PIN_HASH: !Ref ReviewPinHash
           REVIEW_KEY_HASH: !Ref ReviewKeyHash
           REVIEW_TABLE: !ImportValue SuaraPlan-Reviews
@@ -346,6 +360,16 @@ Resources:
               Effect: Allow
               # AdminGetUser reads only the account status, to send a code that can finish joining.
               Action: [cognito-idp:AdminSetUserPassword, cognito-idp:AdminGetUser]
+              Resource: !Sub
+                - 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
+                - Pool: !ImportValue SuaraPlan-ResidentPool
+            # Google sign-in can create or confirm accounts in the resident pool.
+            - Sid: ResidentsVerifiedByGoogle
+              Effect: Allow
+              Action:
+                - cognito-idp:AdminCreateUser
+                - cognito-idp:AdminUpdateUserAttributes
+                - cognito-idp:AdminConfirmSignUp
               Resource: !Sub
                 - 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
                 - Pool: !ImportValue SuaraPlan-ResidentPool
@@ -424,6 +448,35 @@ Resources:
       Dimensions:
         - Name: FunctionName
           Value: !Ref ChatFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  # The Lambda catches most failures (a model that cannot answer, a table that cannot be read, a main model that is
+  # refused while the fallback answers) and replies with a clear message, so they never reach the Errors metric
+  # above. Each one still writes an [ERROR] line to the log. This counts those lines.
+  ChatLoggedErrors:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ChatLogGroup
+      FilterPattern: '"[ERROR]"'
+      MetricTransformations:
+        - MetricNamespace: SuaraPlan
+          MetricName: !Sub '${AWS::StackName}-logged-errors'
+          MetricValue: '1'
+
+  ChatLoggedErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-logged-errors'
+      AlarmDescription: The chat Lambda logged at least one handled error in 5 minutes. Residents saw an error message, or the main model is refused and the fallback is answering.
+      Namespace: SuaraPlan
+      MetricName: !Sub '${AWS::StackName}-logged-errors'
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

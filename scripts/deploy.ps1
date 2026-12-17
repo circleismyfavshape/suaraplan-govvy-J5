@@ -8,7 +8,7 @@
 # CloudFront supplies the usage key at the origin. Never write it into the static export.
 param(
   [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.anthropic.claude-haiku-5-5" }),
-  [string]$FallbackModelId = $(if ($env:FALLBACK_MODEL_ID) { $env:FALLBACK_MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
+  [string]$FallbackModelId = $(if ($env:FALLBACK_MODEL_ID) { $env:FALLBACK_MODEL_ID } else { "global.anthropic.claude-haiku-4-5-20251001-v1:0" }),
   [switch]$FrontendOnly,
   [switch]$UseEnvironmentCredentials,
   [switch]$WaitForInvalidation
@@ -47,6 +47,9 @@ if (-not $FrontendOnly) {
   }
   # Only needed when the review PIN changes. Otherwise the stack keeps its current value. See docs/accounts.md.
   if ($env:REVIEW_PIN_HASH) { $Overrides += "ReviewPinHash=$($env:REVIEW_PIN_HASH)" }
+  # Only needed to switch Google sign-in on or to change its OAuth client. Otherwise the stack keeps its values.
+  if ($env:GOOGLE_CLIENT_ID) { $Overrides += "GoogleClientId=$($env:GOOGLE_CLIENT_ID)" }
+  if ($env:GOOGLE_CLIENT_SECRET) { $Overrides += "GoogleClientSecret=$($env:GOOGLE_CLIENT_SECRET)" }
   sam deploy --template-file infra/template.yaml --stack-name $Stack --resolve-s3 --capabilities CAPABILITY_IAM `
     @AwsArgs --no-confirm-changeset --no-fail-on-empty-changeset `
     --parameter-overrides $Overrides

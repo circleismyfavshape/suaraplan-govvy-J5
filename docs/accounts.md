@@ -20,11 +20,42 @@ The MBPJ consultation is closed. Submitting feedback here sends it to SuaraPlan 
 5. Approval starts a single-use email challenge in a separate Cognito Lite activation pool. The server generates exactly six digits, preserving leading zeroes, and sends them as a temporary Cognito invitation to the verified address. A resend replaces the previous code. The temporary credential expires in one day. The approval endpoint requires the temporary credential challenge and consumes the approved state once. Older emails with letters must be replaced using **Send another code**. Sign-in always uses the original resident pool. If delivery failed, sign in and select **Send another code**. Activation requires both the existing resident credentials and a successful confirmation. The activated DynamoDB entry contains only a hashed user ID and state.
 The consultation is closed. Before collecting official applications, limit access to individual staff, review identity and consent requirements with the council, and agree on deletion and incident procedures.
 
+## Google sign-in for residents
+
+Residents can choose **Continue with Google** on the sign-in page and on step 2 of the join form. Google replaces the initial email verification and password sign-in. Residents still complete the MyKad review and use the approval code. Follow [Switching it on](#switching-it-on) to enable it.
+
+* Google only confirms that the person controls an email address. The account lives in the resident Cognito pool as before, and every Google sign-in ends in the same MyKad gate as a password sign-in: upload, wait for approval, enter the approval code. Only an approved and activated resident reaches the app.
+* A resident who registered with a password and then signs in with Google reaches the same account, matched by email. Their password keeps working. Their profile is not changed.
+* A new resident fills in the join form's details first, then continues with Google. The account is created already verified, with a random password that nobody knows. **Forgot password?** lets them set one later. No email is sent, so this path uses none of the daily email allowance until the approval code.
+* A Google email with no account, used on the sign-in page, creates nothing. The resident is sent to the join form.
+* Only addresses Google hosts are accepted: Gmail, and Google Workspace domains. A Google account opened with another provider's address is refused and told to use email and password, because Google checked that address once, when the account was opened.
+* An unfinished registration that never confirmed its email is taken over by the Google-verified owner, and the details typed by whoever started it are replaced.
+* Officers have no Google path. The council form does not show the button, and the server routes only read and write the resident pool.
+
+How it works, in [google_signin.py](../backend/chat/google_signin.py): `POST /api/auth/google/start` returns Google's address and sets a ten-minute HTTP-only cookie. Google sends the browser back to `GET /api/auth/google/callback`, which checks a single-use state against that cookie, swaps the code for an ID token with the client secret and PKCE, checks the issuer, audience, expiry, nonce and verified email, then redirects to the app or to the MyKad step. The callback always answers with a redirect and a short outcome code. The ID token's signature is not checked: it comes straight from Google's token endpoint over TLS, which OpenID Connect accepts. Codes, tokens and emails are never logged.
+
+### Switching it on
+
+1. In Google Cloud, create an OAuth client of type **Web application**. Add the authorised redirect URI `https://d3b0vix8fuzkad.cloudfront.net/api/auth/google/callback` (the site's address followed by `/api/auth/google/callback`). No JavaScript origin is needed. The consent screen needs the scopes `openid` and `email` only. While the consent screen is in testing, only the test users listed there can sign in.
+2. Deploy the application stack with both values set in the shell. Keep the secret out of the repository, chat and screenshots:
+
+   ```powershell
+   $env:GOOGLE_CLIENT_ID = "<client id>.apps.googleusercontent.com"
+   $env:GOOGLE_CLIENT_SECRET = "<client secret>"
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy.ps1
+   ```
+
+   The deploy also lets CloudFront pass Google's `code`, `state` and `error` to the API and gives the Lambda the permissions to create or confirm accounts in the resident pool. Later deploys keep both values without setting them again.
+3. Build the website with `NEXT_PUBLIC_GOOGLE_SIGN_IN=1` to show the button. For GitHub deployments, set the repository Actions variable `NEXT_PUBLIC_GOOGLE_SIGN_IN` to `1` after checking the callback. Without that value the frontend hides the button.
+4. To switch it off, deploy with `GoogleClientId` empty or rebuild the website without the variable.
+
+Use the deployed [privacy policy](https://d3b0vix8fuzkad.cloudfront.net/privacy) in Google’s consent configuration before publishing.
+
 ## Storage and permissions
 
 * Joining again, or **Resend code**, with an address that already finished sign-up sends a password reset code instead of a sign-up code. Cognito would otherwise send a sign-up code that it then refuses for a confirmed account. Entering that code on the join form sets the new password and signs out other devices. The reply is the same for every address, so the form doesn't reveal which ones are registered. The Lambda reads the account status with `AdminGetUser` to choose the code.
 * Amazon Cognito Lite manages credentials in separate resident and officer pools. It holds the resident’s first name, phone number, email and section. Registration starts with a random password that the app discards. Only after Cognito accepts the code does the server set the password chosen by the email owner. This permission is scoped to the resident pool.
-* The browser receives a secure, HTTP-only, same-site session cookie. Lambda looks up its digest in DynamoDB and checks expiry and role for each private request. Session records contain a role and, for residents, the first name and section. Residents stay signed in for 30 days on each device, so a refresh or a return visit keeps them signed in. Signing in on a phone doesn't sign out a laptop. Logout ends that device's session. Completing password recovery writes a revocation time that ends every earlier resident session. Officer sessions last 12 hours on each device, so several officers can share the council account without signing each other out. Applicant sessions last 15 minutes and keep one active login.
+* The browser receives a secure, HTTP-only, same-site session cookie. Lambda looks up its digest in DynamoDB and checks expiry and role for each private request. Session records contain a role and, for residents, the first name and section. Residents stay signed in for 30 days on each device, so a refresh or a return visit keeps them signed in. Signing in on a phone doesn't sign out a laptop. Logout ends that device's session. Completing password recovery writes a revocation time that ends every earlier resident session. Officer sessions last one hour on each device, and several officers can share the council account without signing each other out. Officer passwords need at least 15 characters; one set under the older six-character rule keeps working until an administrator sets a new one. Applicant sessions last 15 minutes and keep one active login.
 * The separate feedback table holds counts and forms. The server supplies the section from the signed-in profile. Contact fields and account IDs stay out of the form. Pattern checks remove common identifiers from comments, but people can still identify themselves in free text. Do not include names or addresses.
 * The browser uses same-origin `/api/*` routes. CloudFront disables API caching and adds the origin key. Lambda checks methods, request sizes, JSON content type, origin and permissions in [entry.py](../backend/chat/entry.py). A URL, a form field or browser storage cannot grant an officer session.
 

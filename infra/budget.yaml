@@ -39,6 +39,11 @@ Resources:
         BudgetLimit:
           Amount: !Ref MonthlyBudgetUsd
           Unit: USD
+        # AWS counts credits and refunds against the cost unless told otherwise. With them in, usage the USD 20
+        # credit pays for shows as zero spend and no alert fires until the credit has run out.
+        CostTypes:
+          IncludeCredit: false
+          IncludeRefund: false
       NotificationsWithSubscribers:
         - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE}
           Subscribers:

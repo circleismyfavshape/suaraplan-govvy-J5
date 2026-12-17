@@ -108,7 +108,7 @@ These are the promises the product makes. The UI states them, so the code must k
 | Captions, page labels, PDF pages, map images | Read from the council's PDF by `scripts/build_catalogue.py`, which checks the file's SHA-1 before using it. Never edited by hand. |
 | Road items, costs and phases (B1.3, B1.5) | Hand-verified against the PDF; `backend/chat/proposals.json` is a byte-for-byte copy of the original evidence file. |
 | 3D map shapes | OpenStreetMap data through Nominatim (`scripts/build_geo.py`). Only places the plan names are drawn. Station areas are 400 m and 800 m circles, as in map H1.2. B1.5's new routes are not drawn because they don't exist yet. |
-| Which map fits | Chosen by Claude Haiku 5.5 (Amazon Nova 2 Lite as fallback), then validated in code against the allowed outcomes and the 18 map IDs. |
+| Which map fits | Chosen by Claude Haiku 5.5 (Claude Haiku 4.5 as fallback), then validated in code against the allowed outcomes and the 18 map IDs. |
 | Plain-English explanations | Written by the model from that one map's checked entry. A line is kept only if every number, road number, item code, cost and year in it appears in that entry. These are pattern checks: they catch the phrasings we have seen, not every possible one. |
 | Topic of feedback | Picked from the resident's words by the model, from a fixed list of 12 topics. The words are never logged. |
 | Feedback forms | What residents sent from the live site, with personal numbers removed by pattern checks. They catch phone numbers, MyKad numbers, emails and long digit runs, not a name someone types into their own words. |
@@ -125,7 +125,7 @@ flowchart LR
     CF -->|/api/*| AG[Amazon API Gateway<br/>origin key + usage plan]
     L <-->|accounts| ID[Amazon Cognito]
     AG --> L[AWS Lambda<br/>Python 3.13]
-    L -->|Converse API, tool use| B[Amazon Bedrock<br/>Claude Haiku 5.5, fallback Nova 2 Lite]
+    L -->|Converse API, tool use| B[Amazon Bedrock<br/>Claude Haiku 5.5, fallback Claude Haiku 4.5]
     L --> C[(Checked catalogue<br/>figures.json, proposals.json)]
     L <-->|sessions and limits| S[(DynamoDB sessions)]
     L <-->|counts and feedback| D[(DynamoDB forms)]
@@ -180,7 +180,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 
 | Service | What it does here |
 | --- | --- |
-| Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Amazon Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
+| Amazon Bedrock | Runs Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`, a global cross-Region inference profile), with Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) as the fallback, through the Converse API with tool use: the classifier, the explainer, the topic tagger and the council briefing. |
 | Amazon Bedrock Guardrails | One guardrail (`ChatGuardrail`) on every model call: it checks the resident's message going in and the model's answer coming out for hate, sexual content, insults, violence, misconduct and prompt attacks. A blocked message gets a short bilingual reply and nothing from the model. The Lambda makes no model call without it. |
 | AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
 | Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan targets 5 requests per second, a burst of 10 and 10,000 per day. |
@@ -190,7 +190,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | Amazon S3 and CloudFront | A private bucket holds the static site, plan data and map images; CloudFront serves it over HTTPS through Origin Access Control. |
 | AWS SAM and CloudFormation | `infra/accounts.yaml` defines accounts and sessions. `infra/template.yaml` defines the app. `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |
 | AWS IAM | Lambda uses scoped permissions for Cognito, DynamoDB, Bedrock, guardrails and Transcribe. GitHub Actions uses OIDC. Developers use IAM Identity Center. |
-| Amazon CloudWatch Logs | Lambda logs, kept for 14 days. They record outcomes, never resident messages. |
+| Amazon CloudWatch Logs | Lambda logs, kept for 7 days. They record outcomes, never resident messages. |
 
 ### Website
 
@@ -344,7 +344,7 @@ The upload order is deliberate: new assets first, then every page whatever its s
 
 #### Alerts
 
-The stack emails the team when the chat Lambda reports an error (a CloudWatch alarm sending to an SNS topic) and, through a separate stack, when the month's cost passes 50% or 75% of USD 20 or is forecast to pass it (an AWS Budget, `infra/budget.yaml`, deployed in `us-east-1` because Budgets is not available in `ap-southeast-5`). Set the addresses in the shell before a full deploy; they are never stored in the repository:
+The stack emails the team through an SNS topic from two CloudWatch alarms. The first fires when the chat Lambda crashes or times out. The second counts `[ERROR]` lines in its log, because the Lambda catches most failures and answers with a clear message, which the first alarm never sees: a model that cannot answer, a table that cannot be read, or a main model that is refused while the fallback answers. A separate stack emails when the month's cost passes 50% or 75% of USD 20 or is forecast to pass it (an AWS Budget, `infra/budget.yaml`, deployed in `us-east-1` because Budgets is not available in `ap-southeast-5`). The budget leaves credits out, so usage paid by the credit still counts. Set the addresses in the shell before a full deploy; they are never stored in the repository:
 
 ```powershell
 $env:ALERT_EMAILS = "one@example.com,two@example.com"   # up to five, comma-separated
@@ -356,14 +356,18 @@ After the first deploy each person must click **Confirm subscription** in the em
 
 #### Rolling back
 
-The deployed stack is whatever `infra/template.yaml` and `backend/chat/` held at the last deploy, so rolling back means redeploying an earlier commit.
+The team’s selected rollback release is [`deployed-baseline-20261217`](https://github.com/circleismyfavshape/suaraplan-govvy-J5/tree/deployed-baseline-20261217), commit `9dbb06a`. The Lambda source package matched that commit, and the [frontend deployment succeeded](https://github.com/circleismyfavshape/suaraplan-govvy-J5/actions/runs/49995023856).
 
-1. After a deploy you have checked, tag it: `git tag known-good-YYYYMMDD` (use the deploy date).
-2. To go back, check out that tag in a clean working tree: `git checkout known-good-YYYYMMDD`.
-3. Run the full deploy (`scripts/deploy.ps1`). CloudFormation restores the tagged resources, the Lambda code and the website files.
-4. Return to your branch with `git checkout checklist` (or `main`).
+1. Check out `deployed-baseline-20261217` in a clean worktree and verify the sandbox account.
+2. From that worktree, run the full deploy with both model IDs specified. The tag predates the Haiku fallback change.
 
-Resources defined in the template come back with the tag. A change made by hand in the AWS console does not, so make changes in the template. The DynamoDB counts table is not restored by a rollback: it holds only counts, and stays as it is.
+   ```powershell
+   ./scripts/deploy.ps1 -ModelId global.anthropic.claude-haiku-5-5 -FallbackModelId global.anthropic.claude-haiku-4-5-20251001-v1:0 -WaitForInvalidation
+   ```
+
+3. Check sign-in, a resident question with its source page, and the officer view. Capture those results before tagging a newer rollback release.
+
+The application deploy restores the website and chat stack. The separate accounts and budget stacks and existing database records stay in place. Coordinate the rollback with the team so the frontend workflow cannot overwrite it during verification.
 
 #### Sandbox credentials
 
@@ -371,7 +375,7 @@ The deploy uses temporary IAM Identity Center sign-in (`aws sso login --profile 
 
 #### Model
 
-Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's own rules most closely in our five-input test and answers in about a second. Fallback: `global.amazon.nova-2-lite-v1:0`, used once when the main model is busy, slow or failing after its retries. Set by the `ModelId` and `FallbackModelId` parameters in `infra/template.yaml`, passed by `scripts/deploy.ps1`. Test results and limits: [docs/model-choice.md](docs/model-choice.md).
+Model: `global.anthropic.claude-haiku-5-5`. Why: it followed the classifier's own rules most closely in our five-input test and answers in about a second. Fallback: `global.anthropic.claude-haiku-4-5-20251001-v1:0`, used once when the main model is busy, slow or failing after its retries. Set by the `ModelId` and `FallbackModelId` parameters in `infra/template.yaml`, passed by `scripts/deploy.ps1`. Test results and limits: [docs/model-choice.md](docs/model-choice.md).
 
 ### Rebuilding the data
 

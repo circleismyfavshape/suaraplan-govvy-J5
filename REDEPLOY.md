@@ -21,7 +21,7 @@ The [original Kiro prompt](kiro-prompts/2-deploy.md) records the initial setup.
 | Frontend bucket | my-partyrock-app-app-frontendbucket-0szeeof6ud7g |
 | CloudFront distribution | E1HOCKGQI23LD6 |
 | API key ID | Read the current `ApiKeyId` stack output. |
-| Bedrock model | global.amazon.nova-2-lite-v1:0 |
+| Bedrock model | Set by the `ModelId` parameter: `global.anthropic.claude-haiku-5-5`, with `global.anthropic.claude-haiku-4-5-20251001-v1:0` as the fallback. [Check what is live](#model). |
 
 The website address, API address, bucket, distribution and key ID all change in a new sandbox. Read them from the stack outputs.
 
@@ -38,9 +38,20 @@ Set `role-to-assume` in the workflow to the `GitHubFrontendDeployRoleArn` stack 
 
 ## Model
 
-Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) is the template default, but this sandbox refuses it with "Model use case details have not been submitted". To use it, submit the one-time form in the Bedrock console (Model catalog → Claude Haiku 4.5), wait up to 15 minutes, then deploy without the `--parameter-overrides` line and rerun the live tests. Until then the app runs on Nova 2 Lite.
+The main model is Claude Haiku 5.5 (`global.anthropic.claude-haiku-5-5`) and the fallback is Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`). They are the `ModelId` and `FallbackModelId` parameters of `infra/template.yaml`. [docs/model-choice.md](docs/model-choice.md) records why.
 
-`sam deploy` keeps the previous value of a parameter it is not given, so always pass `ModelId` explicitly.
+`sam deploy` keeps the previous value of a parameter it is not given, so always pass both. `scripts/deploy.ps1` does, and reads them from the `MODEL_ID` and `FALLBACK_MODEL_ID` environment variables when those are set. Verify both environment overrides before deploying.
+
+When the main model fails, the Lambda answers with the fallback. The site keeps working, so a main model that is refused on every request is easy to miss. After changing the model, check both of these:
+
+```
+aws lambda get-function-configuration --function-name my-partyrock-app-app-chat --profile sandbox --region ap-southeast-5 --query "Environment.Variables.[MODEL_ID,FALLBACK_MODEL_ID]"
+aws logs filter-log-events --log-group-name /aws/lambda/my-partyrock-app-app-chat --filter-pattern '"Main model failed"' --profile sandbox --region ap-southeast-5 --max-items 5 --query "events[].message"
+```
+
+The first shows the model IDs the Lambda runs with. The second lists requests the fallback answered and why. A reason such as `AccessDeniedException` or `ValidationException` means the main model call was refused: it is logged as an error and sets off the `my-partyrock-app-app-logged-errors` alarm. `ThrottlingException` or a timeout means the model was busy, which is logged as a warning.
+
+Anthropic models can be refused with "Model use case details have not been submitted". Submit the one-time form in the Bedrock console (Model catalog, then the model), wait up to 15 minutes, then run the model check below.
 
 ## Local deployments
 
@@ -49,20 +60,20 @@ Use the [AWS CLI instructions](AGENTS.md#aws-cli) to sign in and verify the loca
 Model check (`hi.json` holds `[{"role":"user","content":[{"text":"hi"}]}]`):
 
 ```
+aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.anthropic.claude-haiku-5-5 --messages file://hi.json --inference-config maxTokens=20
 aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.anthropic.claude-haiku-4-5-20251001-v1:0 --messages file://hi.json --inference-config maxTokens=20
-aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.amazon.nova-2-lite-v1:0 --messages file://hi.json --inference-config maxTokens=20
 ```
 
 Validate and deploy (no `sam build`):
 
 ```
 sam validate --lint --template infra/template.yaml --region ap-southeast-5 --profile sandbox
-sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.amazon.nova-2-lite-v1:0
+sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.anthropic.claude-haiku-5-5 FallbackModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0
 ```
 
 [Account access](docs/accounts.md) covers the separate authentication stack. For an existing stack, preserve the previous `OriginKey` and `SiteOrigin` parameters. The key must never be written to browser configuration or echoed during deployment.
 
-Run `bun run check` and `bun run build:static` locally. For an authenticated release, check the sign-in, demo and logout journeys described in the account notes. Older acceptance scripts that call unprotected endpoints directly are for the legacy local adapter only.
+Run `bun run check` and `bun run build:static` locally. For an authenticated release, check the sign-in, resident and officer journeys described in the account notes. Older acceptance scripts that call unprotected endpoints directly are for the legacy local adapter only.
 
 Deploy from `main` only, after the change is merged. `scripts/deploy.ps1` uploads whatever is in the folder, so a deploy from an unmerged branch leaves the live site ahead of GitHub.
 
