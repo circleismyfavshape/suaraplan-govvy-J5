@@ -4,27 +4,23 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, GraduationCap, LogOut, ShieldCheck } from "lucide-react";
 import { BrandMark } from "../brand-mark";
-import { profileStore, useProfile } from "./profile";
+import { signOut, useProfile } from "./profile";
 import { Practice, openPractice } from "./practice";
 import styles from "./shell.module.css";
 
-/** Only verified residents use the app. Anyone else goes to the join flow; nothing renders until the browser has been read. */
 export function ResidentShell({ children }: { children: ReactNode }) {
   const profile = useProfile();
-  useEffect(() => {
-    if (profile === null) window.location.replace("/join");
-  }, [profile]);
   if (!profile) return <div className={styles.loading} aria-busy="true"><BrandMark size={28} /></div>;
   return (
     <>
-      <ResidentHeader name={profile.firstName} section={profile.section} />
+      <ResidentHeader name={profile.firstName} section={profile.section} demo={profile.role === "demo"} />
       {children}
       <Practice />
     </>
   );
 }
 
-function ResidentHeader({ name, section }: { name: string; section: string }) {
+function ResidentHeader({ name, section, demo }: { name: string; section: string; demo: boolean }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -56,10 +52,10 @@ function ResidentHeader({ name, section }: { name: string; section: string }) {
             {open && (
               <motion.div role="menu" className={styles.menu} initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.16 }}>
-                <p className={styles.menuHead}><ShieldCheck size={16} aria-hidden="true" /> Verified resident of {section}</p>
+                <p className={styles.menuHead}><ShieldCheck size={16} aria-hidden="true" /> {demo ? "Demo account" : "Email verified"} · {section}</p>
                 <button role="menuitem" type="button" onClick={() => { setOpen(false); openPractice(); }}><GraduationCap size={16} aria-hidden="true" /> Practice run</button>
-                <button role="menuitem" type="button" onClick={() => { profileStore.signOut(); window.location.assign("/"); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
-                <p className={styles.menuNote}>Demo account, kept only in this browser.</p>
+                <button role="menuitem" type="button" onClick={signOut}><LogOut size={16} aria-hidden="true" /> Sign out</button>
+                <p className={styles.menuNote}>{demo ? "Practice only. Feedback stays out of council records." : "Your contact details stay separate from feedback."}</p>
               </motion.div>
             )}
           </AnimatePresence>

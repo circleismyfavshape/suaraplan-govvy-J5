@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, FileText, LayoutDashboard, Map, MessageSquareText, Printer, RotateCcw } from "lucide-react";
-import { getBriefing, getPulse, resetDemo } from "@/app/lib/api";
+import { ArrowUpRight, FileText, LayoutDashboard, Map, MessageSquareText, Printer, LogOut } from "lucide-react";
+import { getBriefing, getPulse } from "@/app/lib/api";
 import type { Briefing, FeedbackForm, Language, Pulse } from "@/app/lib/plan";
 import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { signOut } from "../resident/profile";
 import { BrandMark } from "../brand-mark";
 import { LinkButton } from "../link-button";
 import { figures, planDocument } from "../plan-records";
@@ -69,9 +70,9 @@ function useRoute() {
 
 type Source = "loading" | "live" | "counts" | "sample" | "preview";
 
-// An isolated development preview leaves the local demo free for testing real submissions.
+// An isolated preview leaves the local demo free for testing real submissions.
 function previewSamples() {
-  return process.env.NODE_ENV === "development" && new URLSearchParams(location.search).get("sample") === "1";
+  return new URLSearchParams(location.search).get("sample") === "1";
 }
 const REFRESH_MS = 15000;
 
@@ -81,7 +82,7 @@ const REFRESH_MS = 15000;
  * fails the counts are tried alone, with template sentences. Once live data has loaded, a failed refresh keeps it;
  * if nothing live ever loads, clearly labelled sample data keeps the layout readable.
  */
-function useCouncilData(language: Language, version: number) {
+function useCouncilData(language: Language) {
   const [data, setData] = useState<{ pulse?: Pulse; briefing?: Briefing; source: Source; at: number; stale?: boolean }>({ source: "loading", at: 0 });
   const [tick, setTick] = useState(0);
   const live = useRef(false);
@@ -127,7 +128,7 @@ function useCouncilData(language: Language, version: number) {
         );
       });
     return () => controller.abort();
-  }, [language, version, tick]);
+  }, [language, tick]);
   return data;
 }
 
@@ -142,9 +143,8 @@ function useArrivals(forms: FeedbackForm[], source: Source) {
 
 export function CouncilApp() {
   const [language, setLanguage] = useState<Language>("en");
-  const [version, setVersion] = useState(0);
   const { current, open, openMap, filters } = useRoute();
-  const data = useCouncilData(language, version);
+  const data = useCouncilData(language);
   const { pulse, source, at, stale } = data;
   const briefing = data.briefing?.language === language ? data.briefing : undefined;
   const issues = useMemo(() => pulse ? buildIssues(pulse, briefing, language) : [], [pulse, briefing, language]);
@@ -153,11 +153,6 @@ export function CouncilApp() {
   const sample = source === "sample" || source === "preview";
   const props: PageProps | undefined = pulse && { issues, forms, pulse, briefing, language, openMap, sample, fresh };
 
-  async function reset() {
-    await resetDemo();
-    location.hash = "/summary";
-    setVersion(v => v + 1);
-  }
 
   return (
     <div className={styles.app}>
@@ -179,7 +174,7 @@ export function CouncilApp() {
         </nav>
         <div className={styles.railFoot}>
           <p>Consultation closed on 27 Oct 2025. This demo uses the historical plan.</p>
-          {pulse && !sample && <ResetDemo onReset={reset} />}
+          {source !== "preview" && <button className={styles.signOut} type="button" onClick={signOut}><LogOut size={15} /> Sign out</button>}
         </div>
       </aside>
 
@@ -190,7 +185,7 @@ export function CouncilApp() {
             <p className={styles.status} data-stale={stale || sample}>
               {sample && "Sample data · "}
               {source === "preview" ? (
-                <a className={styles.link} href="/council">Exit preview</a>
+                <a className={styles.link} href="/sign-in?role=officer">Exit preview</a>
               ) : (
                 <span>{stale && "Refresh failed · "}{at ? `Updated ${clock(at)}` : "Loading feedback…"}</span>
               )}
@@ -219,35 +214,5 @@ export function CouncilApp() {
 
       {open && props && <MapPanel key={open} {...props} id={open} onClose={() => openMap()} />}
     </div>
-  );
-}
-
-/** Deletes every question count and feedback form, for everyone, so a demo starts clean. Asks first. */
-function ResetDemo({ onReset }: { onReset: () => Promise<void> }) {
-  const [state, setState] = useState<"idle" | "asking" | "working" | "done" | "failed">("idle");
-  useEffect(() => {
-    if (state !== "done" && state !== "failed") return;
-    const timer = setTimeout(() => setState("idle"), 3000);
-    return () => clearTimeout(timer);
-  }, [state]);
-  if (state === "asking" || state === "working") {
-    return (
-      <div className={styles.reset} role="group" aria-label="Reset demo">
-        <p>Delete every question count and piece of feedback, for everyone? This can&apos;t be undone.</p>
-        <div>
-          <button type="button" className={styles.resetYes} disabled={state === "working"}
-            onClick={() => (setState("working"), onReset().then(() => setState("done"), () => setState("failed")))}>
-            {state === "working" ? "Deleting..." : "Delete everything"}
-          </button>
-          <button type="button" className={styles.resetNo} disabled={state === "working"} onClick={() => setState("idle")}>Cancel</button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <button type="button" className={styles.resetButton} onClick={() => setState("asking")}>
-      <RotateCcw size={14} />
-      {state === "done" ? "Demo reset" : state === "failed" ? "Reset failed, try again" : "Reset demo"}
-    </button>
   );
 }

@@ -6,7 +6,7 @@ import { ArrowLeft, Check, Mic, X } from "lucide-react";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { BrandMark } from "../brand-mark";
 import { figure, imageUrl, themes } from "../plan-records";
-import { profileStore, useProfile } from "./profile";
+import { useProfile } from "./profile";
 import styles from "./practice.module.css";
 
 /*
@@ -70,13 +70,12 @@ export function Practice() {
   }, []);
   // Straight after sign-up, or until the resident has seen it once.
   useEffect(() => {
-    if (profile && (!profile.practiced || new URLSearchParams(location.search).has("welcome"))) setOpen(true);
+    if (profile && new URLSearchParams(location.search).has("welcome")) setOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.firstName]);
 
   const close = useCallback(() => {
     setOpen(false);
-    profileStore.update({ practiced: true });
     if (location.search.includes("welcome")) history.replaceState(null, "", location.pathname + location.hash);
   }, []);
   const go = useCallback((to: number) => {

@@ -5,18 +5,18 @@ import { useProfile } from "@/components/suaraplan/resident/profile";
 /** The signed-in resident's starting point: a greeting, the ask box, and the maps for their own section first. */
 export function Hero({ send, browse }: { send: Send; browse: Browse }) {
   const profile = useProfile();
-  const section = profile?.section ?? "Seksyen 19";
+  const section = profile?.section === "Other" ? "the plan area" : profile?.section ?? "Seksyen 19";
   const mine = plan.figures.filter((f) => f.area === section);
   const shared = plan.figures.filter((f) => f.area.startsWith("Kawasan"));
   return (
     <header className="r-hero" id="top">
       <div className="wrap">
         <p className="r-hello">
-          Selamat datang{profile ? `, ${profile.firstName}` : ""}. <span>Verified resident of {section}</span>
+          Selamat datang{profile ? `, ${profile.firstName}` : ""}. <span>{profile?.role === "demo" ? "Demo" : "Email verified"} · {section}</span>
         </p>
         <h1>What&apos;s planned for {section}?</h1>
         <p className="lede">
-          MBPJ&apos;s draft plan has {mine.length} maps for {section} and {shared.length} for the whole area. Ask about anything in it, in BM or
+          {profile?.section === "Other" ? "Explore all 18 proposal maps." : `MBPJ’s draft plan has ${mine.length} maps for ${section} and ${shared.length} for the whole area.`} Ask about anything in it, in BM or
           English, and you&apos;ll get the council&apos;s own map and page.
         </p>
         <form

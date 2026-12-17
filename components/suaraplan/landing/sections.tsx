@@ -166,7 +166,7 @@ function PrivacyCard() {
     <div ref={ref} className={styles.card}>
       <header>
         <h3>The council hears you, never who you are.</h3>
-        <p>Your name, MyKad, phone and address stay with you.</p>
+        <p>Your contact details stay separate from your feedback.</p>
       </header>
       <p className={styles.redact} aria-label="A resident's feedback reaches the council without their name or phone number.">
         {SPOKEN.map((word, index) => (
@@ -216,7 +216,7 @@ function FollowUpCard() {
 export function ResidentBento() {
   return (
     <section id="residents" className={styles.section} aria-labelledby="residents-title">
-      <Head id="residents-title" title="Made for the people who live there." lede="Residents sign in once with their MyKad. After that, no forms and no planning words." />
+      <Head id="residents-title" title="Made for the people who live there." lede="Verify your email once, then ask about the plan in everyday language." />
       <div className={styles.bento}>
         <LanguageCard />
         <VoiceCard />
@@ -364,7 +364,7 @@ export function Closing() {
           <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
           <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
         </div>
-        <p className={styles.small}>Free for residents of Seksyen 19, 51 and 51A, who sign in once with their MyKad. A historical example: the consultation closed on 27 October 2025.</p>
+        <p className={styles.small}>Anyone can join with a verified email or try the demo. A historical example: the consultation closed on 27 October 2025.</p>
       </div>
     </section>
   );

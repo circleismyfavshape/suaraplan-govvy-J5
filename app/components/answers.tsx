@@ -293,7 +293,9 @@ export function Feedback({ card, language, concern }: Draft) {
     if (!stance || !ready) return;
     setState("sending");
     try {
-      const sent = await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim(), section: profile?.section });
+      const sent = profile?.role === "demo"
+        ? { recorded: false, tag: null, tag_label: null }
+        : await sendFeedback({ proposal_id: card.id, stance, language, statement: statement.trim() });
       setResult(sent);
       setState("sent");
     } catch {
@@ -348,7 +350,7 @@ export function Feedback({ card, language, concern }: Draft) {
       ) : (
         <div className="draft-actions">
           <button className="button primary" type="submit" disabled={!ready || state === "sending"}>
-            {state === "sending" ? t.sending : t.send}
+            {state === "sending" ? t.sending : profile?.role === "demo" ? (language === "ms" ? "Cuba hantar (demo)" : "Practice sending (demo)") : t.send}
           </button>
           <button
             className="link-button"

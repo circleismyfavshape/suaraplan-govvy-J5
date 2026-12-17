@@ -41,7 +41,7 @@ export default function LandingPage() {
         brand={{ name: "SuaraPlan", href: "/", mark: <BrandMark /> }}
         links={[
           { label: "Join as a resident", href: "/join" },
-          { label: "Resident sign-in", href: "/ask" },
+          { label: "Resident sign-in", href: "/sign-in" },
           { label: "Council view", href: "/council" },
           { label: "Read the draft plan", href: planDocument.pdf, external: true },
         ]}

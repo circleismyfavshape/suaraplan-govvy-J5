@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SuaraPlan account directories and short-lived sessions. No SMS, paid threat protection or SES identity.
+Resources:
+  Residents:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: suaraplan-residents
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AutoVerifiedAttributes: [email]
+      EmailConfiguration: {EmailSendingAccount: COGNITO_DEFAULT}
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Verify your SuaraPlan email
+        EmailMessage: 'Your SuaraPlan verification code is {####}. Only enter it on SuaraPlan. If you did not request a code, ignore this email.'
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Priority: 1, Name: verified_email}]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 15
+          RequireUppercase: false
+          RequireLowercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+      Schema:
+        - Name: section
+          AttributeDataType: String
+          Mutable: true
+          StringAttributeConstraints: {MaxLength: '24'}
+  Officers:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: suaraplan-council
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 20
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+  ResidentClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Residents
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      WriteAttributes: [email, given_name, phone_number, 'custom:section']
+      ReadAttributes: [email, email_verified, given_name, phone_number, 'custom:section']
+  OfficerClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Officers
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ReadAttributes: [email]
+  Sessions:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: {ReadCapacityUnits: 8, WriteCapacityUnits: 10}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+Outputs:
+  ResidentPool:
+    Value: !Ref Residents
+    Export: {Name: SuaraPlan-ResidentPool}
+  OfficerPool:
+    Value: !Ref Officers
+    Export: {Name: SuaraPlan-OfficerPool}
+  ResidentClient:
+    Value: !Ref ResidentClient
+    Export: {Name: SuaraPlan-ResidentClient}
+  OfficerClient:
+    Value: !Ref OfficerClient
+    Export: {Name: SuaraPlan-OfficerClient}
+  Sessions:
+    Value: !Ref Sessions
+    Export: {Name: SuaraPlan-Sessions}

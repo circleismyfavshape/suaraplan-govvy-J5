@@ -86,12 +86,8 @@
   font-size: var(--text-xs);
 }
 .railFoot { margin-top: auto; }
-.resetButton { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
-.resetButton:hover { color: var(--danger); }
-.reset { margin-top: var(--space-3); color: var(--foreground); }
-.reset div { display: flex; gap: var(--space-3); margin-top: var(--space-2); }
-.resetYes, .resetNo { font-weight: 600; min-height: var(--control-height-sm); }
-.resetYes { color: var(--danger); }
+.signOut { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+.signOut:hover { color: var(--danger); }
 
 .work { width: 100%; max-width: 1320px; padding: var(--space-8) clamp(24px, 3vw, 56px) var(--space-16); margin: 0 auto; min-width: 0; }
 .top { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }

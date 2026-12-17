@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   HTMLElement.prototype.scrollIntoView = vi.fn();
   network.mockImplementation(async (url) =>
-    url === "/pulse"
+    url === "/api/pulse"
       ? Response.json({ matched: 0, outside: 0, figures: [] })
       : Response.json(answer),
   );
@@ -40,7 +40,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   network.mockReset();
-  delete window.APP_CONFIG;
 });
 
 it("shows the checked pages and opens a local map without sending a question", () => {
@@ -56,7 +55,7 @@ it("shows the checked pages and opens a local map without sending a question", (
   fireEvent.click(screen.getByText(/give feedback on this map/));
   expect((screen.getByLabelText(/Your feedback, in your own words/) as HTMLTextAreaElement).value).toBe("");
   expect((screen.getByText("Send to the council") as HTMLButtonElement).disabled).toBe(true);
-  expect(network.mock.calls.filter(([url]) => url === "/chat")).toHaveLength(0);
+  expect(network.mock.calls.filter(([url]) => url === "/api/chat")).toHaveLength(0);
   fireEvent.click(screen.getByText(/Start over/));
   expect(container.querySelector(".sheet, #draft, .hit")).toBeNull();
 });
@@ -76,13 +75,12 @@ it("lets a resident retry without duplicating their question, then edit a local 
   expect((draft as HTMLTextAreaElement).value).toBe("My revised question");
   expect(
     network.mock.calls
-      .filter(([url]) => url === "/chat")
+      .filter(([url]) => url === "/api/chat")
       .map(([, init]) => JSON.parse(String(init?.body))),
   ).toEqual(Array(2).fill({ messages: [{ role: "user", content: question }] }));
 });
 
 it("keeps only the latest ten roles and texts on the wire in static mode", async () => {
-  window.APP_CONFIG = { apiUrl: "https://example.test/prod/", apiKey: "usage-plan" };
   const messages: Message[] = Array.from({ length: 13 }, (_, i) => ({
     role: i % 2 ? "assistant" : "user",
     content: String(i),
@@ -91,8 +89,8 @@ it("keeps only the latest ten roles and texts on the wire in static mode", async
   }));
   await ask(messages);
   const [url, options] = network.mock.calls[0];
-  expect(url).toBe("https://example.test/prod/chat");
-  expect(new Headers(options?.headers).get("x-api-key")).toBe("usage-plan");
+  expect(url).toBe("/api/chat");
+  expect(new Headers(options?.headers).get("x-api-key")).toBeNull();
   expect(JSON.parse(String(options?.body)).messages).toEqual(
     messages.slice(3).map(({ role, content }) => ({ role, content })),
   );
@@ -134,7 +132,7 @@ it("offers a retry if the upstream reply is incomplete", async () => {
   expect(screen.getByText("Try again")).toBeTruthy();
 });
 
-it("sends feedback with the section only, then shows the reference", async () => {
+it("ignores legacy browser profile data and lets the server supply the feedback section", async () => {
   localStorage.setItem(
     "suaraplan.resident.v1",
     JSON.stringify({ firstName: "Aisyah", section: "Seksyen 51A", verifiedAt: 1, practiced: true }),
@@ -149,13 +147,12 @@ it("sends feedback with the section only, then shows the reference", async () =>
   );
   fireEvent.click(screen.getByText("Send to the council"));
   expect(await screen.findByText("SP-1A2B3C")).toBeTruthy();
-  const [, init] = network.mock.calls.find(([url]) => url === "/feedback")!;
+  const [, init] = network.mock.calls.find(([url]) => url === "/api/feedback")!;
   expect(JSON.parse(String(init?.body))).toEqual({
     proposal_id: map.id,
     stance: "concern",
     language: "en",
     statement: "Too much traffic",
-    section: "Seksyen 51A",
   });
   localStorage.clear();
 });

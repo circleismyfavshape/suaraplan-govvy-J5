@@ -1,26 +1,22 @@
 import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
 
-declare global {
-  interface Window {
-    // Generated only for the standalone S3 export.
-    APP_CONFIG?: { apiUrl: string; apiKey: string };
-  }
-}
+type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
+  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "demo";
 
-type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "reset";
+export class SessionExpired extends Error {}
 
-async function request<T>(
+export async function request<T>(
   endpoint: Endpoint,
   payload?: unknown,
   signal?: AbortSignal,
   query = "",
 ): Promise<T> {
-  const config = window.APP_CONFIG;
-  const base = config?.apiUrl.replace(/\/+$/, "") ?? "";
   const headers = new Headers();
-  if (config?.apiKey) headers.set("x-api-key", config.apiKey);
   if (payload) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${base}/${endpoint}${query}`, {
+  const response = await fetch(`/api/${endpoint}${query}`, {
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
     signal,
     headers,
     method: payload ? "POST" : "GET",
@@ -28,13 +24,18 @@ async function request<T>(
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
+    if (response.status === 401 && endpoint === "session") throw new SessionExpired();
+    if (response.status === 401 && endpoint !== "login" && endpoint !== "officer" && endpoint !== "session") {
+      window.dispatchEvent(new Event("suaraplan:expired"));
+      throw new Error("Please sign in again.");
+    }
     if (typeof data?.error === "string") throw new Error(data.error);
     if (response.status === 429)
       throw new Error(
         "SuaraPlan is busy, or this demo has reached its limit for today. Try again in a moment.",
       );
     if (response.status === 403)
-      throw new Error("The site's API key was refused. Reload the page and try again.");
+      throw new Error("Access denied. Sign in with the right account.");
     throw new Error(`The service had a problem (HTTP ${response.status}). Try again in a moment.`);
   }
   if (
@@ -62,10 +63,7 @@ export const sendFeedback = (form: {
   stance: Stance;
   language: Language;
   statement: string;
-  section?: string;
 }) => request<FeedbackResult>("feedback", form);
-/** Deletes every count and feedback form, so the demo starts fresh. */
-export const resetDemo = () => request<{ removed: number }>("reset", {});
 export const getBriefing = (language: Language, signal?: AbortSignal) =>
   request<Briefing>("briefing", undefined, signal, `?lang=${language}`);
 /** A 60-second link for streaming voice to Amazon Transcribe, used when the browser has no speech recognition of its own. */

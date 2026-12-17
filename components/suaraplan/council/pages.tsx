@@ -158,7 +158,7 @@ export function ReportPage({ issues, pulse, briefing, language, sample }: PagePr
         <h3>About this data</h3>
         <p className={styles.quiet}>
           {briefing?.ai ? "AI helps summarise the counts. Map references and figures come from SuaraPlan's records. " : "Summary sentences are filled in from the counts. "}
-          Resident sign-up is simulated in this demo, so counts reflect activity only. Phone numbers, MyKad numbers and emails are removed from residents&apos; words before they are saved. Source plan: {planDocument.pdf}
+          Residents verify their email. Sections are self-reported. Counts reflect activity only. Phone numbers, MyKad numbers and emails are removed from residents&apos; words before they are saved. Source plan: {planDocument.pdf}
         </p>
       </article>
     </div>
