@@ -123,17 +123,22 @@ def upload(profile, data):
         raise
 
 
-def send_code(identity, email):
+def send_code(email):
     accounts.delivery_limit(email, approval=True)
-    _, args = accounts.client_args("activation", identity)
+    # Only the isolated activation pool uses this temporary credential. Never log or return it.
+    invitation = {
+        "UserPoolId": os.environ["ACTIVATION_POOL"],
+        "Username": email,
+        "TemporaryPassword": f"{secrets.randbelow(1_000_000):06d}",
+        "DesiredDeliveryMediums": ["EMAIL"],
+        "UserAttributes": [{"Name": "email", "Value": email}],
+    }
     try:
-        accounts.directory().sign_up(**args, Password="Aa1!" + secrets.token_urlsafe(32),
-                                     UserAttributes=[{"Name": "email", "Value": email}])
-        return
+        accounts.directory().admin_create_user(**invitation)
     except Exception as exc:
         if accounts.error_code(exc) != "UsernameExistsException":
             raise
-    accounts.directory().resend_confirmation_code(**args)
+        accounts.directory().admin_create_user(**invitation, MessageAction="RESEND")
 
 
 def activate(profile, code):
@@ -143,19 +148,22 @@ def activate(profile, code):
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
         raise Denied(400, accounts.INVALID_CODE)
     accounts.limit("activation", identity, 8, 900)
-    pool, args = accounts.client_args("activation", identity)
+    pool, args = accounts.client_args("activation", profile["email"])
     try:
-        accounts.directory().confirm_sign_up(**args, ConfirmationCode=code, ForceAliasCreation=False)
+        result = accounts.directory().admin_initiate_auth(
+            UserPoolId=pool, ClientId=args["ClientId"], AuthFlow="ADMIN_USER_PASSWORD_AUTH",
+            AuthParameters={"USERNAME": args["Username"], "PASSWORD": code, "SECRET_HASH": args["SecretHash"]},
+        )
     except Exception as exc:
-        # If a previous write failed after confirmation, Cognito remains the source of truth.
-        if accounts.error_code(exc) == "NotAuthorizedException":
-            user = accounts.directory().admin_get_user(UserPoolId=pool, Username=identity)
-            if user.get("UserStatus") != "CONFIRMED":
-                raise Denied(400, accounts.INVALID_CODE) from None
-        elif accounts.error_code(exc) in ("CodeMismatchException", "ExpiredCodeException", "UserNotFoundException"):
+        if accounts.error_code(exc) in ("NotAuthorizedException", "UserNotFoundException", "PasswordResetRequiredException"):
             raise Denied(400, accounts.INVALID_CODE) from None
-        else:
-            raise
+        if accounts.error_code(exc) in ("TooManyRequestsException", "TooManyFailedAttemptsException"):
+            raise Denied(429, "Too many attempts. Wait a few minutes before trying again.") from None
+        raise
+    # Cognito only issues this challenge for a valid temporary password. Discard the
+    # challenge session. The conditional state transition consumes the approval exactly once.
+    if result.get("ChallengeName") != "NEW_PASSWORD_REQUIRED":
+        raise Denied(400, accounts.INVALID_CODE)
     save({"id": identity, "state": "active"}, "#state = :approved", approved="approved")
 
 
@@ -168,7 +176,7 @@ def applicant(action, profile, data, headers, ip):
         if find(profile["id"]).get("state") != "approved":
             raise Denied(403, "Approval is required first.")
         accounts.limit("delivery-ip", ip, 6, 3600)
-        send_code(profile["id"], profile["email"])
+        send_code(profile["email"])
         return {"ok": True}, None
     activate(profile, data.get("code"))
     resident = {"role": "resident", "firstName": profile["firstName"], "section": profile["section"]}
@@ -228,7 +236,7 @@ def officer(action, data, owner, ip):
     if decision == "retry":
         return {"message": "The photo is no longer available. The resident can upload another when they sign in."}
     try:
-        send_code(identity, row["email"])
+        send_code(row["email"])
     except Exception:
         return {"message": "Approved. The email could not be sent. The resident can request a code at sign-in."}
     return {"message": "Approved. Cognito accepted the activation email."}

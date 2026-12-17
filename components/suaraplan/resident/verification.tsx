@@ -89,7 +89,8 @@ export function Verification({ result, demo, onReady, onExit }: Props) {
     setNotice("");
     try {
       await request("reissue", {});
-      setNotice("Check your inbox for a new approval code.");
+      setCode("");
+      setNotice("Check your inbox and use the latest six-digit code.");
     } catch {
       setError("Couldn’t send a code. Wait a minute, then try again or sign in again.");
     } finally {
@@ -121,9 +122,9 @@ export function Verification({ result, demo, onReady, onExit }: Props) {
         <span className={styles.bigIcon}><MailCheck size={28} /></span>
         <header className={styles.head}>
           <h1>MyKad approved</h1>
-          <p>Enter the six-digit code in your approval email to activate your account.</p>
+          <p>Enter the six digits from your latest approval email. If your old code contains letters, request a new one below.</p>
         </header>
-        <OtpInput label="Approval code" value={code} onChange={setCode} autoFocus />
+        <OtpInput label="Approval code" inputMode="numeric" value={code} onChange={setCode} autoFocus />
         <Button type="button" variant="ghost" disabled={busy} onClick={resend}>Send another code</Button>
       </> : <>
         <header className={styles.head}>

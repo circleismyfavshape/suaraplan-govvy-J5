@@ -72,3 +72,22 @@ it.each([
   expect(await screen.findByText(heading)).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it("clears the previous approval code on resend and keeps leading zeros", async () => {
+  vi.mocked(request).mockResolvedValueOnce({ next: "activate" }).mockResolvedValueOnce({ ok: true })
+    .mockRejectedValueOnce(new Error("Invalid approval code"));
+  render(<SignInPanel />);
+  fill(/Email address/, email);
+  fill(/^Password/, "test-password-only");
+  fireEvent.click(screen.getByText("Sign in"));
+  const first = await screen.findByLabelText(/Approval code, digit 1/);
+  expect(first.getAttribute("inputmode")).toBe("numeric");
+  fireEvent.paste(first, { clipboardData: { getData: () => "123456" } });
+  fireEvent.click(screen.getByText("Send another code"));
+  await screen.findByText(/Check your inbox and use the latest/);
+  expect((first as HTMLInputElement).value).toBe("");
+  fireEvent.paste(first, { clipboardData: { getData: () => "004201" } });
+  fireEvent.click(screen.getByText("Activate and sign in"));
+  await screen.findByText("Invalid approval code");
+  expect(request).toHaveBeenLastCalledWith("activate", { code: "004201" });
+});

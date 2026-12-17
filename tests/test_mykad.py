@@ -30,15 +30,16 @@ class ReviewTests(unittest.TestCase):
         self.auth = {"reviewKey": "private test key", "id": self.identity, "version": "one"}
         self.profile = {"role": "applicant", "id": self.identity, "firstName": "Sample",
                         "section": "Other", "email": self.row["email"]}
-        self.enterContext(patch.dict(os.environ, DOCUMENT_BUCKET="example", ALLOWED_ORIGIN="https://site.test",
+        self.enterContext(patch.dict(os.environ, DOCUMENT_BUCKET="example", ACTIVATION_POOL="activation", ALLOWED_ORIGIN="https://site.test",
                                      REVIEW_KEY_HASH=accounts.digest(self.auth["reviewKey"])))
         self.enterContext(patch.object(accounts, "limit"))
         self.db = self.enterContext(patch.object(mykad, "records")).return_value
         self.db.get_item.return_value = {"Item": self.row}
         self.files = self.enterContext(patch.object(mykad, "storage")).return_value
+        self.issue = mykad.send_code
         self.send = self.enterContext(patch.object(mykad, "send_code"))
         self.directory = self.enterContext(patch.object(accounts, "directory")).return_value
-        self.enterContext(patch.object(accounts, "client_args", return_value=("activation", {})))
+        self.enterContext(patch.object(accounts, "client_args", return_value=("activation", {"ClientId": "test", "Username": "approval-user", "SecretHash": "test"})))
 
     def post(self, role, route, data):
         payload = {"httpMethod": "POST", "path": "/api/" + route, "body": json.dumps(data),
@@ -91,7 +92,7 @@ class ReviewTests(unittest.TestCase):
         data = {**self.auth, "decision": "approved", "checked": True, "email": "different@example.test"}
         self.assertEqual(self.post("officer", "decision", data), 200)
         self.files.delete_object.assert_called_once_with(Bucket="example", Key="review/one")
-        self.send.assert_called_once_with(self.identity, self.row["email"])
+        self.send.assert_called_once_with(self.row["email"])
         outcome = self.db.put_item.call_args.kwargs["Item"]
         self.assertEqual(outcome["state"], "approved")
         self.assertFalse({"email", "name", "version"} & outcome.keys())
@@ -102,16 +103,44 @@ class ReviewTests(unittest.TestCase):
         self.send.assert_not_called()
         self.files.delete_object.assert_called_once()
 
+    def test_approval_and_resend_use_exactly_six_digits(self):
+        exists = Exception()
+        exists.response = {"Error": {"Code": "UsernameExistsException"}}
+        self.directory.admin_create_user.side_effect = [{}, exists, {}]
+        with patch.object(mykad.secrets, "randbelow", side_effect=[7, 999999]) as random:
+            self.issue(self.row["email"])
+            self.issue(self.row["email"])
+        random.assert_called_with(1_000_000)
+        first, _, resend = self.directory.admin_create_user.call_args_list
+        self.assertEqual(first.kwargs["TemporaryPassword"], "000007")
+        self.assertEqual(resend.kwargs["TemporaryPassword"], "999999")
+        self.assertEqual(resend.kwargs["MessageAction"], "RESEND")
+        self.assertEqual(first.kwargs["DesiredDeliveryMediums"], ["EMAIL"])
+        self.assertEqual(first.kwargs["UserPoolId"], "activation")
+        self.assertEqual(first.kwargs["Username"], self.row["email"])
+        self.assertEqual(first.kwargs["Username"], resend.kwargs["Username"])
+
+    def test_only_a_six_digit_temporary_credential_can_activate(self):
+        self.row["state"] = "approved"
+        for invalid in ("123abc", "12345", "1234567", "12 345", "１２３４５６", 123456, None):
+            self.assertEqual(self.post("applicant", "activate", {"code": invalid}), 400)
+        self.directory.admin_initiate_auth.assert_not_called()
+        self.directory.admin_initiate_auth.return_value = {"AuthenticationResult": {}}
+        self.assertEqual(self.post("applicant", "activate", {"code": "000007"}), 400)
+        self.assertEqual(self.directory.admin_initiate_auth.call_args.kwargs["AuthParameters"]["PASSWORD"], "000007")
+        self.db.put_item.assert_not_called()
+
     def test_activation_needs_approval_and_cognito_confirmation(self):
         self.assertEqual(self.post("applicant", "activate", {"code": "123456"}), 403)
-        self.directory.confirm_sign_up.assert_not_called()
+        self.directory.admin_initiate_auth.assert_not_called()
         self.row["state"] = "approved"
         failure = Exception()
-        failure.response = {"Error": {"Code": "CodeMismatchException"}}
-        self.directory.confirm_sign_up.side_effect = failure
+        failure.response = {"Error": {"Code": "NotAuthorizedException"}}
+        self.directory.admin_initiate_auth.side_effect = failure
         self.assertEqual(self.post("applicant", "activate", {"code": "123456"}), 400)
         self.db.put_item.assert_not_called()
-        self.directory.confirm_sign_up.side_effect = None
+        self.directory.admin_initiate_auth.side_effect = None
+        self.directory.admin_initiate_auth.return_value = {"ChallengeName": "NEW_PASSWORD_REQUIRED"}
         with patch.object(accounts, "start_session", return_value=({"role": "resident"}, "cookie")) as start:
             self.assertEqual(self.post("applicant", "activate", {"code": "123456"}), 200)
             self.assertEqual(start.call_args.args[1]["role"], "resident")

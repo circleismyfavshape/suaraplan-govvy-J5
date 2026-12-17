@@ -74,12 +74,21 @@ Resources:
     Properties:
       UserPoolName: suaraplan-activations
       UserPoolTier: LITE
-      AutoVerifiedAttributes: [email]
       EmailConfiguration: {EmailSendingAccount: COGNITO_DEFAULT}
-      VerificationMessageTemplate:
-        DefaultEmailOption: CONFIRM_WITH_CODE
-        EmailSubject: Your SuaraPlan application is approved
-        EmailMessage: 'Your MyKad review is complete. Sign in to SuaraPlan with your email and password, then enter {####} to activate your account. This code expires in 24 hours. Never share it.'
+      # This pool only delivers the numeric approval challenge. No resident signs in here.
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: Your SuaraPlan application is approved
+          EmailMessage: 'Your MyKad review is complete.<br><br>Your six-digit approval code is<br><strong>{####}</strong><br><br>Sign in to SuaraPlan as {username} with your original password, then enter this code. It expires in one day. Never share it.'
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 6
+          RequireUppercase: false
+          RequireLowercase: false
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 1
       AccountRecoverySetting:
         RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
   ActivationClient:
