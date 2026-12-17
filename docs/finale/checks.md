@@ -36,9 +36,23 @@ These are written observations. Retain a timestamped screenshot or recording of 
 | IAM | AWSLambdaBasicExecutionRole plus a resource-specific inline policy. The Lambda also handles document, review, session, Cognito, Transcribe and feedback operations. Review role separation before a public pilot. |
 | API Gateway | 1 stage attached, 50 requests/s, burst 100, shared quota 100,000/day. These are settings, not a load-test result. |
 | AWS Budgets | USD 20 monthly. IncludeCredit and IncludeRefund false. ACTUAL 50%, ACTUAL 75%, FORECASTED 100%. |
-| Idle inventory | Running EC2 0, available NAT 0, RDS instances 0. Pulse is on demand. Reviews uses 4 read and 4 write units. Sessions uses 8 read and 10 write units. [AWS bills provisioned capacity hourly](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html). Check applicable allowances and review on-demand mode before changing either table. |
+| Idle inventory | The initial inspection found provisioned capacity on Reviews and Sessions. See the [C3 follow-up](#c3-idle-capacity) for the completed update. |
 | CloudWatch Logs | Chat retention 7 days. Redacted sample from REPORT — Duration 1229.57 ms, billed duration 1305 ms, memory 512 MB, max memory used 91 MB. |
 | Alarms and notifications | Both unhandled and logged error alarms OK. Each enabled with one SNS action. Both action targets matched the topic with one confirmed email. Show the recipient privately in the console. |
+
+## C3 idle capacity
+
+On 17 December 2026 at 22:44 MYT, CloudFormation reported `UPDATE_COMPLETE` for the accounts stack in Malaysia (`ap-southeast-5`). The change set modified only `BillingMode` and `ProvisionedThroughput` on the two [account tables](../../infra/accounts.yaml). Neither table was replaced.
+
+| Table | Previous read / write units | DynamoDB status | Billing mode | Current read / write units | Last switch to on-demand (MYT) |
+| --- | --- | --- | --- | --- | --- |
+| Reviews | 4 / 4 | ACTIVE | PAY_PER_REQUEST | 0 / 0 | 17 Dec 22:43:52 |
+| Sessions | 8 / 10 | ACTIVE | PAY_PER_REQUEST | 0 / 0 | 17 Dec 22:43:26 |
+| Pulse | 0 / 0 | ACTIVE | PAY_PER_REQUEST | 0 / 0 | 8 Dec 08:00:22 |
+
+The two account tables retained their original creation timestamps and the enabled `expires` TTL attribute. At 22:42 MYT, the regional inventory returned zero running EC2 instances, zero available NAT gateways and zero RDS instances. [On-demand billing](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html) removes reserved hourly read and write capacity. Requests and storage can still incur charges.
+
+To verify, check the stack events, then run `aws dynamodb describe-table` for each physical table. Inspect `TableStatus`, `BillingModeSummary.BillingMode` and the read and write units under `ProvisionedThroughput`. Use `describe-time-to-live` for the expiry settings. These checks read resource metadata only.
 
 ## Repository and build
 

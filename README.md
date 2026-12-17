@@ -93,7 +93,7 @@ Where each item of the event checklist is met, and how to show it. Items marked 
 | T4 | Three typical uses after the final update | Done by hand after the last deploy | Screenshots with the time: sign in, ask a question, send feedback and see it in the council view. |
 | C1 | Budget alert | `infra/budget.yaml`: 50% and 75% of USD 20, credits left out | Console: Billing, Budgets (`us-east-1`). |
 | C2 | Answer length capped | `maxTokens` 1024, 800, 700 and 128 in `app.py` | Search `app.py` for `maxTokens`. |
-| C3 | Nothing billing by the hour while idle | Lambda, API Gateway, S3, CloudFront and Cognito bill per use | Console: no EC2, RDS or NAT. The two small provisioned DynamoDB tables in `infra/accounts.yaml` are the one fixed cost. |
+| C3 | No fixed hourly capacity while idle | All three DynamoDB tables use on-demand billing. Requests and storage can still incur charges. | [AWS verification](docs/finale/checks.md#c3-idle-capacity) and [account tables](infra/accounts.yaml) |
 | C4 | Model chosen by testing | [docs/model-choice.md](docs/model-choice.md) | Open the note. |
 | C5 | Logs for 7 days, no personal data | `ChatLogGroup` in the template; the Lambda logs outcomes, never messages | Console: the log group's retention and one log line. |
 | O1 | Alarm emails the team | `ChatErrorAlarm`, `ChatLoggedErrorAlarm` and `AlertTopic` in the template | Console: CloudWatch alarms and the SNS topic's confirmed subscriptions. |
@@ -245,7 +245,7 @@ The browser's Web Speech API is tried first (`en-US` or `ms-MY`). If the browser
 | AWS Lambda | One Python 3.13 function. `backend/chat/entry.py` checks permissions before passing requests to `app.py`. |
 | Amazon API Gateway | CloudFront routes `/api/*` to the REST API with a server-side usage key. The usage plan allows 50 requests per second, a burst of 100 and 100,000 per day. |
 | Amazon Cognito Lite | Separate user pools for residents, officer accounts and the final email confirmation. |
-| Amazon DynamoDB | Provisioned tables track sessions, limits and application status. The existing on-demand table stores counts and feedback forms with a 90-day expiry for forms. |
+| Amazon DynamoDB | On-demand tables track sessions, limits and application status. The existing on-demand table stores counts and feedback forms with a 90-day expiry for forms. |
 | Amazon Transcribe | Streaming speech-to-text for the voice fallback, in `en-US` or `ms-MY`, in `ap-southeast-1`. |
 | Amazon S3 and CloudFront | A private bucket holds the static site, plan data and map images; CloudFront serves it over HTTPS through Origin Access Control. |
 | AWS SAM and CloudFormation | `infra/accounts.yaml` defines accounts and sessions. `infra/template.yaml` defines the app. `infra/github-frontend-deploy.yaml` defines the GitHub deployment role. |

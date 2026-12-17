@@ -104,8 +104,7 @@ Resources:
   Reviews:
     Type: AWS::DynamoDB::Table
     Properties:
-      BillingMode: PROVISIONED
-      ProvisionedThroughput: {ReadCapacityUnits: 4, WriteCapacityUnits: 4}
+      BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
       KeySchema: [{AttributeName: id, KeyType: HASH}]
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
@@ -143,8 +142,7 @@ Resources:
   Sessions:
     Type: AWS::DynamoDB::Table
     Properties:
-      BillingMode: PROVISIONED
-      ProvisionedThroughput: {ReadCapacityUnits: 8, WriteCapacityUnits: 10}
+      BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
       KeySchema: [{AttributeName: id, KeyType: HASH}]
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
