@@ -344,7 +344,8 @@ Resources:
                   - Pool: !ImportValue SuaraPlan-OfficerPool
             - Sid: SetPasswordAfterEmailConfirmation
               Effect: Allow
-              Action: cognito-idp:AdminSetUserPassword
+              # AdminGetUser reads only the account status, to send a code that can finish joining.
+              Action: [cognito-idp:AdminSetUserPassword, cognito-idp:AdminGetUser]
               Resource: !Sub
                 - 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
                 - Pool: !ImportValue SuaraPlan-ResidentPool

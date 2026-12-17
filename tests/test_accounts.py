@@ -32,6 +32,7 @@ class Accounts(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, ALLOWED_ORIGIN=self.origin))
         self.enterContext(patch.object(accounts, "table", return_value=self.db))
         self.enterContext(patch.object(accounts, "directory", return_value=self.directory))
+        self.directory.admin_get_user.return_value = {"UserStatus": "UNCONFIRMED"}
         self.enterContext(patch.object(accounts, "client", side_effect=lambda role: (role, "client", "test")))
         self.apply_limit = accounts.limit
         self.limits = self.enterContext(patch.object(accounts, "limit"))
@@ -201,6 +202,35 @@ class Accounts(unittest.TestCase):
         self.assertNotIn("Set-Cookie", result["headers"])
         self.assertNotIn("role", str(self.directory.sign_up.call_args.kwargs["UserAttributes"]))
         self.assertNotEqual(self.directory.sign_up.call_args.kwargs["Password"], data["password"])
+
+    def test_joining_again_with_a_registered_email_sends_a_code_that_works(self):
+        class Exists(Exception):
+            response = {"Error": {"Code": "UsernameExistsException"}}
+        self.directory.admin_get_user.return_value = {"UserStatus": "CONFIRMED"}
+        self.directory.sign_up.side_effect = Exists()
+        join = {"email": "resident@example.test", "name": "Aisyah", "section": "Seksyen 19", "phone": "0123456789"}
+        result = self.call("signup", join)
+        self.assertEqual((result["statusCode"], json.loads(result["body"])), (200, {"ok": True}))
+        self.assertEqual(self.call("resend", {"email": "resident@example.test"})["statusCode"], 200)
+        self.assertEqual(self.directory.forgot_password.call_count, 2)
+        self.directory.resend_confirmation_code.assert_not_called()
+
+        phone = self.login()
+        details = {"email": "resident@example.test", "password": "test-password-only", "code": "283854"}
+        self.assertEqual(self.call("confirm", details)["statusCode"], 200)
+        self.directory.confirm_forgot_password.assert_called_once()
+        self.assertEqual(self.directory.confirm_forgot_password.call_args.kwargs["ConfirmationCode"], "283854")
+        self.directory.confirm_sign_up.assert_not_called()
+        self.assertEqual(self.call("session", cookie=phone)["statusCode"], 401)
+
+    def test_unfinished_and_unknown_emails_get_a_sign_up_code(self):
+        class Missing(Exception):
+            response = {"Error": {"Code": "UserNotFoundException"}}
+        self.assertEqual(self.call("resend", {"email": "new@example.test"})["statusCode"], 200)
+        self.directory.admin_get_user.side_effect = Missing()
+        self.assertEqual(self.call("resend", {"email": "nobody@example.test"})["statusCode"], 200)
+        self.assertEqual(self.directory.resend_confirmation_code.call_count, 2)
+        self.directory.forgot_password.assert_not_called()
 
     def test_only_email_confirmation_sets_the_resident_password(self):
         details = {"email": "resident@example.test", "password": "test-password-only", "code": "123456"}

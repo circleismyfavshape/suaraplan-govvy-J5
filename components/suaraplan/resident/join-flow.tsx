@@ -125,7 +125,7 @@ export function JoinFlow() {
               <p className={styles.small}>By requesting a code you agree to our <a href="/terms" target="_blank" rel="noreferrer">terms of service</a>. Read our <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a> before continuing.</p>
             </>}
             {step === 2 && <>
-              <p>If this is a new account, check <b>{email}</b> for a six-digit code. Already registered? Use sign-in below.</p>
+              <p>Check <b>{email}</b> for a six-digit code. If this email already has an account, the code sets a new password for it.</p>
               <OtpInput label="Email code" value={code} onChange={setCode} autoFocus />
               <Button type="button" variant="ghost" disabled={busy} onClick={resend}>Resend code</Button>
               <input type="hidden" autoComplete="username" value={email} />

@@ -195,6 +195,25 @@ def registration(data):
             {"Name": "custom:section", "Value": section}]
 
 
+def registered(pool, email):
+    """True when the address already finished sign-up. Unknown and unfinished addresses are False."""
+    try:
+        return directory().admin_get_user(UserPoolId=pool, Username=email)["UserStatus"] != "UNCONFIRMED"
+    except Exception as exc:
+        if error_code(exc) == "UserNotFoundException":
+            return False
+        raise
+
+
+def send_join_code(pool, args, email):
+    """Send the one code that can finish joining. Cognito sends a sign-up code even to a finished account,
+    and that code can never be used, so a finished account gets a password reset code instead."""
+    if registered(pool, email):
+        directory().forgot_password(**args)
+    else:
+        directory().resend_confirmation_code(**args)
+
+
 def delivery_limit(email, approval=False):
     # An officer may approve within a minute of registration. Both flows share hourly and daily caps.
     limit("approval-address" if approval else "delivery-address", email, 1, 60)
@@ -245,9 +264,19 @@ def authenticate(action, data, ip, headers):
         pool, args = client_args("resident", email)
         if action == "signup":
             # Anyone can start registration. Only the mailbox owner may choose a usable password.
-            directory().sign_up(**args, Password=secrets.token_urlsafe(32), UserAttributes=registration(data))
+            try:
+                directory().sign_up(**args, Password=secrets.token_urlsafe(32), UserAttributes=registration(data))
+            except Exception as exc:
+                if error_code(exc) != "UsernameExistsException":
+                    raise
+                # Joining again with a registered address still sends a code that works. The reply doesn't change.
+                send_join_code(pool, args, email)
         elif action == "resend":
-            directory().resend_confirmation_code(**args)
+            send_join_code(pool, args, email)
+        elif action == "confirm" and registered(pool, email):
+            # The address already finished sign-up: its code is a reset code, so the inbox owner sets the password.
+            directory().confirm_forgot_password(**args, ConfirmationCode=code, Password=password)
+            revoke_all(account_key("resident", email))
         elif action == "confirm":
             directory().confirm_sign_up(**args, ConfirmationCode=code, ForceAliasCreation=False)
             try:
