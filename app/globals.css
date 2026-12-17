@@ -217,6 +217,7 @@ button.conversation-jump { position: absolute; z-index: 2; bottom: var(--space-2
 .chat-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-muted); }
 .chat-error p { margin: 0; color: var(--danger); }
 .chat-error button { min-height: 44px; min-width: 44px; flex: none; }
+.map-context { margin: 0; padding: var(--space-2) var(--space-4); font-size: .85rem; color: var(--muted); }
 .waiting { color: var(--text-secondary); }
 .waiting-text { animation: waiting-pulse 1.4s ease-in-out infinite; }
 .waiting-delayed { margin-block-start: var(--space-1); font-size: var(--text-sm); color: var(--text-secondary); }

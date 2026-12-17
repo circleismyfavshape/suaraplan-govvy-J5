@@ -12,7 +12,7 @@ import {
 } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/arc/button/button";
 import { ResidentMenu, ResidentSidebar, type ResidentView } from "@/components/suaraplan/resident/resident-shell";
-import { ask, getPulse, NETWORK_ERROR_MESSAGE } from "../lib/api";
+import { ask, getPulse, mapInContext, NETWORK_ERROR_MESSAGE } from "../lib/api";
 import {
   DELAYED_COPY,
   DELAYED_MS,
@@ -360,6 +360,8 @@ export function ResidentApp() {
     activeSourceKey: sourcePanel?.source.key,
   };
   const latest = turns.findLast((t) => t.kind !== "user");
+  const mapContext = mapInContext(history.current);
+  const contextLanguage = turns.findLast((t) => t.kind === "answer")?.reply.language;
   const rawCards =
     latest?.kind === "browse"
       ? [latest.card]
@@ -520,6 +522,13 @@ export function ResidentApp() {
             </ConversationContent>
             {turns.length > 0 && <ConversationScrollButton />}
           </Conversation>
+          {mapContext?.outsideWindow && (
+            <p className="map-context" role="note">
+              {contextLanguage === "ms"
+                ? `Menyoal tentang peta ${mapContext.id} dari awal perbualan ini.`
+                : `Asking about map ${mapContext.id} from earlier in this conversation.`}
+            </p>
+          )}
           <Composer key={composerKey} {...{ busy, send, input, text, setText }} active={view === "ask"} />
         </section>
         <div className="exploration" hidden={view !== "explore"}>

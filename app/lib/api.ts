@@ -145,14 +145,40 @@ async function request<T>(
 }
 
 export const getPulse = (signal: AbortSignal) => request<Pulse>("pulse", undefined, signal);
+const MAP_REFERENCE = /Rajah\s+([A-H]\d\.\d)/i;
+const WINDOW = 10;
+
+function mapIndex(messages: Message[]) {
+  return messages.findLastIndex((m) => m.role === "assistant" && MAP_REFERENCE.test(m.content));
+}
+
+/** The map the conversation is about: the latest assistant message that shows one. */
+export function mapInContext(messages: Message[]): { id: string; outsideWindow: boolean } | null {
+  const index = mapIndex(messages);
+  if (index < 0) return null;
+  const id = messages[index].content.match(MAP_REFERENCE)![1].toUpperCase();
+  return { id, outsideWindow: index < messages.length - WINDOW };
+}
+
+/**
+ * The service accepts at most ten messages. When the map being discussed has scrolled out of those
+ * ten, its question and answer replace the oldest messages, so a follow-up such as "how much will
+ * it cost?" still has a map to refer to.
+ */
+export function chatWindow(messages: Message[]): Pick<Message, "role" | "content">[] {
+  let window = messages.slice(-WINDOW);
+  if (mapInContext(messages)?.outsideWindow) {
+    const index = mapIndex(messages);
+    const earlier = messages.slice(Math.max(0, index - 1), index + 1);
+    if (earlier[0]?.role === "user") {
+      window = [...earlier, ...messages.slice(-(WINDOW - earlier.length))];
+    }
+  }
+  return window.map(({ role, content }) => ({ role, content }));
+}
+
 export const ask = (messages: Message[], signal?: AbortSignal) =>
-  request<Reply>(
-    "chat",
-    {
-      messages: messages.slice(-10).map(({ role, content }) => ({ role, content })),
-    },
-    signal,
-  );
+  request<Reply>("chat", { messages: chatWindow(messages) }, signal);
 /** Adds one resident's view to the counts. The statement is read to pick an issue tag and is never stored. */
 export const sendFeedback = (view: {
   proposal_id: string;

@@ -669,6 +669,24 @@ class FollowUpTests(unittest.TestCase):
                                history=history)
         self.assertEqual(body["explain"]["points"], ["There would be a gazebo.", "The map doesn't say when the work would happen."])
 
+    def test_an_explanation_makes_no_claim_about_a_property_or_an_inferred_date(self):
+        keep = lambda line: app.clean_explanation_line(line, "B1.3", app.MAX_POINT_CHARS)  # noqa: E731
+        for line in (
+            "Your house on Jalan 51A/224 will be affected.",
+            "Rumah anda akan terjejas.",
+            "The shop at the junction may be acquired.",
+            "The junction will be upgraded next year.",
+            "Simpang itu akan dinaik taraf tahun depan.",
+            "Work should start soon.",
+        ):
+            self.assertIsNone(keep(line), line)
+        for line in (
+            "PJ15 Jalan 51A/224 goes from 1 lane to 4 lanes.",
+            "The map doesn't say which properties are affected.",
+            "The plan lists the phases as 2026-2027, 2028-2030 and 2031-2035.",
+        ):
+            self.assertEqual(keep(line), line)
+
     def test_malay_explanations_may_say_penduduk(self):
         line = "Kawasan senaman untuk penduduk warga emas."
         self.assertEqual(app.clean_explanation_line(line, "E1.3", app.MAX_POINT_CHARS), line)

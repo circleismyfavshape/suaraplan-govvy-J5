@@ -503,6 +503,19 @@ def _numbers_in(source):
 SOURCE_NUMBERS = {pid: _numbers_in(SOURCES[pid]) for pid in FIGURE_IDS}
 
 
+# The catalogue says nothing about one resident's property or about dates it does not print.
+_PERSONAL_EFFECT_RE = re.compile(
+    r"\b(?:your|my)\s+(?:\w+\s+)?(?:house|home|property|land|lot|shop|business|driveway)\b"
+    r"|\b(?:rumah|tanah|lot|kedai|premis|perniagaan)\s+(?:anda|saya|awak|kamu)\b"
+    r"|\b(?:will|would|may|might|could)\s+be\s+(?:affected|acquired|demolished|taken)\b"
+    r"|\b(?:akan|mungkin|boleh)\s+(?:terjejas|diambil\s+alih|dirobohkan)\b",
+    re.IGNORECASE)
+_INFERRED_TIME_RE = re.compile(
+    r"\b(?:next|this)\s+(?:year|month|week)\b|\bsoon\b|\bshortly\b"
+    r"|\b(?:tahun|bulan|minggu)\s+(?:depan|ini)\b|\b(?:tidak|tak)\s+lama\b",
+    re.IGNORECASE)
+
+
 def clean_explanation_line(value, pid, max_chars):
     """A plain-words line about one map. It may repeat numbers, road numbers and item codes only when
     that map's catalogue entry has them, so it cannot bring in a figure the council didn't print."""
@@ -513,6 +526,8 @@ def clean_explanation_line(value, pid, max_chars):
         return None
     # Links, printed-page labels and page numbers never; costs and years only when the map's entry has them.
     if any(rx.search(text) for rx in _REFERENCE_RES[:3]) or _NARRATION_RE.search(text) or _INTERNAL_LABEL_RE.search(text):
+        return None
+    if _PERSONAL_EFFECT_RE.search(text) or _INFERRED_TIME_RE.search(text):
         return None
     source = SOURCES[pid]
     for match in _FIGURE_RE.finditer(text):
