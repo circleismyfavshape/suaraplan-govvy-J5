@@ -5,7 +5,7 @@
 | Entry point | What happens |
 | --- | --- |
 | [Create a resident account](https://d3b0vix8fuzkad.cloudfront.net/join) | Enter your first name, phone number, section and email. Enter the six-digit email code and choose a password. Upload the front of your MyKad for review. Sign back in after approval and enter the final email code. |
-| [Resident sign-in](https://d3b0vix8fuzkad.cloudfront.net/sign-in) | Sign in with email and password. Choose **Finish verifying my email** to request a new code for an unfinished registration. **Forgot password?** sends a recovery code to a verified email. Opening the sign-in or join page while signed in goes straight to the app. |
+| [Resident sign-in](https://d3b0vix8fuzkad.cloudfront.net/sign-in) | Sign in with email and password. To finish an unfinished registration, join again with the same email: it sends a new code. **Forgot password?** sends a recovery code to a verified email. Opening the sign-in or join page while signed in goes straight to the app. |
 | [Council portal](https://d3b0vix8fuzkad.cloudfront.net/council/sign-in) | A separate address that the public site doesn't link to. An administrator assigns the account and password. Officers can read the live briefing and feedback. The MyKad queue also needs the review PIN, and the private review key once per browser. Public registration and email recovery are disabled for officers. |
 | [Privacy policy](https://d3b0vix8fuzkad.cloudfront.net/privacy) and [terms](https://d3b0vix8fuzkad.cloudfront.net/terms) | Public notices in English and Bahasa Malaysia. Contact: privacy@suaraplan.com. |
 

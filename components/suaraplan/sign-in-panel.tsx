@@ -10,7 +10,8 @@ import { GoogleButton, googleSignInEnabled, takeGoogleOutcome } from "./google-s
 import { LinkButton } from "./link-button";
 import styles from "./sign-in-panel.module.css";
 
-type Step = "login" | "forgot" | "recover" | "resend" | "confirm";
+// An unfinished registration is completed from /join: joining again with the same email sends a new code.
+type Step = "login" | "forgot" | "recover";
 
 export function enterApp(role: "resident" | "officer") {
   if (typeof BroadcastChannel !== "undefined") {
@@ -58,12 +59,12 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
         setPassword("");
         if (login.next) setResult(login);
         else enterApp(officer ? "officer" : "resident");
-      } else if (step === "forgot" || step === "resend") {
-        await request(step, { email });
-        change(step === "forgot" ? "recover" : "confirm", "If this email is eligible, check your inbox and spam folder for a code.");
+      } else if (step === "forgot") {
+        await request("forgot", { email });
+        change("recover", "If this email is eligible, check your inbox and spam folder for a code.");
       } else {
-        await request(step, { email, code, password });
-        change("login", step === "recover" ? "Password updated. Sign in again." : "Email verified. You can sign in now.");
+        await request("recover", { email, code, password });
+        change("login", "Password updated. Sign in again.");
       }
     } catch (err) {
       setError(err instanceof TypeError ? "Check your connection and try again." : (err as Error).message);
@@ -79,13 +80,11 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
     </section>
   );
 
-  const verifying = step === "confirm" || step === "recover";
+  const verifying = step === "recover";
   const title = {
     login: officer ? "Council sign-in" : "Welcome back",
     forgot: "Reset your password",
     recover: "Choose a new password",
-    resend: "Request a new code",
-    confirm: "Verify and set a password",
   }[step];
 
   return (
@@ -120,7 +119,6 @@ export function SignInPanel({ officer = false }: { officer?: boolean }) {
         <div className={styles.actions}>
           {googleSignInEnabled() && <GoogleButton onError={setError} />}
           <Button type="button" variant="ghost" onClick={() => change("forgot")}>Forgot password?</Button>
-          <Button type="button" variant="ghost" onClick={() => change("resend")}>Finish verifying my email</Button>
           <LinkButton href="/join" variant="secondary" size="lg">Create a resident account</LinkButton>
         </div>
       )}
