@@ -29,7 +29,7 @@ export function MapWall() {
   const ref = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const p = useSpring(scrollYProgress, { stiffness: 140, damping: 30, restDelta: 0.0005 });
+  const p = useSpring(scrollYProgress, { stiffness: 60, damping: 22, mass: 0.6, restDelta: 0.0005 });
   const tiltX = useTransform(p, [0, 0.28], reduced ? [0, 0] : [58, 14]);
   const tiltZ = useTransform(p, [0, 0.28], reduced ? [0, 0] : [-22, -7]);
   const scale = useTransform(p, [0, 0.28], reduced ? [1, 1] : [0.78, 1]);
@@ -99,7 +99,7 @@ const ASKS = [
 
 function LanguageCard() {
   const ref = useRef<HTMLDivElement>(null);
-  const { step } = useLoop(ref, 3200, ASKS.length);
+  const { step } = useLoop(ref, 5000, ASKS.length);
   const record = figure("E1.3");
   const ask = ASKS[step];
   return (
@@ -114,7 +114,7 @@ function LanguageCard() {
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span key={ask.text} className={styles.askText}
               initial={{ opacity: 0, y: 12, filter: "blur(6px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -12, filter: "blur(6px)" }}
-              transition={{ duration: 0.45, ease: [...motionTokens.ease.enter] }}>
+              transition={{ duration: 0.7, ease: [...motionTokens.ease.enter] }}>
               {ask.text}
             </motion.span>
           </AnimatePresence>
@@ -170,13 +170,13 @@ function PrivacyCard() {
       <p className={styles.redact} aria-label="A resident's message is reduced to one anonymous count: traffic, plus one.">
         {SPOKEN.map((word, index) => (
           <span key={index} className={word.keep ? styles.keep : styles.gone} data-on={on || undefined}
-            style={{ "--d": `${reduced ? 0 : 0.5 + index * 0.08}s` } as CSSProperties} aria-hidden="true">
+            style={{ "--d": `${reduced ? 0 : 0.6 + index * 0.14}s` } as CSSProperties} aria-hidden="true">
             {word.text}
           </span>
         ))}
       </p>
       <motion.span className={styles.counted} initial={false} animate={on ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.96 }}
-        transition={{ delay: reduced ? 0 : 1.7, ...motionTokens.spring.smooth }} aria-hidden="true">
+        transition={{ delay: reduced ? 0 : 2.8, ...motionTokens.spring.smooth }} aria-hidden="true">
         Traffic <b>+1</b>
       </motion.span>
     </div>
@@ -201,12 +201,12 @@ function FollowUpCard() {
         <p>Ask it to explain more simply. The map and page stay with the answer.</p>
       </header>
       <div className={styles.chat}>
-        <motion.p className={styles.me} {...bubble(0.2)}>Explain it more simply</motion.p>
-        <motion.div className={styles.them} {...bubble(0.9)}>
+        <motion.p className={styles.me} {...bubble(0.3)}>Explain it more simply</motion.p>
+        <motion.div className={styles.them} {...bubble(1.5)}>
           <BrandMark size={16} />
           <p>This map is the council&apos;s proposal for the playground on Jalan 19/9 in Seksyen 19. You can see it on page {record.pdf_page}.</p>
         </motion.div>
-        <motion.p className={styles.me} {...bubble(1.6)}>How do I give feedback on it?</motion.p>
+        <motion.p className={styles.me} {...bubble(2.9)}>How do I give feedback on it?</motion.p>
       </div>
     </div>
   );
@@ -215,7 +215,7 @@ function FollowUpCard() {
 export function ResidentBento() {
   return (
     <section id="residents" className={styles.section} aria-labelledby="residents-title">
-      <Head id="residents-title" title="Made for the people who live there." lede="Residents join once with their MyKad, then just ask. No forms, no planning words." />
+      <Head id="residents-title" title="Made for the people who live there." lede="Residents sign in once with their MyKad. After that, no forms and no planning words." />
       <div className={styles.bento}>
         <LanguageCard />
         <VoiceCard />
@@ -234,7 +234,7 @@ function Count({ to, on, suffix = "" }: { to: number; on: boolean; suffix?: stri
   useEffect(() => {
     if (!on) return;
     if (reduced) return setValue(to);
-    const controls = animate(0, to, { duration: 1.4, ease: [...motionTokens.ease.enter], onUpdate: v => setValue(Math.round(v)) });
+    const controls = animate(0, to, { duration: 2.2, ease: [...motionTokens.ease.enter], onUpdate: v => setValue(Math.round(v)) });
     return () => controls.stop();
   }, [on, to, reduced]);
   return <>{value}{suffix}</>;
@@ -252,7 +252,7 @@ export function CouncilReveal() {
   const reduced = useReducedMotion();
   const on = useInView(frame, { amount: 0.4, once: true }) || Boolean(reduced);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
-  const p = useSpring(scrollYProgress, { stiffness: 120, damping: 28 });
+  const p = useSpring(scrollYProgress, { stiffness: 60, damping: 22, mass: 0.6 });
   const rotate = useTransform(p, [0, 1], reduced ? [0, 0] : [32, 0]);
   const scale = useTransform(p, [0, 1], reduced ? [1, 1] : [0.86, 1]);
   const y = useTransform(p, [0, 1], reduced ? [0, 0] : [120, 0]);
@@ -281,7 +281,7 @@ export function CouncilReveal() {
                   const total = issue.concern + issue.question + issue.support;
                   return (
                     <motion.div key={issue.id} className={styles.issue} initial={false}
-                      animate={on ? { opacity: 1, x: 0 } : { opacity: 0, x: 24 }} transition={{ delay: reduced ? 0 : 0.5 + index * 0.15, ...motionTokens.spring.smooth }}>
+                      animate={on ? { opacity: 1, x: 0 } : { opacity: 0, x: 24 }} transition={{ delay: reduced ? 0 : 0.7 + index * 0.3, ...motionTokens.spring.smooth }}>
                       <span className={styles.rank}>{index + 1}</span>
                       <div>
                         <b>{record.summary_en}</b>
@@ -289,7 +289,7 @@ export function CouncilReveal() {
                         <span className={styles.stance}>
                           {(["concern", "question", "support"] as const).map(s => issue[s] > 0 && (
                             <motion.i key={s} data-stance={s} initial={false} animate={{ flexGrow: on ? issue[s] / total : 0.001 }}
-                              transition={{ delay: reduced ? 0 : 0.8 + index * 0.15, duration: 0.9, ease: [...motionTokens.ease.enter] }} />
+                              transition={{ delay: reduced ? 0 : 1.1 + index * 0.3, duration: 1.2, ease: [...motionTokens.ease.enter] }} />
                           ))}
                         </span>
                       </div>
@@ -321,7 +321,7 @@ function Word({ p, at, children }: { p: MotionValue<number>; at: [number, number
 export function TrustStatement() {
   const ref = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.8", "end 0.55"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.35"] });
   const words = TRUST.split(" ");
   return (
     <section ref={ref} id="trust" className={styles.trust} aria-label="Why you can trust the answers">
@@ -363,7 +363,7 @@ export function Closing() {
           <LinkButton href="/join" size="lg">Join as a resident <ArrowRight size={16} aria-hidden="true" /></LinkButton>
           <LinkButton href="/council" variant="secondary" size="lg">Open the council view</LinkButton>
         </div>
-        <p className={styles.small}>Free for residents. A historical example: the consultation closed on 27 October 2025.</p>
+        <p className={styles.small}>Free for residents of Seksyen 19, 51 and 51A, who sign in once with their MyKad. A historical example: the consultation closed on 27 October 2025.</p>
       </div>
     </section>
   );
@@ -378,7 +378,7 @@ function Head({ id, title, lede, center = false }: { id: string; title: string; 
   return (
     <motion.div ref={ref} className={`${styles.head} ${center ? styles.center : ""}`} initial={false}
       animate={inView || reduced ? { opacity: 1, y: 0, filter: "blur(0px)" } : { opacity: 0, y: 24, filter: "blur(8px)" }}
-      transition={{ duration: 0.7, ease: [...motionTokens.ease.enter] }}>
+      transition={{ duration: 1, ease: [...motionTokens.ease.enter] }}>
       <h2 id={id} className={styles.display}>{title}</h2>
       <p className={styles.lede}>{lede}</p>
     </motion.div>

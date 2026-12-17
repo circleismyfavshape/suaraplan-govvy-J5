@@ -33,7 +33,8 @@ function el(tag, className, text) {
  * @param {(index: number) => void} selectStop called when a pin for a stop is tapped
  * @param {(figure: any) => void} browse called to open one of the council's maps
  * @param {() => void} onFailure called when the basemap can't load
- * @param {{ inset?: () => {top: number, right: number, bottom: number, left: number}, intro?: boolean }} [options]
+ * @param {{ inset?: () => {top: number, right: number, bottom: number, left: number}, intro?: boolean, still?: boolean }} [options]
+ *   still: a scroll-driven slideshow. The map ignores the wheel and touch, so it never interrupts scrolling; pins still work.
  */
 export function mountMap(container, geo, selectStop, browse, onFailure, options = {}) {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,12 +52,16 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
     zoom: options.intro === false || reduceMotion ? 13.2 : 11.2,
     pitch: options.intro === false || reduceMotion ? 50 : 0,
     bearing: options.intro === false || reduceMotion ? -18 : -70,
-    cooperativeGestures: true,
+    // The wheel always scrolls the page, so there is no "Ctrl + scroll to zoom" prompt. Zoom with the buttons, a
+    // double-click or a pinch. On touch screens one finger scrolls the page and two move the map.
+    interactive: !options.still,
+    scrollZoom: false,
+    cooperativeGestures: !options.still && window.matchMedia("(pointer: coarse)").matches,
     attributionControl: { compact: true },
     maxPitch: 78,
     fadeDuration: 0,
   });
-  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  if (!options.still) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
   map.on("load", addPlanLayers);
   map.on("error", (e) => {
     if (!mapReady && /style|Failed to fetch/i.test(e.error?.message)) onFailure();
@@ -199,10 +204,11 @@ export function mountMap(container, geo, selectStop, browse, onFailure, options 
       pitch: s.pitch,
     };
     if (reduceMotion) map.jumpTo(target);
-    else map.flyTo({ ...target, duration: first ? 5200 : 3000, curve: first ? 1.6 : 1.35, essential: true,
-      easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) });
+    // Slow flights that ease in and out (a sine curve), so the camera glides like a drone rather than jumping.
+    else map.flyTo({ ...target, duration: first ? 6000 : 4200, curve: first ? 1.5 : 1.2, essential: true,
+      easing: (t) => (1 - Math.cos(Math.PI * t)) / 2 });
     map.once("moveend", () => {
-      if (stop === index && !destroyed) startDrift(s.focus === "sections" ? 0.0035 : 0.0012);
+      if (stop === index && !destroyed) startDrift(s.focus === "sections" ? 0.0025 : 0.0009);
     });
   }
 

@@ -110,7 +110,8 @@ export function PlanStory() {
   const track = useRef<HTMLElement>(null);
   const reduced = useReducedMotion() ?? false;
   const { scrollYProgress } = useScroll({ target: track, offset: ["start start", "end end"] });
-  const eased = useSpring(scrollYProgress, { stiffness: 110, damping: 26, mass: 0.4, restDelta: 0.0001 });
+  // A soft spring so the folder follows the scroll at reading pace instead of snapping to it.
+  const eased = useSpring(scrollYProgress, { stiffness: 55, damping: 22, mass: 0.6, restDelta: 0.0001 });
   const p = reduced ? scrollYProgress : eased;
 
   const hero = useTransform(p, beat.hero, [1, 0], { ease: easeInOut });
@@ -149,7 +150,7 @@ export function PlanStory() {
 
         <Beat p={p} at={[0, 0.07]} place="hero">
           <h1 className={styles.display}>Understand the plan for your neighbourhood.</h1>
-          <p className={styles.lede}>MBPJ has a draft plan for Seksyen 19, 51 and 51A. SuaraPlan explains it in plain words, in Bahasa Melayu or English.</p>
+          <p className={styles.lede}>MBPJ has a draft plan for Seksyen 19, 51 and 51A. SuaraPlan explains it to the residents who live there, in plain Bahasa Melayu or English.</p>
           <div className={styles.actions}>
             <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
             <LinkButton href="#maps" size="lg" variant="secondary">How it works</LinkButton>
@@ -169,7 +170,7 @@ export function PlanStory() {
         <Beat p={p} at={[0.31, 0.43]}>
           <h2 className={styles.title}>Ask in your own words.</h2>
           <p className={styles.bubble}>Is anything planned for the playground on Jalan 19/9?</p>
-          <p className={styles.lede}>Type or speak. You don&apos;t need an account.</p>
+          <p className={styles.lede}>Type or speak. Residents sign in once with their MyKad, then ask anything.</p>
         </Beat>
 
         <Beat p={p} at={[0.43, 0.555]}>

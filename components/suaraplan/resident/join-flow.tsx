@@ -193,7 +193,11 @@ export function JoinFlow() {
                 <Button size="lg" onClick={() => go("phone")}>Start</Button>
                 <Button size="lg" variant="secondary" onClick={useSample}>Use a sample resident</Button>
               </div>
-              {existing && <p className={styles.small}>Already joined on this device? <a href="/ask">Continue as {existing.firstName}</a></p>}
+              <p className={styles.small}>
+                {existing
+                  ? <>Already signed in on this device? <a href="/ask">Continue as {existing.firstName}</a></>
+                  : "Joined on another device? This demo keeps your account in each browser, so join again here."}
+              </p>
             </>}
 
             {step === "phone" && <form className={styles.form} onSubmit={submitPhone} noValidate>

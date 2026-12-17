@@ -9,7 +9,7 @@
 .center { margin-inline: auto; text-align: center; justify-items: center; }
 
 /* ------------------------------------------------------------------ map wall */
-.wall { position: relative; height: 340vh; }
+.wall { position: relative; height: 480vh; }
 .wallSticky {
   position: sticky; top: 0; height: 100svh; overflow: hidden;
   display: grid; grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr); align-items: center; gap: var(--space-8);
@@ -150,8 +150,8 @@
 /* ------------------------------------------------------------------- closing */
 .closing { position: relative; margin-top: clamp(7rem, 16vh, 11rem); padding-bottom: clamp(5rem, 12vh, 8rem); overflow: hidden; }
 .marquee { display: grid; gap: var(--space-3); margin-bottom: var(--space-16); mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
-.track { display: flex; gap: var(--space-3); width: max-content; animation: drift 60s linear infinite; }
-.track[data-reverse] { animation-direction: reverse; animation-duration: 70s; }
+.track { display: flex; gap: var(--space-3); width: max-content; animation: drift 90s linear infinite; }
+.track[data-reverse] { animation-direction: reverse; animation-duration: 105s; }
 .marquee:hover .track { animation-play-state: paused; }
 .track span { flex: none; padding: var(--space-3) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--foreground); font-size: var(--text-lg); white-space: nowrap; box-shadow: var(--shadow-resting); }
 .track:nth-child(2) span:nth-child(odd) { background: color-mix(in oklab, var(--accent) 7%, var(--surface)); border-color: color-mix(in oklab, var(--accent) 18%, transparent); }
