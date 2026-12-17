@@ -1,45 +1,131 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ask, getPulse } from "../lib/api";
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ChevronDown, Plus } from "lucide-react";
+import type { StickToBottomContext } from "use-stick-to-bottom";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import { Button } from "@/components/arc/button/button";
+import { ResidentMenu, ResidentSidebar, type ResidentView } from "@/components/suaraplan/resident/resident-shell";
+import { ask, getPulse, mapInContext, NETWORK_ERROR_MESSAGE } from "../lib/api";
+import {
+  DELAYED_COPY,
+  DELAYED_MS,
+  PENDING_COPY,
+  createConversationState,
+  inferPendingOperation,
+  transitionConversation,
+  type Turn,
+} from "../lib/conversation";
 import {
   cardFromPlan,
   concernBehind,
+  plan,
   type Card,
+  type Language,
   type Message,
   type Draft,
+  type PendingOperation,
   type Pulse,
-  type Reply,
   type Figure,
   type Send,
 } from "../lib/plan";
-import { Hero, Examples } from "./questions";
+import { resolveCardSource, type SourceReference } from "../lib/citations";
+import { activeArtifact, createArtifactState, transitionArtifacts } from "../lib/artifacts";
+import { ResidentIntro, LocalMaps, Examples } from "./questions";
 import { Tour } from "./tour";
-import { Council, Waveform } from "./plan-view";
+import { PlanNotes, Waveform } from "./plan-view";
 import { Answer, Feedback, Sheet, Viewer } from "./answers";
+import { SourcePanel, restoreFocusToOpener, type SourcePanelTab } from "./source-panel";
 import { Composer } from "./composer";
 
-type Turn =
-  | { kind: "user"; text: string }
-  | { kind: "browse"; card: Card }
-  | { kind: "answer"; reply: Reply; concern: string };
-
-function scrollToAsk() {
-  document.getElementById("ask")?.scrollIntoView({ block: "start" });
-}
-
 export function ResidentApp() {
+  const [view, setView] = useState<ResidentView>("ask");
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [composerKey, setComposerKey] = useState(0);
+  const workspace = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState<{ value: Draft; after: number }>();
   const [viewer, setViewer] = useState<Card>();
+  const [artifacts, dispatchArtifact] = useReducer(transitionArtifacts, undefined, createArtifactState);
+  const sourcePanel = activeArtifact(artifacts);
+  const sourceOpener = useRef<HTMLElement | null>(null);
   const [pulse, setPulse] = useState<Pulse | null>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [convState, dispatch] = useReducer(transitionConversation, undefined, createConversationState);
   const history = useRef<Message[]>([]);
+  const answerRequests = useRef<
+    Map<
+      number,
+      {
+        messages: Message[];
+        operation: PendingOperation;
+        userTurnId: number;
+        assistantHistoryIndex: number;
+      }
+    >
+  >(new Map());
+  const failedRetryTarget = useRef<{
+    replaceAnswerId?: number;
+    requestMessages?: Message[];
+  } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const thread = useRef<HTMLElement>(null);
-  const pending = useRef(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const conversation = useRef<StickToBottomContext>(null);
+  const prevDraft = useRef(draft);
+  const nextTurnId = useRef(1);
+  const nextRequestId = useRef(1);
+  const activeRequest = useRef<{ id: number; controller: AbortController } | null>(null);
+  const delayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resetConfirmed = useRef(false);
+  const hasTrailingFailedUser = useRef(false);
   const [revision, setRevision] = useState(0);
+  const busy = convState.request.phase === "pending";
+
+  const clearDelayTimer = useCallback(() => {
+    if (delayTimer.current) {
+      clearTimeout(delayTimer.current);
+      delayTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearDelayTimer();
+      activeRequest.current?.controller.abort();
+      activeRequest.current = null;
+    };
+  }, [clearDelayTimer]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const shell = workspace.current;
+    if (!viewport || !shell) return;
+    // Mobile keyboards can shrink the visual viewport without changing CSS viewport units.
+    const fit = () => {
+      if (viewport.scale === 1) {
+        shell.style.setProperty("--workspace-height", `${viewport.height}px`);
+        shell.style.setProperty("--workspace-top", `${viewport.offsetTop}px`);
+      } else {
+        shell.style.removeProperty("--workspace-height");
+        shell.style.removeProperty("--workspace-top");
+      }
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(
@@ -57,15 +143,34 @@ export function ResidentApp() {
   }, [revision]);
 
   useEffect(() => {
-    if (turns.length)
-      thread.current?.lastElementChild?.scrollIntoView({
-        block:
-          draft?.after === turns.length || turns.at(-1)?.kind === "browse" ? "start" : "nearest",
-      });
-  }, [turns, draft, busy]);
+    const draftChanged = prevDraft.current !== draft;
+    prevDraft.current = draft;
+    const context = conversation.current;
+    const viewport = context?.scrollRef.current;
+    const item = context?.contentRef.current?.lastElementChild;
+    const turn = turns.at(-1);
+    if (!context || !viewport || !(item instanceof HTMLElement) || !turn || turn.kind === "user") return;
+
+    const openedByResident = turn.kind === "browse" || (draftChanged && item.id === "draft");
+    // Long replies and maps should be readable from the start, even when their actions are below the fold.
+    if ((openedByResident || context.isAtBottom) && item.offsetHeight > viewport.clientHeight) {
+      const top = viewport.scrollTop + item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      context.stopScroll();
+      viewport.scrollTop = top;
+    }
+    if (turn.kind === "browse" && item.id !== "draft") item.focus({ preventScroll: true });
+  }, [turns, draft]);
+
+  const dropAbandonedFailedUser = useCallback(() => {
+    if (hasTrailingFailedUser.current && history.current.at(-1)?.role === "user") {
+      history.current.pop();
+    }
+    hasTrailingFailedUser.current = false;
+  }, []);
 
   const browse = useCallback((figure: Figure) => {
-    if (pending.current) return;
+    if (activeRequest.current) return;
+    dropAbandonedFailedUser();
     const card = cardFromPlan(figure);
     history.current.push(
       {
@@ -76,58 +181,186 @@ export function ResidentApp() {
       },
       { role: "assistant", content: figure.caption_ms_exact + "\n" + figure.summary_en },
     );
-    setError("");
-    setTurns((old) => [...old, { kind: "browse", card }]);
-  }, []);
+    dispatch({ type: "clearError" });
+    const id = nextTurnId.current++;
+    setTurns((old) => [...old, { id, kind: "browse", card }]);
+    setView("ask");
+    void conversation.current?.scrollToBottom("instant");
+  }, [dropAbandonedFailedUser]);
 
-  async function request() {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
+  async function startRequest(
+    turnId: number,
+    operation: PendingOperation,
+    replaceAnswerId?: number,
+    requestMessages?: Message[],
+  ) {
+    if (activeRequest.current) return;
+    const requestId = nextRequestId.current++;
+    const controller = new AbortController();
+    const snapshot = (requestMessages ?? history.current).map((message) => ({ ...message }));
+    activeRequest.current = { id: requestId, controller };
+    failedRetryTarget.current = null;
+    dispatch({ type: "start", requestId, turnId, operation });
+    clearDelayTimer();
+    delayTimer.current = setTimeout(() => {
+      if (activeRequest.current?.id === requestId) {
+        dispatch({ type: "delay", requestId });
+      }
+    }, DELAYED_MS);
+    input.current?.focus({ preventScroll: true });
     try {
-      const reply = await ask(history.current);
-      if (reply.outcome === "EXPLAIN") history.current.at(-1)!.followUp = true;
-      const concern = concernBehind(history.current);
-      history.current.push({
+      const reply = await ask(snapshot, controller.signal);
+      if (activeRequest.current?.id !== requestId) return;
+      clearDelayTimer();
+      activeRequest.current = null;
+      if (reply.outcome === "EXPLAIN" && snapshot.length) {
+        snapshot.at(-1)!.followUp = true;
+        if (replaceAnswerId === undefined && history.current.length) {
+          history.current.at(-1)!.followUp = true;
+        }
+      }
+      const concern = concernBehind(snapshot);
+      const assistantMessage: Message = {
         role: "assistant",
         content: reply.text,
         asked: !!reply.question || reply.proposals.length > 1,
-      });
-      setTurns((old) => [...old, { kind: "answer", reply, concern }]);
+      };
+      if (replaceAnswerId !== undefined) {
+        const existing = answerRequests.current.get(replaceAnswerId);
+        let assistantHistoryIndex = existing?.assistantHistoryIndex ?? -1;
+        if (
+          assistantHistoryIndex >= 0 &&
+          assistantHistoryIndex < history.current.length &&
+          history.current[assistantHistoryIndex].role === "assistant"
+        ) {
+          history.current[assistantHistoryIndex] = assistantMessage;
+        } else {
+          assistantHistoryIndex = history.current.push(assistantMessage) - 1;
+        }
+        answerRequests.current.set(replaceAnswerId, {
+          messages: snapshot,
+          operation,
+          userTurnId: turnId,
+          assistantHistoryIndex,
+        });
+        setTurns((old) =>
+          old.map((turn) =>
+            turn.id === replaceAnswerId ? { id: replaceAnswerId, kind: "answer", reply, concern } : turn,
+          ),
+        );
+      } else {
+        hasTrailingFailedUser.current = false;
+        const assistantHistoryIndex = history.current.push(assistantMessage) - 1;
+        const answerId = nextTurnId.current++;
+        answerRequests.current.set(answerId, {
+          messages: snapshot,
+          operation,
+          userTurnId: turnId,
+          assistantHistoryIndex,
+        });
+        setTurns((old) => [...old, { id: answerId, kind: "answer", reply, concern }]);
+      }
+      dispatch({ type: "complete", requestId });
       setRevision((value) => value + 1);
-      input.current?.focus({ preventScroll: true });
-    } catch (e) {
-      setError(
-        e instanceof Error && !(e instanceof TypeError)
-          ? e.message
-          : "The request didn't go through. Check your connection and try again.",
-      );
-    } finally {
-      pending.current = false;
-      setBusy(false);
+    } catch (error) {
+      if (activeRequest.current?.id !== requestId) return;
+      clearDelayTimer();
+      activeRequest.current = null;
+      if (replaceAnswerId === undefined) hasTrailingFailedUser.current = true;
+      failedRetryTarget.current =
+        replaceAnswerId !== undefined ? { replaceAnswerId, requestMessages: snapshot } : null;
+      const message =
+        error instanceof Error && !(error instanceof TypeError)
+          ? error.message
+          : NETWORK_ERROR_MESSAGE;
+      dispatch({ type: "fail", requestId, message });
     }
   }
 
-  const send: Send = (text, shown, auto) => {
-    text = text.trim();
-    if (!text || pending.current) return;
-    history.current.push({ role: "user", content: text, auto });
-    setTurns((old) => [...old, { kind: "user", text: shown || text }]);
-    void request();
+  function retry() {
+    if (activeRequest.current || convState.request.phase !== "failed") return;
+    const target = failedRetryTarget.current;
+    void startRequest(
+      convState.request.turnId,
+      convState.request.operation,
+      target?.replaceAnswerId,
+      target?.requestMessages,
+    );
+  }
+
+  function retryAnswer(answerTurnId: number) {
+    if (activeRequest.current) return;
+    const saved = answerRequests.current.get(answerTurnId);
+    if (!saved) return;
+    void startRequest(saved.userTurnId, saved.operation, answerTurnId, saved.messages);
+  }
+
+  const inspectSource = useCallback(
+    (
+      source: SourceReference,
+      card: Card,
+      language: Language,
+      tab: SourcePanelTab,
+      trigger: HTMLElement | null,
+      options?: { fromExplain?: boolean; concern?: string },
+    ) => {
+      sourceOpener.current = trigger;
+      dispatchArtifact({
+        type: "open",
+        source,
+        card,
+        language,
+        view: tab,
+        fromExplain: options?.fromExplain,
+        concern: options?.concern,
+      });
+    },
+    [],
+  );
+
+  const closeSourcePanel = useCallback(() => {
+    dispatchArtifact({ type: "close" });
+    if (!window.matchMedia("(max-width: 1023px)").matches) {
+      restoreFocusToOpener(sourceOpener.current);
+    }
+  }, []);
+
+  const send: Send = (raw, shown, auto, explicitOperation) => {
+    const cleaned = raw.trim();
+    if (!cleaned || activeRequest.current) return false;
+    dropAbandonedFailedUser();
+    const operation = inferPendingOperation(history.current, cleaned, explicitOperation);
+    const turnId = nextTurnId.current++;
+    history.current.push({ role: "user", content: cleaned, auto });
+    setTurns((old) => [...old, { id: turnId, kind: "user", text: shown || cleaned }]);
+    navigate("ask");
+    void conversation.current?.scrollToBottom("instant");
+    void startRequest(turnId, operation);
+    return true;
   };
-  function askFromTop(text: string) {
-    if (!text.trim() || pending.current) return;
-    scrollToAsk();
-    send(text);
+  function navigate(next: ResidentView) {
+    if (view === next) return;
+    if (next !== "ask") {
+      dispatchArtifact({ type: "close" });
+      sourceOpener.current = null;
+    }
+    setView(next);
+    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
   const actions = {
     send,
     view: setViewer,
-    draft: (value: Draft) => setDraft({ value, after: turns.length }),
+    draft: (value: Draft) => {
+      setDraft({ value, after: turns.length });
+      void conversation.current?.scrollToBottom("instant");
+    },
+    inspectSource,
+    activeSourceKey: sourcePanel?.source.key,
   };
   const latest = turns.findLast((t) => t.kind !== "user");
-  const cards =
+  const mapContext = mapInContext(history.current);
+  const contextLanguage = turns.findLast((t) => t.kind === "answer")?.reply.language;
+  const rawCards =
     latest?.kind === "browse"
       ? [latest.card]
       : latest?.kind === "answer"
@@ -135,11 +368,32 @@ export function ResidentApp() {
           ? [latest.reply.explain.source]
           : latest.reply.proposals
         : [];
+  const cards = rawCards.flatMap((candidate) => {
+    const resolved = resolveCardSource(
+      candidate,
+      latest?.kind === "answer" ? latest.reply.language : "en",
+    );
+    return resolved.ok ? [resolved.card] : [];
+  });
   function reset() {
+    resetConfirmed.current = true;
+    clearDelayTimer();
+    activeRequest.current?.controller.abort();
+    activeRequest.current = null;
+    failedRetryTarget.current = null;
+    setConfirmReset(false);
+    setText("");
+    setComposerKey((key) => key + 1);
     history.current = [];
-    setError("");
+    hasTrailingFailedUser.current = false;
+    answerRequests.current.clear();
+    dispatch({ type: "reset" });
     setDraft(undefined);
+    setViewer(undefined);
+    dispatchArtifact({ type: "reset" });
+    sourceOpener.current = null;
     setTurns([]);
+    void conversation.current?.scrollToBottom("instant");
   }
 
   function renderTurn(turn: Turn, i: number) {
@@ -148,80 +402,195 @@ export function ResidentApp() {
         return <div className="msg user">{turn.text}</div>;
       case "browse":
         return (
-          <div className="msg bot browse">
+          <div className="msg bot browse" tabIndex={-1}>
             <p className="note">You opened page {turn.card.pdf_page} of the plan.</p>
-            <Sheet card={turn.card} language="en" concern="" actions={actions} />
+            <Sheet card={turn.card} language="en" concern="" actions={actions} busy={busy} />
           </div>
         );
       case "answer":
         return (
           <Answer
+            messageId={`msg-${turn.id}`}
             reply={turn.reply}
             concern={turn.concern}
             actions={actions}
             active={i === turns.length - 1}
+            busy={busy}
+            onRetry={() => retryAnswer(turn.id)}
           />
         );
     }
   }
+  const hasStateToClear =
+    turns.length > 0 ||
+    text.trim().length > 0 ||
+    Boolean(draft) ||
+    Boolean(viewer) ||
+    Boolean(sourcePanel) ||
+    busy;
+  const navigation = { view, navigate };
+  const panelVisible = Boolean(sourcePanel && view === "ask");
   return (
-    <>
-      <Hero send={askFromTop} browse={browse} />
-      <Tour
-        browse={browse}
-        send={askFromTop}
-        focus={() => {
-          scrollToAsk();
-          input.current?.focus({ preventScroll: true });
-        }}
-      />
-      <section className="ask" id="ask" aria-labelledby="ask-title">
-        <div className="wrap">
-          <h2 className="section-title" id="ask-title">
-            Ask in your words
-          </h2>
-          <p className="section-lede">
-            SuaraPlan matches your concern to one of the plan's 18 proposal maps and shows you the
-            council's own map and page. The AI only picks the map. It never writes a reference.
-          </p>
-          <div className="layout">
-            <main className={turns.length ? "chat chatting" : "chat"}>
-              <Waveform {...{ cards, pulse, browse, busy }} />
-              <section ref={thread} id="thread" aria-live="polite" aria-label="Conversation">
-                <div className="msg bot opening">
-                  What concerns you about the roads in Seksyen 51A? You can write in BM or English.
-                </div>
-                <p className="note">
-                  Or ask about anything else in the plan for Seksyen 19, 51 and 51A: zoning, wifi,
-                  parks, jobs, transit or health.
-                </p>
-                {turns.map((turn, i) => (
-                  <Fragment key={i}>
-                    {renderTurn(turn, i)}
-                    {draft?.after === i + 1 && (
-                      <Feedback key={draft.value.card.id + draft.value.concern} {...draft.value} />
-                    )}
-                  </Fragment>
-                ))}
-
-                {busy && <div className="msg bot waiting">Finding the right page in the plan</div>}
-                {error && (
-                  <div className="msg bot">
-                    <p className="error">{error}</p>
-                    <button className="button" onClick={request}>
-                      Try again
-                    </button>
-                  </div>
-                )}
-              </section>
-              {!turns.length && <Examples send={send} />}
-              <Composer {...{ busy, send, input, reset }} started={!!turns.length} />
-            </main>
-            <Council pulse={pulse} browse={browse} />
+    <div
+      className="resident-workspace"
+      data-panel-open={panelVisible ? "true" : undefined}
+      ref={workspace}
+    >
+      <ResidentSidebar {...navigation} />
+      <main className="workspace-main">
+        <header className="workspace-header">
+          <ResidentMenu {...navigation} />
+          <div className="workspace-title">
+            <h1 id="workspace-title" ref={heading} tabIndex={-1}>
+              {view === "ask" ? "Ask SuaraPlan" : "Explore the plan"}
+            </h1>
+            <details className="plan-context">
+              <summary>
+                <span>Historical draft · Consultation closed</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <dl>
+                <div><dt>Plan</dt><dd lang="ms">{plan.document_title}</dd></div>
+                <div><dt>Draft date</dt><dd><time dateTime="2025-09">September 2025</time></dd></div>
+                <div><dt>Consultation closed</dt><dd><time dateTime="2025-10-27">27 October 2025</time></dd></div>
+              </dl>
+            </details>
           </div>
+          {view === "ask" && (
+            <Button ref={resetButton} id="reset" className="new-question" variant="secondary" size="sm" type="button"
+              aria-label="New question"
+              onClick={() => {
+                if (hasStateToClear) {
+                  resetConfirmed.current = false;
+                  setConfirmReset(true);
+                } else {
+                  reset();
+                }
+              }}
+            >
+              <Plus size={18} aria-hidden="true" /><span>New question</span>
+            </Button>
+          )}
+        </header>
+        <section className="chat" id="ask" hidden={view !== "ask"} aria-labelledby="workspace-title">
+          <div
+            className="visually-hidden"
+            id="conversation-status"
+            role="status"
+            aria-label="Conversation status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-announcement-seq={convState.announcementSeq}
+          >
+            {convState.announcement}
+          </div>
+          <Conversation contextRef={conversation} aria-label="Conversation">
+            <ConversationContent id="thread" tabIndex={turns.length ? 0 : undefined}>
+              {!turns.length && (
+                <ConversationEmptyState
+                  title="What would you like to know about your area?"
+                  description="Ask in English, Bahasa Malaysia, or a mix of both."
+                >
+                  <Examples select={(question) => {
+                    setText(question);
+                    input.current?.focus({ preventScroll: true });
+                  }} />
+                </ConversationEmptyState>
+              )}
+              {turns.map((turn, i) => (
+                <Fragment key={turn.id}>
+                  {renderTurn(turn, i)}
+                  {convState.request.phase === "failed" && convState.request.turnId === turn.id && (
+                    <div className="chat-error">
+                      <p>{convState.request.message}</p>
+                      <Button variant="secondary" size="sm" type="button" onClick={retry}>Retry</Button>
+                    </div>
+                  )}
+                  {draft?.after === i + 1 && (
+                    <Feedback key={draft.value.card.id + draft.value.concern} {...draft.value} />
+                  )}
+                </Fragment>
+              ))}
+              {convState.request.phase === "pending" && (
+                <div className="msg bot waiting" data-operation={convState.request.operation}>
+                  <p className="waiting-text">{PENDING_COPY[convState.request.operation]}</p>
+                  {convState.request.delayed && <p className="waiting-delayed">{DELAYED_COPY}</p>}
+                </div>
+              )}
+            </ConversationContent>
+            {turns.length > 0 && <ConversationScrollButton />}
+          </Conversation>
+          {mapContext?.outsideWindow && (
+            <p className="map-context" role="note">
+              {contextLanguage === "ms"
+                ? `Menyoal tentang peta ${mapContext.id} dari awal perbualan ini.`
+                : `Asking about map ${mapContext.id} from earlier in this conversation.`}
+            </p>
+          )}
+          <Composer key={composerKey} {...{ busy, send, input, text, setText }} active={view === "ask"} />
+        </section>
+        <div className="exploration" hidden={view !== "explore"}>
+          <ResidentIntro />
+          <div className="wrap plan-sidebar">
+            <Waveform {...{ cards, pulse, browse, busy }} />
+            <a className="button plan-maps-link" href="#proposal-maps">Browse proposal maps</a>
+            <PlanNotes />
+          </div>
+          <LocalMaps browse={browse} />
+          <Tour
+            browse={browse}
+            send={send}
+            focus={() => {
+              setView("ask");
+              requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+            }}
+          />
+          <footer>
+            <div className="wrap">
+              <p>SuaraPlan by Govvy is an independent service. Maps, captions and page numbers come from checked records of MBPJ&apos;s draft plan.</p>
+              <p lang="ms">SuaraPlan oleh Govvy ialah perkhidmatan bebas. Peta dan rujukan datang daripada rekod MBPJ yang telah disemak.</p>
+            </div>
+          </footer>
         </div>
-      </section>
+      </main>
+      {sourcePanel && view === "ask" && (
+        <SourcePanel
+          state={sourcePanel}
+          openerRef={sourceOpener}
+          onTabChange={(view) => dispatchArtifact({ type: "view", view })}
+          onZoomChange={(zoom) => dispatchArtifact({ type: "zoom", zoom })}
+          onClose={closeSourcePanel}
+          onDraft={(value) => {
+            if (window.matchMedia("(max-width: 1023px)").matches) {
+              sourceOpener.current = null;
+              dispatchArtifact({ type: "close" });
+            }
+            actions.draft(value);
+          }}
+        />
+      )}
+      <Dialog.Root open={confirmReset} onOpenChange={setConfirmReset}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="reset-overlay" />
+          <Dialog.Content className="reset-dialog" onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (resetConfirmed.current) {
+              resetConfirmed.current = false;
+              input.current?.focus({ preventScroll: true });
+            } else {
+              resetButton.current?.focus();
+            }
+          }}>
+            <Dialog.Title>Start a new question?</Dialog.Title>
+            <Dialog.Description>This clears the current conversation and any text or feedback draft.</Dialog.Description>
+            <div>
+              <Dialog.Close asChild><Button variant="secondary" type="button">Cancel</Button></Dialog.Close>
+              <Button type="button" onClick={reset}>Start new</Button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       {viewer && <Viewer card={viewer} close={() => setViewer(undefined)} />}
-    </>
+    </div>
   );
 }

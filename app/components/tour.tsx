@@ -78,7 +78,7 @@ export function Tour({ browse, send, focus }: { browse: Browse; send: Send; focu
         </p>
         <div className={styles.stage}>
           <div className={styles.map} ref={container} aria-label="3D map of Seksyen 19, 51 and 51A, Petaling Jaya" role="region" />
-          {failed && <div className={styles.fallback}><p>The 3D map couldn&apos;t load in this browser. The tour still works, and every map is in the Ask section.</p></div>}
+          {failed && <div className={styles.fallback}><p>The 3D map couldn&apos;t load in this browser. The tour still works, and you can still open the proposal maps.</p></div>}
 
           <div className={styles.key} aria-hidden="true">
             <span><i className={styles.dash} />Plan sections</span>

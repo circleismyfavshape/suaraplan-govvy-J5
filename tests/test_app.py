@@ -14,6 +14,9 @@ sys.path.insert(0, os.path.join(ROOT, "backend", "chat"))
 
 import app  # noqa: E402
 
+# Some tests replace call_model; the guardrail tests need the real one.
+REAL_CALL_MODEL = app.call_model
+
 B13_LINK = "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=68"
 B15_LINK = "https://www.mbpj.gov.my/sites/default/files/laporan_kajian_rkk_seksyen_19_51_dan_51a.pdf#page=72"
 B13_CAPTION = "Rajah B1.3| Cadangan Penambahbaikan Jalan dan Simpang dengan rizab 20 meter serta 30 meter di Seksyen 51A"
@@ -199,8 +202,8 @@ class ScopeTests(unittest.TestCase):
         self.assertIn("both proposals below", body["intro"][-1])
 
     def test_any_tunnel_question_gets_the_fixed_statement_whatever_the_model_chose(self):
-        expected = {"en": "The 2025 draft used in this demo does not mention a Smart Tunnel.",
-                    "ms": "Draf 2025 yang digunakan dalam demo ini tidak menyebut Smart Tunnel."}
+        expected = {"en": "The September 2025 draft does not mention a Smart Tunnel.",
+                    "ms": "Draf September 2025 tidak menyebut Smart Tunnel."}
         cases = [
             ("Is there a tunnel in this map?", {"outcome": "EXPLAIN", "proposal_id": "B1.5", "language": "en"}, "en"),
             ("What happened to the smart tunnel?", {"outcome": "OUT_OF_SCOPE", "proposal_id": "NONE", "language": "en"}, "en"),
@@ -224,7 +227,7 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(body["language"], "en")
 
     def test_tunnel_uses_fixed_statement(self):
-        expected = "The 2025 draft used in this demo does not mention a Smart Tunnel."
+        expected = "The September 2025 draft does not mention a Smart Tunnel."
         _, body = post(user("Is the Smart Tunnel still in the plan?"), {"outcome": "TUNNEL_NOT_MENTIONED", "proposal_id": "NONE", "language": "en"})
         self.assertEqual(body["intro"][0], expected)
         self.assertEqual([c["id"] for c in body["proposals"]], ["B1.5"])
@@ -669,6 +672,24 @@ class FollowUpTests(unittest.TestCase):
                                history=history)
         self.assertEqual(body["explain"]["points"], ["There would be a gazebo.", "The map doesn't say when the work would happen."])
 
+    def test_an_explanation_makes_no_claim_about_a_property_or_an_inferred_date(self):
+        keep = lambda line: app.clean_explanation_line(line, "B1.3", app.MAX_POINT_CHARS)  # noqa: E731
+        for line in (
+            "Your house on Jalan 51A/224 will be affected.",
+            "Rumah anda akan terjejas.",
+            "The shop at the junction may be acquired.",
+            "The junction will be upgraded next year.",
+            "Simpang itu akan dinaik taraf tahun depan.",
+            "Work should start soon.",
+        ):
+            self.assertIsNone(keep(line), line)
+        for line in (
+            "PJ15 Jalan 51A/224 goes from 1 lane to 4 lanes.",
+            "The map doesn't say which properties are affected.",
+            "The plan lists the phases as 2026-2027, 2028-2030 and 2031-2035.",
+        ):
+            self.assertEqual(keep(line), line)
+
     def test_malay_explanations_may_say_penduduk(self):
         line = "Kawasan senaman untuk penduduk warga emas."
         self.assertEqual(app.clean_explanation_line(line, "E1.3", app.MAX_POINT_CHARS), line)
@@ -753,7 +774,7 @@ def assert_no_bare_reserved_words(test, expression):
 
 class FeedbackTests(unittest.TestCase):
     def setUp(self):
-        self.calls, self.tagged = [], []
+        self.calls, self.tagged, self.forms, self.deleted = [], [], [], []
         test = self
 
         class Table:
@@ -761,7 +782,13 @@ class FeedbackTests(unittest.TestCase):
                 assert_no_bare_reserved_words(test, kwargs["UpdateExpression"])
                 test.calls.append(kwargs)
 
-            def scan(self):
+            def put_item(self, Item):
+                test.forms.append(Item)
+
+            def delete_item(self, Key):
+                test.deleted.append(Key["figure"])
+
+            def scan(self, **_):
                 return {"Items": [
                     {"figure": "E1.3", "asks": 5, "en": 5},
                     {"figure": "FEEDBACK#E1.3", "total": 6, "s_concern": 4, "s_question": 2, "t_parking": 3, "t_green": 1, "l_en": 6,
@@ -769,6 +796,15 @@ class FeedbackTests(unittest.TestCase):
                     {"figure": "FEEDBACK#B1.3", "total": 6, "s_concern": 5, "s_support": 1, "t_traffic": 5, "l_ms": 6},
                     {"figure": "FEEDBACK#C1.1", "total": 2, "s_support": 2, "l_en": 2},
                     {"figure": "FEEDBACK#NOPE", "total": 9},
+                    {"figure": "FORM#0001765000000000#SP-AAAAAA", "reference": "SP-AAAAAA", "proposal_id": "E1.3",
+                     "stance": "concern", "language": "en", "tag": "parking", "section": "Seksyen 19",
+                     "statement": "Older form", "created": 1765000000, "expires": 4102444800},
+                    {"figure": "FORM#0001765000500000#SP-BBBBBB", "reference": "SP-BBBBBB", "proposal_id": "B1.3",
+                     "stance": "question", "language": "ms", "tag": "traffic", "section": "Seksyen 51A",
+                     "statement": "Newer form", "created": 1765000500, "expires": 4102444800},
+                    {"figure": "FORM#0001700000000000#SP-CCCCCC", "reference": "SP-CCCCCC", "proposal_id": "B1.3",
+                     "stance": "concern", "language": "en", "tag": "other", "section": "", "statement": "Expired",
+                     "created": 1700000000, "expires": 1700000001},
                 ]}
 
         def tagger(pid, statement):
@@ -796,6 +832,42 @@ class FeedbackTests(unittest.TestCase):
         for word in ("Aisyah", "012", "playground"):
             self.assertNotIn(word, stored)
 
+    def test_a_sent_form_keeps_the_words_without_personal_details(self):
+        status, body = send_feedback({"proposal_id": "E1.3", "stance": "concern", "language": "en", "section": "Seksyen 19",
+                                      "statement": "No parking near the playground. Call 012-345 6789, IC 900101-14-5678, a@b.my"})
+        self.assertEqual(status, 200)
+        self.assertRegex(body["reference"], r"^SP-[0-9A-F]{6}$")
+        (form,) = self.forms
+        self.assertTrue(form["figure"].startswith("FORM#") and form["figure"].endswith(body["reference"]))
+        self.assertEqual(form["statement"], "No parking near the playground. Call [removed], IC [removed], [removed]")
+        self.assertEqual((form["proposal_id"], form["stance"], form["tag"], form["section"]), ("E1.3", "concern", "parking", "Seksyen 19"))
+        self.assertEqual(form["expires"] - form["created"], 90 * 86400)
+        self.assertEqual(set(form), {"figure", "reference", "proposal_id", "stance", "language", "tag", "section",
+                                     "statement", "created", "expires"})
+
+    def test_redaction_keeps_the_plan_s_own_numbers(self):
+        text = "Jalan 19/9 and 51A/223 cost RM 68,000,000 from 2026, PJS 2 at 1130"
+        self.assertEqual(app.redact(text), text)
+        self.assertEqual(app.redact("+60 12-345 6789 or 0123456789"), "[removed] or [removed]")
+
+    def test_a_view_without_words_sends_no_form(self):
+        send_feedback({"proposal_id": "B1.3", "stance": "support", "language": "ms"})
+        self.assertEqual(self.forms, [])
+
+    def test_an_unknown_section_is_refused(self):
+        self.assertEqual(send_feedback({"proposal_id": "E1.3", "stance": "concern", "section": "Seksyen 99"})[0], 400)
+
+    def test_pulse_lists_forms_newest_first_and_drops_expired_ones(self):
+        body = json.loads(app.handler({"httpMethod": "GET", "resource": "/pulse"}, None)["body"])
+        self.assertEqual([f["reference"] for f in body["forms"]], ["SP-BBBBBB", "SP-AAAAAA"])
+        self.assertEqual(body["forms"][0]["section"], "Seksyen 51A")
+
+    def test_reset_deletes_every_item(self):
+        response = app.handler({"httpMethod": "POST", "resource": "/reset", "body": ""}, None)
+        self.assertEqual(json.loads(response["body"]), {"removed": 8})
+        self.assertIn("FORM#0001765000000000#SP-AAAAAA", self.deleted)
+        self.assertIn("E1.3", self.deleted)
+
     def test_a_view_without_words_is_counted_without_a_tag_or_a_model_call(self):
         status, body = send_feedback({"proposal_id": "B1.3", "stance": "support", "language": "ms"})
         self.assertEqual((status, body["tag"]), (200, None))
@@ -811,7 +883,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_test_traffic_is_not_counted(self):
         status, body = send_feedback({"proposal_id": "E1.3", "stance": "concern", "statement": "x"}, {"X-SuaraPlan-Test": "1"})
-        self.assertEqual((status, body["recorded"], self.calls), (200, False, []))
+        self.assertEqual((status, body["recorded"], self.calls, self.forms), (200, False, [], []))
 
     def test_bad_feedback_is_refused(self):
         for body in ({"proposal_id": "Z9.9", "stance": "concern"}, {"proposal_id": "E1.3", "stance": "angry"},
@@ -840,6 +912,17 @@ class FeedbackTests(unittest.TestCase):
         # One request serves the whole council view: the counts come with the briefing.
         self.assertEqual(len(body["pulse"]["figures"]), 18)
         self.assertEqual(body["pulse"]["feedback_total"], 14)
+
+    def test_a_tie_is_led_by_the_concern_and_the_overview_follows_all_the_top_maps(self):
+        issues = [{"id": "E1.3", "theme": "parks", "lead": app._lead({"support": 1, "concern": 1, "question": 0}),
+                   "stance": {"support": 1, "concern": 1, "question": 0}, "tags": []},
+                  {"id": "B1.3", "theme": "roads", "lead": "concern",
+                   "stance": {"support": 0, "concern": 1, "question": 0}, "tags": []}]
+        self.assertEqual(issues[0]["lead"], "concern")
+        overview, _ = app.fallback_briefing(issues, "en")
+        self.assertTrue(overview.startswith("Residents are mostly raising concerns about "), overview)
+        support = [{**issues[0], "lead": "support", "stance": {"support": 3, "concern": 0, "question": 0}}]
+        self.assertTrue(app.fallback_briefing(support, "en")[0].startswith("Residents mostly support the proposals on "))
 
     def test_a_bm_briefing_drops_model_sentences_written_in_english(self):
         app.MODEL_ID, real = "m", app.call_briefer
@@ -879,6 +962,68 @@ class FeedbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeBedrock:
+    """Records what reaches Bedrock and answers with a canned reply and guardrail verdict."""
+
+    def __init__(self, reply, verdict="NONE"):
+        self.reply, self.verdict, self.calls = reply, verdict, []
+
+    def converse(self, **request):
+        self.calls.append(("converse", request))
+        return self.reply
+
+    def apply_guardrail(self, **request):
+        self.calls.append(("apply_guardrail", request))
+        return {"action": self.verdict}
+
+
+def tool_reply(**args):
+    return {"stopReason": "tool_use", "output": {"message": {"content": [{"toolUse": {"name": "answer", "input": args}}]}}}
+
+
+class GuardrailTests(unittest.TestCase):
+    def setUp(self):
+        self.saved = (app._bedrock, app.call_model, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION)
+        app.call_model = REAL_CALL_MODEL
+        app.GUARDRAIL_ID, app.GUARDRAIL_VERSION = "gr-test", "1"
+
+    def tearDown(self):
+        app._bedrock, app.call_model, app.GUARDRAIL_ID, app.GUARDRAIL_VERSION = self.saved
+
+    def use(self, fake):
+        app._bedrock = lambda: fake
+        return fake
+
+    def test_no_model_call_is_made_without_the_guardrail(self):
+        fake = self.use(FakeBedrock(tool_reply(outcome="MATCH")))
+        app.GUARDRAIL_ID = ""
+        with self.assertRaises(RuntimeError):
+            app._converse(modelId="m", messages=[])
+        self.assertEqual(fake.calls, [])
+
+    def test_every_call_carries_the_guardrail_and_tool_output_is_checked(self):
+        fake = self.use(FakeBedrock(tool_reply(outcome="MATCH", intro=["One line."])))
+        app._converse(modelId="m", messages=[])
+        kind, request = fake.calls[0]
+        self.assertEqual((kind, request["guardrailConfig"]["guardrailIdentifier"]), ("converse", "gr-test"))
+        kind, request = fake.calls[1]
+        self.assertEqual((kind, request["source"]), ("apply_guardrail", "OUTPUT"))
+        self.assertEqual([c["text"]["text"] for c in request["content"]], ["MATCH", "One line."])
+
+    def test_a_blocked_message_gets_the_blocked_reply_and_nothing_from_the_model(self):
+        self.use(FakeBedrock({"stopReason": "guardrail_intervened", "output": {"message": {"content": []}}}))
+        response = app.handler({"httpMethod": "POST", "body": json.dumps({"messages": user("something harmful")})}, None)
+        body = json.loads(response["body"])
+        self.assertEqual((response["statusCode"], body["outcome"], body["text"]), (200, "BLOCKED", app.BLOCKED_MESSAGE))
+        self.assertEqual(body["proposals"], [])
+
+    def test_a_blocked_tool_answer_is_not_shown(self):
+        self.use(FakeBedrock(tool_reply(outcome="MATCH", proposal_id="E1.3", intro=["bad words"]), verdict="GUARDRAIL_INTERVENED"))
+        body = json.loads(app.handler({"httpMethod": "POST", "body": json.dumps({"messages": user("playground")})}, None)["body"])
+        self.assertEqual(body["outcome"], "BLOCKED")
+        self.assertNotIn("bad words", json.dumps(body))
 
 
 class VoiceTests(unittest.TestCase):

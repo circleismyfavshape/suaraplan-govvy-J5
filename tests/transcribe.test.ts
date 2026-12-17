@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { applyTranscript, crc32, decodeMessage, encodeAudioEvent, toPcm16k } from "../app/lib/transcribe";
+import { describe, expect, it, vi } from "vitest";
+import { applyTranscript, crc32, decodeMessage, encodeAudioEvent, startTranscribe, toPcm16k } from "../app/lib/transcribe";
 
 describe("Transcribe event stream", () => {
   it("uses the standard CRC32", () => {
@@ -35,6 +35,46 @@ describe("Transcribe event stream", () => {
     expect(applyTranscript(state, event("Taman permainan", true))).toBe("Taman permainan");
     expect(applyTranscript(state, event("Taman permainan di Jalan 19/9", false))).toBe("Taman permainan di Jalan 19/9");
     expect(applyTranscript(state, event("akan", true))).toBe("Taman permainan di Jalan 19/9 akan");
+  });
+
+  it("delivers the final words after the resident stops recording", async () => {
+    const stopTrack = vi.fn();
+    let ready!: (socket: MockSocket) => void;
+    const connected = new Promise<MockSocket>((resolve) => { ready = resolve; });
+    class MockSocket {
+      static OPEN = 1;
+      readyState = MockSocket.OPEN;
+      onmessage?: (event: { data: ArrayBuffer }) => void;
+      onclose?: () => void;
+      send = vi.fn();
+      constructor() { ready(this); }
+      close() { this.onclose?.(); }
+    }
+
+    vi.stubGlobal("window", { setTimeout });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({
+      getTracks: () => [{ stop: stopTrack }],
+    }) } });
+    vi.stubGlobal("WebSocket", MockSocket);
+    const transcript = vi.fn();
+    const end = vi.fn();
+    const session = startTranscribe("ms", async () => ({ url: "wss://example.test" }), transcript, end);
+    try {
+      const socket = await connected;
+      session.stop();
+      expect(stopTrack).toHaveBeenCalledOnce();
+      expect(decodeMessage(socket.send.mock.calls[0][0]).body).toBeNull();
+      const message = encodeAudioEvent(new TextEncoder().encode(JSON.stringify({
+        Transcript: { Results: [{ IsPartial: false, Alternatives: [{ Transcript: "Adakah taman ini akan dibaiki?" }] }] },
+      })));
+      socket.onmessage?.({ data: message.buffer });
+      socket.close();
+      expect(transcript).toHaveBeenCalledWith("Adakah taman ini akan dibaiki?");
+      expect(end).toHaveBeenCalledOnce();
+    } finally {
+      session.cancel();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("turns 48 kHz float audio into 16 kHz 16-bit PCM", () => {

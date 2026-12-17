@@ -1,0 +1,129 @@
+.viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.iconButton,
+.textButton {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.level {
+  min-width: 3.5rem;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.fullSizeLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fullSizeLink:hover {
+  background: var(--surface-muted);
+}
+
+/* The viewport is a size container so the fitted map can be computed in CSS from its box and the map's proportions. */
+.viewport {
+  position: relative;
+  height: clamp(18rem, 62dvh, 56rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: size;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  touch-action: pan-x pan-y;
+}
+
+.viewport[data-zoomed="true"] {
+  cursor: grab;
+}
+
+.viewport[data-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.viewport:focus-visible {
+  outline-offset: -3px;
+}
+
+.stage {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+/* Fit means the whole map is visible; each zoom step multiplies that size. Height follows the image's own proportions. */
+.image {
+  --fit-width: min(100cqw, 100cqh * var(--aspect));
+  flex: none;
+  display: block;
+  margin: auto;
+  width: calc(var(--fit-width) * var(--zoom));
+  max-width: none;
+  height: auto;
+  background: var(--surface);
+}
+
+.caption {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: var(--leading-body);
+}
+
+.caption strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.fallback {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.fallbackTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-weight: 600;
+  font-size: var(--text-base);
+}
+
+.fallbackCaption {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}

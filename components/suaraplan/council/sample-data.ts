@@ -1,4 +1,4 @@
-import type { Briefing, BriefingIssue, Language, Pulse, Stance } from "@/app/lib/plan";
+import type { Briefing, BriefingIssue, FeedbackForm, Language, Pulse, Stance } from "@/app/lib/plan";
 import { figures, themes } from "../plan-records";
 
 /** Issue tags, mirroring ISSUE_TAGS in backend/chat/app.py. The live /pulse sends its own copy. */
@@ -28,6 +28,13 @@ const SAMPLE_VIEWS: Array<[string, Stance, Language, string, number]> = [
 ];
 const SAMPLE_ASKS: Record<string, number> = { "B1.3": 21, "E1.3": 14, "H1.2": 11, "C1.1": 6, "A1.3": 5, "B1.5": 9, "E1.1": 3 };
 
+/** Made-up feedback in the same shape residents send, for sample mode only. */
+const SAMPLE_FORMS: Array<[string, Stance, Language, string, string, string, number]> = [
+  ["B1.3", "concern", "ms", "traffic", "Seksyen 51A", "Simpang ini sudah sesak waktu pagi. Kalau jalan dilebarkan, bagaimana dengan laluan pejalan kaki?", 2],
+  ["E1.3", "concern", "en", "parking", "Seksyen 19", "Parking near the playground is already full in the evenings.", 5],
+  ["H1.2", "question", "en", "transit", "Seksyen 51", "Will there be a covered walkway from the station to the shops?", 26],
+  ["E1.3", "support", "ms", "green", "Seksyen 19", "Bagus, buaian lama sudah rosak. Tolong tambah pokok untuk teduhan.", 30],
+];
 const SAMPLE_HOURS_AGO: Record<string, number> = { "B1.3": 2, "E1.3": 5, "H1.2": 26, "C1.1": 50, "A1.3": 74, "B1.5": 30, "E1.1": 120 };
 
 export function samplePulse(): Pulse {
@@ -52,13 +59,20 @@ export function samplePulse(): Pulse {
     live: false,
     feedback_total: rows.reduce((sum, r) => sum + r.feedback.total, 0),
     issue_tags: ISSUE_TAGS,
+    forms: SAMPLE_FORMS.map(([proposal_id, stance, language, tag, section, statement, hoursAgo], i) => ({
+      reference: `SP-SAMPLE${i + 1}`, proposal_id, stance, language, tag, section, statement, created: Math.floor(Date.now() / 1000) - hoursAgo * 3600,
+    })),
     figures: rows,
   };
 }
 
 const WORDS = {
   en: {
-    overview: (stance: string, theme: string) => `Residents are mostly raising ${stance} about ${theme}.`,
+    overview: {
+      concern: (theme: string) => `Residents are mostly raising concerns about ${theme}.`,
+      question: (theme: string) => `Residents mostly have questions about ${theme}.`,
+      support: (theme: string) => `Residents mostly support the proposals on ${theme}.`,
+    },
     headline: {
       concern: (tag: string) => `Most feedback on this map is a concern, mainly about ${tag}.`,
       question: (tag: string) => `Residents mostly have questions about this map, mainly about ${tag}.`,
@@ -69,11 +83,14 @@ const WORDS = {
       question: (tag: string) => `Publish a plain explanation of this proposal, starting with ${tag}.`,
       support: () => "Record the support in the response report.",
     },
-    stance: { concern: "concerns", question: "questions", support: "support" },
     general: "residents' views",
   },
   ms: {
-    overview: (stance: string, theme: string) => `Penduduk kebanyakannya membangkitkan ${stance} tentang ${theme}.`,
+    overview: {
+      concern: (theme: string) => `Penduduk kebanyakannya membangkitkan kebimbangan tentang ${theme}.`,
+      question: (theme: string) => `Penduduk kebanyakannya ada soalan tentang ${theme}.`,
+      support: (theme: string) => `Penduduk kebanyakannya menyokong cadangan tentang ${theme}.`,
+    },
     headline: {
       concern: (tag: string) => `Kebanyakan maklum balas tentang peta ini ialah kebimbangan, terutamanya tentang ${tag}.`,
       question: (tag: string) => `Penduduk kebanyakannya ada soalan tentang peta ini, terutamanya tentang ${tag}.`,
@@ -84,10 +101,25 @@ const WORDS = {
       question: (tag: string) => `Terbitkan penjelasan mudah tentang cadangan ini, bermula dengan ${tag}.`,
       support: () => "Catat sokongan ini dalam laporan maklum balas.",
     },
-    stance: { concern: "kebimbangan", question: "soalan", support: "sokongan" },
     general: "pandangan penduduk",
   },
 };
+
+/** The stance with the most feedback; on a tie a concern leads, as in the Lambda. */
+export const leadOf = (stance: Record<Stance, number>) =>
+  (["concern", "question", "support"] as Stance[]).reduce((best, s) => (stance[s] > stance[best] ? s : best), "concern");
+
+/** The overall stance across the top maps, about the theme of the busiest map that leans that way. */
+function overviewOf(issues: BriefingIssue[], language: Language) {
+  if (!issues.length) return "";
+  const lead = leadOf({
+    support: issues.reduce((n, i) => n + i.stance.support, 0),
+    concern: issues.reduce((n, i) => n + i.stance.concern, 0),
+    question: issues.reduce((n, i) => n + i.stance.question, 0),
+  });
+  const about = issues.find(i => i.lead === lead) ?? issues[0];
+  return WORDS[language].overview[lead]((themes[about.theme]?.[language] ?? about.theme).toLowerCase());
+}
 
 /**
  * The briefing without the model, the same ranking and template sentences as fallback_briefing in the Lambda.
@@ -103,7 +135,7 @@ export function templateBriefing(pulse: Pulse, language: Language): Briefing {
       const tags = Object.entries(fb.tags)
         .map(([tag, count]) => ({ tag, count: count ?? 0 }))
         .sort((a, b) => b.count - a.count || tagOrder.indexOf(a.tag) - tagOrder.indexOf(b.tag));
-      const lead = (["support", "concern", "question"] as Stance[]).reduce((best, s) => (fb.stance[s] > fb.stance[best] ? s : best), "support");
+      const lead = leadOf(fb.stance);
       const tag = tags[0] ? ISSUE_TAGS[tags[0].tag]?.[language].toLowerCase() ?? words.general : words.general;
       return {
         id: f.id, theme: f.theme, area: f.area, pdf_page: f.pdf_page, total: fb.total, asks: f.asks, stance: fb.stance, lead, tags,
@@ -117,7 +149,7 @@ export function templateBriefing(pulse: Pulse, language: Language): Briefing {
     generated_at: Math.floor(Date.now() / 1000),
     ai: false,
     live: Boolean(pulse.live),
-    overview: issues[0] ? words.overview(words.stance[issues[0].lead], (themes[issues[0].theme]?.[language] ?? issues[0].theme).toLowerCase()) : "",
+    overview: overviewOf(issues, language),
     feedback_total: pulse.feedback_total ?? 0,
     issues,
   };

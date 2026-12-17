@@ -1,62 +1,189 @@
 import type { Briefing, FeedbackResult, Language, Message, Pulse, Reply, Stance } from "./plan";
 
-declare global {
-  interface Window {
-    // Generated only for the standalone S3 export.
-    APP_CONFIG?: { apiUrl: string; apiKey: string };
+type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice" | "session" | "signup" | "confirm" |
+  "upload" | "activate" | "reissue" | "reviews" | "document" | "decision" |
+  "resend" | "login" | "officer" | "forgot" | "recover" | "logout" | "demo";
+
+export class SessionExpired extends Error {}
+
+export type ApiErrorKind = "network" | "rate-limit" | "auth" | "incomplete" | "server";
+
+export class ApiError extends Error {
+  kind: ApiErrorKind;
+  constructor(kind: ApiErrorKind, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.kind = kind;
   }
 }
 
-type Endpoint = "chat" | "pulse" | "feedback" | "briefing" | "voice";
+export const NETWORK_ERROR_MESSAGE =
+  "Your message couldn't be answered. Check your connection and try again.";
+export const RATE_LIMIT_ERROR_MESSAGE =
+  "SuaraPlan is receiving too many requests. Please try again later.";
+export const SERVICE_REFUSED_MESSAGE =
+  "SuaraPlan's service refused this site's request. This is a setup problem on our side, not your account. Please try again later.";
+export const INCOMPLETE_REPLY_MESSAGE =
+  "We couldn't prepare a complete answer. Please try again.";
 
-async function request<T>(
+function isAbortError(error: unknown, signal?: AbortSignal) {
+  return Boolean(signal?.aborted) || (error instanceof Error && error.name === "AbortError");
+}
+
+function isValidReply(data: unknown): data is Reply {
+  if (!data || typeof data !== "object") return false;
+  const d = data as Record<string, unknown>;
+  if (
+    !Array.isArray(d.proposals) ||
+    !Array.isArray(d.options) ||
+    !Array.isArray(d.intro) ||
+    !Array.isArray(d.outro) ||
+    (d.language !== "en" && d.language !== "ms") ||
+    typeof d.text !== "string"
+  ) {
+    return false;
+  }
+  if (
+    !d.intro.every((item) => typeof item === "string") ||
+    !d.outro.every((item) => typeof item === "string") ||
+    !d.options.every(
+      (opt) =>
+        Boolean(opt) &&
+        typeof opt === "object" &&
+        typeof (opt as Record<string, unknown>).label === "string" &&
+        typeof (opt as Record<string, unknown>).send === "string",
+    ) ||
+    (d.question !== null && d.question !== undefined && typeof d.question !== "string")
+  ) {
+    return false;
+  }
+  if (d.explain !== null && d.explain !== undefined) {
+    if (typeof d.explain !== "object") return false;
+    const e = d.explain as Record<string, unknown>;
+    if (
+      typeof e.answer !== "string" ||
+      !Array.isArray(e.points) ||
+      !e.points.every((point) => typeof point === "string") ||
+      !e.source ||
+      typeof e.source !== "object"
+    ) {
+      return false;
+    }
+  }
+  const hasContent =
+    d.text.trim().length > 0 ||
+    d.intro.length > 0 ||
+    d.outro.length > 0 ||
+    d.proposals.length > 0 ||
+    d.options.length > 0 ||
+    (typeof d.question === "string" && d.question.trim().length > 0) ||
+    Boolean(d.explain);
+  return hasContent;
+}
+
+export async function request<T>(
   endpoint: Endpoint,
   payload?: unknown,
   signal?: AbortSignal,
   query = "",
 ): Promise<T> {
-  const config = window.APP_CONFIG;
-  const base = config?.apiUrl.replace(/\/+$/, "") ?? "";
   const headers = new Headers();
-  if (config?.apiKey) headers.set("x-api-key", config.apiKey);
   if (payload) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${base}/${endpoint}${query}`, {
-    signal,
-    headers,
-    method: payload ? "POST" : "GET",
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data) {
-    if (typeof data?.error === "string") throw new Error(data.error);
-    if (response.status === 429)
-      throw new Error(
-        "SuaraPlan is busy, or this demo has reached its limit for today. Try again in a moment.",
-      );
-    if (response.status === 403)
-      throw new Error("The site's API key was refused. Reload the page and try again.");
-    throw new Error(`The service had a problem (HTTP ${response.status}). Try again in a moment.`);
+  let response: Response;
+  try {
+    response = await fetch(`/api/${endpoint}${query}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal,
+      headers,
+      method: payload ? "POST" : "GET",
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    throw new ApiError("network", NETWORK_ERROR_MESSAGE);
   }
-  if (
-    endpoint === "chat" &&
-    (!Array.isArray(data.proposals) ||
-      !Array.isArray(data.options) ||
-      !Array.isArray(data.intro) ||
-      !Array.isArray(data.outro) ||
-      !["en", "ms"].includes(data.language) ||
-      typeof data.text !== "string")
-  ) {
-    throw new Error("The plan service returned an incomplete reply. Please try again.");
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    data = null;
   }
-  return data;
+  if (!response.ok) {
+    if (response.status === 401 && endpoint === "session") throw new SessionExpired();
+    if (response.status === 401 && endpoint !== "login" && endpoint !== "officer") {
+      window.dispatchEvent(new Event("suaraplan:expired"));
+      throw new ApiError("auth", "Please sign in again.");
+    }
+    if (response.status === 429) {
+      throw new ApiError("rate-limit", RATE_LIMIT_ERROR_MESSAGE);
+    }
+    const body = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    const serverError = typeof body.error === "string" && body.error.trim() ? body.error : null;
+    if (response.status === 403) {
+      if (serverError) throw new ApiError("auth", serverError);
+      // API Gateway answers {"message": "Forbidden"} when it refuses the site's own key or route.
+      if (body.message === "Forbidden") throw new ApiError("server", SERVICE_REFUSED_MESSAGE);
+      throw new ApiError("auth", "Access denied. Sign in with the right account.");
+    }
+    if (serverError) throw new ApiError("server", serverError);
+    throw new ApiError(
+      "server",
+      `The service had a problem (HTTP ${response.status}). Try again in a moment.`,
+    );
+  }
+  if (endpoint === "chat") {
+    if (!isValidReply(data)) {
+      throw new ApiError("incomplete", INCOMPLETE_REPLY_MESSAGE);
+    }
+    return data as T;
+  }
+  if (!data) {
+    throw new ApiError(
+      "server",
+      `The service had a problem (HTTP ${response.status}). Try again in a moment.`,
+    );
+  }
+  return data as T;
 }
 
 export const getPulse = (signal: AbortSignal) => request<Pulse>("pulse", undefined, signal);
-export const ask = (messages: Message[]) =>
-  request<Reply>("chat", {
-    messages: messages.slice(-10).map(({ role, content }) => ({ role, content })),
-  });
-/** Adds one resident's view to the counts. The statement is read to pick an issue tag and is never stored. */
+const MAP_REFERENCE = /Rajah\s+([A-H]\d\.\d)/i;
+const WINDOW = 10;
+
+function mapIndex(messages: Message[]) {
+  return messages.findLastIndex((m) => m.role === "assistant" && MAP_REFERENCE.test(m.content));
+}
+
+/** The map the conversation is about: the latest assistant message that shows one. */
+export function mapInContext(messages: Message[]): { id: string; outsideWindow: boolean } | null {
+  const index = mapIndex(messages);
+  if (index < 0) return null;
+  const id = messages[index].content.match(MAP_REFERENCE)![1].toUpperCase();
+  return { id, outsideWindow: index < messages.length - WINDOW };
+}
+
+/**
+ * The service accepts at most ten messages and discards a reply at the very start. When the map being
+ * discussed would fall outside those ten, or open them as that discarded reply, its question and
+ * answer lead instead, followed by the most recent messages starting with a resident's.
+ */
+export function chatWindow(messages: Message[]): Pick<Message, "role" | "content">[] {
+  let window = messages.slice(-WINDOW);
+  const index = mapIndex(messages);
+  if (index > 0 && messages[index - 1].role === "user" && index <= messages.length - window.length) {
+    let rest = messages.slice(-(WINDOW - 2));
+    if (rest[0]?.role === "assistant") rest = rest.slice(1);
+    window = [messages[index - 1], messages[index], ...rest];
+  }
+  return window.map(({ role, content }) => ({ role, content }));
+}
+
+export const ask = (messages: Message[], signal?: AbortSignal) =>
+  request<Reply>("chat", { messages: chatWindow(messages) }, signal);
+/** Sends a resident's feedback to the council view. Their name, MyKad, phone and address are never part of it. */
 export const sendFeedback = (view: {
   proposal_id: string;
   stance: Stance;

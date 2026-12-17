@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import time
 
 logger = logging.getLogger()
@@ -145,7 +146,7 @@ TEXT = {
         "both_intro": "Berikut ialah kedua-dua cadangan supaya anda boleh bandingkan.",
         "both_intro_concern": "Untuk kebimbangan anda tentang {concern}: berikut ialah kedua-dua cadangan supaya anda boleh bandingkan.",
         "both_close": "Sila buka kedua-dua peta ini dan beritahu saya yang mana satu yang anda maksudkan.",
-        "out_of_scope": "Soalan itu di luar skop demo ini. SuaraPlan meliputi 18 peta cadangan dalam Draf Rancangan Kawasan Khas Seksyen 19, 51 dan 51A, Petaling Jaya: zon guna tanah, jalan, wifi awam, taman, dan ekonomi, transit serta kesihatan. Saya tidak dapat menjawabnya di sini.",
+        "out_of_scope": "Soalan itu di luar skop pelan ini. SuaraPlan meliputi 18 peta cadangan dalam Draf Rancangan Kawasan Khas Seksyen 19, 51 dan 51A, Petaling Jaya: zon guna tanah, jalan, wifi awam, taman, dan ekonomi, transit serta kesihatan. Saya tidak dapat menjawabnya di sini.",
         "out_of_scope_invite": "Anda boleh bertanya tentang apa-apa yang dirancang di Seksyen 19, 51 atau 51A.",
         "clarify_question": "Beberapa peta dalam pelan ini mungkin berkaitan. Yang mana satu yang anda maksudkan?",
         "not_sure": ("Tak pasti, tunjukkan semua", "Tak pasti. Tunjukkan semua."),
@@ -158,7 +159,7 @@ TEXT = {
         "too_specific_ask": "Ia di seksyen mana (19, 51 atau 51A), dan berdekatan jalan atau tempat apa?",
         "too_specific_listed": "Jalan yang anda sebut disenaraikan dalam cadangan di bawah. Anda boleh semak sendiri peta asal.",
         "too_specific_listed_many": "Jalan yang anda sebut disenaraikan dalam kedua-dua cadangan di bawah. Anda boleh semak sendiri peta asal.",
-        "tunnel": "Draf 2025 yang digunakan dalam demo ini tidak menyebut Smart Tunnel.",
+        "tunnel": "Draf September 2025 tidak menyebut Smart Tunnel.",
         "map_option": "{theme}, {area}",
         "tunnel_note": "Itu tidak menunjukkan sama ada mana-mana projek telah dibatalkan. Cadangan laluan baru dalam draf ini ada di bawah supaya anda boleh semak sendiri.",
         "items_label": "Disenaraikan pada peta",
@@ -186,7 +187,7 @@ TEXT = {
         "both_intro": "Here are both proposals so you can compare them.",
         "both_intro_concern": "For your concern about {concern}: here are both proposals so you can compare them.",
         "both_close": "Open both maps and tell me which one you meant.",
-        "out_of_scope": "That question is outside this demo. SuaraPlan covers the 18 proposal maps in MBPJ's draft special area plan for Seksyen 19, 51 and 51A, Petaling Jaya: land-use zoning, roads, public wifi, parks, and jobs, transit and health. I can't answer it here.",
+        "out_of_scope": "That question is outside the scope of this plan. SuaraPlan covers the 18 proposal maps in MBPJ's draft special area plan for Seksyen 19, 51 and 51A, Petaling Jaya: land-use zoning, roads, public wifi, parks, and jobs, transit and health. I can't answer it here.",
         "out_of_scope_invite": "You can ask me about anything planned for Seksyen 19, 51 or 51A.",
         "clarify_question": "A few maps in the plan could fit. Which one do you mean?",
         "not_sure": ("Not sure, show me all", "I'm not sure. Show me all of them."),
@@ -199,7 +200,7 @@ TEXT = {
         "too_specific_ask": "Which section is it in (19, 51 or 51A), and which road or place is it near?",
         "too_specific_listed": "The road you named is listed in the proposal below. You can check the original map yourself.",
         "too_specific_listed_many": "The road you named is listed in both proposals below. You can check the original maps yourself.",
-        "tunnel": "The 2025 draft used in this demo does not mention a Smart Tunnel.",
+        "tunnel": "The September 2025 draft does not mention a Smart Tunnel.",
         "map_option": "{theme}, {area}",
         "tunnel_note": "That does not tell us whether any project was cancelled. The draft's new-routes proposal is below so you can check it yourself.",
         "items_label": "Listed on the map",
@@ -559,6 +560,19 @@ def _numbers_in(source):
 SOURCE_NUMBERS = {pid: _numbers_in(SOURCES[pid]) for pid in FIGURE_IDS}
 
 
+# The catalogue says nothing about one resident's property or about dates it does not print.
+_PERSONAL_EFFECT_RE = re.compile(
+    r"\b(?:your|my)\s+(?:\w+\s+)?(?:house|home|property|land|lot|shop|business|driveway)\b"
+    r"|\b(?:rumah|tanah|lot|kedai|premis|perniagaan)\s+(?:anda|saya|awak|kamu)\b"
+    r"|\b(?:will|would|may|might|could)\s+be\s+(?:affected|acquired|demolished|taken)\b"
+    r"|\b(?:akan|mungkin|boleh)\s+(?:terjejas|diambil\s+alih|dirobohkan)\b",
+    re.IGNORECASE)
+_INFERRED_TIME_RE = re.compile(
+    r"\b(?:next|this)\s+(?:year|month|week)\b|\bsoon\b|\bshortly\b"
+    r"|\b(?:tahun|bulan|minggu)\s+(?:depan|ini)\b|\b(?:tidak|tak)\s+lama\b",
+    re.IGNORECASE)
+
+
 def clean_explanation_line(value, pid, max_chars):
     """A plain-words line about one map. It may repeat numbers, road numbers and item codes only when
     that map's catalogue entry has them, so it cannot bring in a figure the council didn't print."""
@@ -569,6 +583,8 @@ def clean_explanation_line(value, pid, max_chars):
         return None
     # Links, printed-page labels and page numbers never; costs and years only when the map's entry has them.
     if any(rx.search(text) for rx in _REFERENCE_RES[:3]) or _NARRATION_RE.search(text) or _INTERNAL_LABEL_RE.search(text):
+        return None
+    if _PERSONAL_EFFECT_RE.search(text) or _INFERRED_TIME_RE.search(text):
         return None
     source = SOURCES[pid]
     for match in _FIGURE_RE.finditer(text):
@@ -1034,10 +1050,21 @@ def record_pulse(body, is_test):
         logger.exception("Could not record pulse")
 
 
+def _scan_all():
+    """Every item in the table, following DynamoDB's pages."""
+    items, page = [], {}
+    while True:
+        result = _dynamo().scan(**page)
+        items += result.get("Items", [])
+        if not result.get("LastEvaluatedKey"):
+            return items
+        page = {"ExclusiveStartKey": result["LastEvaluatedKey"]}
+
+
 def pulse():
     counts, outside, total, items = {}, 0, 0, []
     if TABLE_NAME:
-        items = _dynamo().scan().get("Items", [])
+        items = _scan_all()
         for item in items:
             row = {k: int(item.get(k, 0)) for k in ("asks", "en", "ms", "updated")}
             if item["figure"] == "OUTSIDE":
@@ -1065,7 +1092,7 @@ def pulse():
     return {"page_count": PAGE_COUNT, "themes": THEMES, "figures": figures, "matched": total, "outside": outside,
             "feedback_total": sum(f["total"] for f in feedback.values()),
             "issue_tags": {tag: {"en": en, "ms": ms} for tag, (en, ms) in ISSUE_TAGS.items()},
-            "live": bool(TABLE_NAME)}
+            "forms": _forms(items), "live": bool(TABLE_NAME)}
 
 
 # ---------------------------------------------------------------- feedback
@@ -1088,6 +1115,26 @@ ISSUE_TAGS = {
 }
 MAX_STATEMENT_CHARS = 4000
 FEEDBACK_PREFIX = "FEEDBACK#"
+FORM_PREFIX = "FORM#"
+SECTIONS = ("Seksyen 19", "Seksyen 51", "Seksyen 51A")
+FORM_DAYS = 90  # DynamoDB deletes a form by itself this many days after it was sent (the table's TTL)
+MAX_FORMS = 200  # the newest forms the council view gets
+
+# A sent form keeps the resident's words, so anything in them that could identify someone is removed first.
+# The resident's own name, MyKad, phone and address are never sent at all: they stay in their browser.
+_PERSONAL_RES = (
+    re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),  # email address
+    re.compile(r"\b\d{6}[\s-]?\d{2}[\s-]?\d{4}\b"),  # MyKad number
+    re.compile(r"(?<![\w/])(?:\+?60[\s-]?|0)?1\d[\s-]?\d{3,4}[\s-]?\d{4}\b"),  # Malaysian mobile number
+    re.compile(r"(?<![\w/])\d(?:[\s-]?\d){7,}\b"),  # any other long run of digits
+)
+REMOVED = "[removed]"
+
+
+def redact(text):
+    for pattern in _PERSONAL_RES:
+        text = pattern.sub(REMOVED, text)
+    return text
 
 TAG_PROMPT = _load_prompt("topic-tagger")
 
@@ -1166,11 +1213,17 @@ def parse_feedback(event):
         return None, "Language must be en or ms."
     if not isinstance(statement, str) or len(statement) > MAX_STATEMENT_CHARS:
         return None, "The statement must be text of %d characters or fewer." % MAX_STATEMENT_CHARS
-    return {"proposal_id": pid, "stance": stance, "language": language, "statement": statement.strip()}, None
+    section = data.get("section")
+    if section is not None and section not in SECTIONS:
+        return None, "Section must be Seksyen 19, 51 or 51A."
+    return {"proposal_id": pid, "stance": stance, "language": language, "statement": statement.strip(),
+            "section": section}, None
 
 
-def record_feedback(feedback, is_test):
-    """Add one view to the counts. Only the map, stance, language and tag are kept."""
+def record_feedback(feedback, is_test, now=None):
+    """Add one view to the counts and, when the resident wrote something, keep the form for the council view.
+    A form holds the map, stance, language, topic, section, time and the words with personal details removed.
+    Nothing that says who sent it is ever received."""
     tag = None
     if feedback["statement"]:
         try:
@@ -1190,10 +1243,45 @@ def record_feedback(feedback, is_test):
             ExpressionAttributeNames=names,
             ExpressionAttributeValues={":one": 1, ":now": int(time.time())},
         )
-    logger.info("feedback proposal=%s stance=%s tag=%s language=%s", feedback["proposal_id"], feedback["stance"], tag,
-                feedback["language"])
+    reference = None
+    if TABLE_NAME and not is_test and feedback["statement"]:
+        now = now or time.time()
+        reference = "SP-" + secrets.token_hex(3).upper()
+        _dynamo().put_item(Item={
+            "figure": "%s%013d#%s" % (FORM_PREFIX, int(now * 1000), reference), "reference": reference,
+            "proposal_id": feedback["proposal_id"], "stance": feedback["stance"], "language": feedback["language"],
+            "tag": tag or "other", "section": feedback["section"] or "", "statement": redact(feedback["statement"]),
+            "created": int(now), "expires": int(now) + FORM_DAYS * 86400,
+        })
+    # The log records what happened, never the words.
+    logger.info("feedback proposal=%s stance=%s tag=%s language=%s form=%s", feedback["proposal_id"], feedback["stance"],
+                tag, feedback["language"], bool(reference))
     label = ISSUE_TAGS[tag][0 if feedback["language"] == "en" else 1] if tag else None
-    return {"recorded": bool(TABLE_NAME and not is_test), "tag": tag, "tag_label": label}
+    return {"recorded": bool(TABLE_NAME and not is_test), "tag": tag, "tag_label": label, "reference": reference}
+
+
+def _forms(items):
+    """The newest sent forms, newest first. Expired forms DynamoDB hasn't removed yet are left out."""
+    now = time.time()
+    forms = [
+        {k: item.get(k) for k in ("reference", "proposal_id", "stance", "language", "tag", "section", "statement")}
+        | {"created": int(item.get("created", 0))}
+        for item in items
+        if item.get("figure", "").startswith(FORM_PREFIX) and int(item.get("expires", now + 1)) > now
+    ]
+    return sorted(forms, key=lambda f: -f["created"])[:MAX_FORMS]
+
+
+def reset():
+    """Delete every count and form, so a demo starts fresh. Returns how many items were removed."""
+    if not TABLE_NAME:
+        return 0
+    items = _scan_all()
+    for item in items:
+        _dynamo().delete_item(Key={"figure": item["figure"]})
+    _briefing_cache.clear()
+    logger.info("reset removed=%d", len(items))
+    return len(items)
 
 
 # ---------------------------------------------------------------- briefing
@@ -1228,7 +1316,9 @@ BRIEFING_TOOL = {
 
 _FALLBACK = {
     "en": {
-        "overview": "Residents are mostly raising {top} about {theme}.",
+        "overview": {"concern": "Residents are mostly raising concerns about {theme}.",
+                     "question": "Residents mostly have questions about {theme}.",
+                     "support": "Residents mostly support the proposals on {theme}."},
         "headline": {"concern": "Most feedback on this map is a concern, mainly about {tag}.",
                      "question": "Residents mostly have questions about this map, mainly about {tag}.",
                      "support": "Most feedback on this map supports it, with {tag} mentioned most."},
@@ -1238,7 +1328,9 @@ _FALLBACK = {
         "general": "residents' views",
     },
     "ms": {
-        "overview": "Penduduk kebanyakannya membangkitkan {top} tentang {theme}.",
+        "overview": {"concern": "Penduduk kebanyakannya membangkitkan kebimbangan tentang {theme}.",
+                     "question": "Penduduk kebanyakannya ada soalan tentang {theme}.",
+                     "support": "Penduduk kebanyakannya menyokong cadangan tentang {theme}."},
         "headline": {"concern": "Kebanyakan maklum balas tentang peta ini ialah kebimbangan, terutamanya tentang {tag}.",
                      "question": "Penduduk kebanyakannya ada soalan tentang peta ini, terutamanya tentang {tag}.",
                      "support": "Kebanyakan maklum balas menyokong peta ini, dan {tag} paling banyak disebut."},
@@ -1248,8 +1340,12 @@ _FALLBACK = {
         "general": "pandangan penduduk",
     },
 }
-_STANCE_WORDS = {"en": {"concern": "concerns", "question": "questions", "support": "support"},
-                 "ms": {"concern": "kebimbangan", "question": "soalan", "support": "sokongan"}}
+# On a tie, a concern leads: it is the stance an officer most needs to act on.
+LEAD_ORDER = ("concern", "question", "support")
+
+
+def _lead(stance):
+    return max(LEAD_ORDER, key=lambda s: (stance[s], -LEAD_ORDER.index(s)))
 
 
 def top_issues(summary, limit=MAX_BRIEFING_ISSUES):
@@ -1265,7 +1361,7 @@ def top_issues(summary, limit=MAX_BRIEFING_ISSUES):
             "id": row["id"], "theme": row["theme"], "area": row["area"], "pdf_page": row["pdf_page"],
             "summary_en": figure["summary_en"], "summary_ms": figure.get("summary_ms", figure["summary_en"]),
             "total": fb["total"], "stance": fb["stance"], "asks": row["asks"],
-            "lead": max(STANCES, key=lambda s: (fb["stance"][s], -STANCES.index(s))),
+            "lead": _lead(fb["stance"]),
             "tags": [{"tag": t, "count": n} for t, n in tags],
         })
     issues.sort(key=lambda i: (-i["total"], -i["stance"]["concern"], FIGURE_IDS.index(i["id"])))
@@ -1291,8 +1387,10 @@ def fallback_briefing(issues, language):
                     "action": words["action"][issue["lead"]].format(tag=tag)})
     overview = ""
     if issues:
-        overview = words["overview"].format(top=_STANCE_WORDS[language][issues[0]["lead"]],
-                                            theme=_theme_label(issues[0]["theme"], language).lower())
+        # The overall stance across these maps, about the theme of the busiest map that leans that way.
+        lead = _lead({s: sum(i["stance"][s] for i in issues) for s in STANCES})
+        about = next((i for i in issues if i["lead"] == lead), issues[0])
+        overview = words["overview"][lead].format(theme=_theme_label(about["theme"], language).lower())
     return overview, out
 
 
@@ -1482,6 +1580,12 @@ def handler(event, context):
         except Exception:  # noqa: BLE001
             logger.exception("Pulse read failed")
             return _http(502, {"error": "The council view could not be loaded."})
+    if route == "reset":
+        try:
+            return _http(200, {"removed": reset()})
+        except Exception:  # noqa: BLE001
+            logger.exception("Reset failed")
+            return _http(502, {"error": "The demo could not be reset. Try again."})
     if route == "feedback":
         feedback, error = parse_feedback(event)
         if error:

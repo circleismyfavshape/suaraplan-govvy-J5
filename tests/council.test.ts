@@ -23,29 +23,41 @@ describe("council view without the live briefing", () => {
   });
 });
 
-describe("council issues", () => {
-  it("lists every map with activity, busiest first, with its workflow and sentences", async () => {
+describe("council maps", () => {
+  it("lists every map with activity, busiest first, with its sentences and the residents' own words", async () => {
     const { buildIssues } = await import("../components/suaraplan/council/model");
     const pulse = samplePulse();
     const briefing = templateBriefing(pulse, "en");
-    const issues = buildIssues(pulse, briefing, { "E1.3": { status: "planned", team: "parks", history: [] } }, "en");
+    const issues = buildIssues(pulse, briefing, "en");
     expect(issues.length).toBe(pulse.figures.filter(f => f.asks || f.feedback?.total).length);
     expect(issues[0].id).toBe("B1.3");
-    expect(issues.find(i => i.id === "E1.3")).toMatchObject({ status: "planned", team: "parks", section: "Seksyen 19" });
+    expect(issues.find(i => i.id === "E1.3")).toMatchObject({ section: "Seksyen 19" });
+    expect(issues.find(i => i.id === "E1.3")!.forms.map(f => f.stance)).toEqual(["concern", "support"]);
     // Maps outside the briefing's top three still get a plain sentence from their own counts.
     const quiet = issues.find(i => !briefing.issues.some(b => b.id === i.id))!;
     expect(quiet.headline.length).toBeGreaterThan(20);
     expect(quiet.ai).toBe(false);
-    // A map with questions but no views says so, rather than inventing a stance.
+    // A map with questions but no feedback says so, rather than inventing a stance.
     const asksOnly = issues.find(i => i.views === 0);
-    if (asksOnly) expect(asksOnly.headline).toBe("Residents have asked about this map, but nobody has added a view yet.");
+    if (asksOnly) expect(asksOnly.headline).toBe("Residents have asked about this map, but nobody has sent feedback on it yet.");
   });
 
   it("uses the briefing's sentences only in the briefing's language", async () => {
     const { buildIssues } = await import("../components/suaraplan/council/model");
     const pulse = samplePulse();
     const english = templateBriefing(pulse, "en");
-    const malay = buildIssues(pulse, english, {}, "ms").find(i => i.id === "B1.3")!;
+    const malay = buildIssues(pulse, english, "ms").find(i => i.id === "B1.3")!;
     expect(malay.headline).toMatch(/^Kebanyakan maklum balas/);
+  });
+
+  it("writes plain text an officer can pass on, with the residents' words and the plan's page", async () => {
+    const { briefingText, buildIssues } = await import("../components/suaraplan/council/model");
+    const pulse = samplePulse();
+    const issue = buildIssues(pulse, templateBriefing(pulse, "en"), "en").find(i => i.id === "E1.3")!;
+    const text = briefingText(issue, "en");
+    expect(text).toMatch(/^Rajah E1\.3: /);
+    expect(text).toContain(`page ${issue.page} of the draft plan`);
+    expect(text).toContain('- Concern, Seksyen 19: "Parking near the playground is already full in the evenings."');
+    expect(text).not.toMatch(/MyKad|phone|SP-SAMPLE/);
   });
 });

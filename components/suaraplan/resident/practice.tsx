@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowRight, Check, Mic, X } from "lucide-react";
+import { ArrowLeft, Check, Mic, X } from "lucide-react";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { BrandMark } from "../brand-mark";
 import { figure, imageUrl, themes } from "../plan-records";
-import { profileStore, useProfile } from "./profile";
+import { useProfile } from "./profile";
 import styles from "./practice.module.css";
 
 /*
@@ -42,15 +42,15 @@ const SCENES: Scene[] = [
     stage: ExplainStage,
   },
   {
-    title: "Add your view",
-    body: "Say if you support it, have a concern, or have a question. Add a sentence if you like.",
-    look: ["Your words are never stored.", "Only the topic is counted, like Parking +1."],
+    title: "Send your feedback",
+    body: "Say if you support it, have a concern or have a question, then say why in your own words.",
+    look: ["The council reads your words and sees your section.", "Leave out your name, MyKad number, phone number and address."],
     stage: ViewStage,
   },
   {
     title: "The council sees it",
-    body: "MBPJ's planning team sees how many residents raise each issue on each map, ranked, with a suggested next step.",
-    look: ["No names and no messages reach the council, only counts.", "In this demo the consultation is a historical example."],
+    body: "MBPJ's planning team sees which issues residents raise most on each map, with a suggested next step, and reads each resident's feedback.",
+    look: ["Your feedback shows up in the council view as soon as you send it.", "In this demo the consultation is a historical example."],
     stage: CouncilStage,
   },
 ];
@@ -70,13 +70,12 @@ export function Practice() {
   }, []);
   // Straight after sign-up, or until the resident has seen it once.
   useEffect(() => {
-    if (profile && (!profile.practiced || new URLSearchParams(location.search).has("welcome"))) setOpen(true);
+    if (profile && new URLSearchParams(location.search).has("welcome")) setOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.firstName]);
 
   const close = useCallback(() => {
     setOpen(false);
-    profileStore.update({ practiced: true });
     if (location.search.includes("welcome")) history.replaceState(null, "", location.pathname + location.hash);
   }, []);
   const go = useCallback((to: number) => {
@@ -134,7 +133,7 @@ export function Practice() {
               <div className={styles.nav}>
                 <button type="button" className={styles.backButton} onClick={() => go(index - 1)} disabled={index === 0}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
                 <button type="button" className={styles.next} onClick={() => go(index + 1)}>
-                  {index === SCENES.length - 1 ? "Ask my first question" : "Next"} <ArrowRight size={16} aria-hidden="true" />
+                  {index === SCENES.length - 1 ? "Ask my first question" : "Next"}
                 </button>
               </div>
               {index === 0 && <button type="button" className={styles.skip} onClick={close}>Skip, I know how it works</button>}
@@ -242,17 +241,16 @@ function ViewStage({ reduced }: { reduced: boolean }) {
   const typed = useTyped(step >= 2 ? "Parking dekat taman ni dah penuh waktu petang." : "", reduced, 0, 30);
   return (
     <div className={styles.viewCard}>
-      <h4>Your view on Rajah {record.id}</h4>
+      <h4>Feedback on Rajah {record.id}</h4>
       <div className={styles.stances}>
         {["Support", "Concern", "Question"].map(s => <span key={s} data-on={(s === "Concern" && step >= 1) || undefined}>{s}</span>)}
       </div>
-      <div className={styles.sentence}>{typed || <span className={styles.placeholder}>Add a sentence (optional)</span>}</div>
-      <span className={styles.addButton} data-pressed={step >= 3 || undefined}>Add my view</span>
+      <div className={styles.sentence}>{typed || <span className={styles.placeholder}>Your feedback, in your own words</span>}</div>
+      <span className={styles.addButton} data-pressed={step >= 3 || undefined}>Send to the council</span>
       <AnimatePresence>
         {step >= 4 && (
           <motion.div className={styles.counted} initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={motionTokens.spring.smooth}>
-            <span className={styles.redacted}>Parking dekat taman ni dah penuh waktu petang.</span>
-            <span className={styles.chip}>Counted: <b>Parking +1</b></span>
+            <span className={styles.chip}>Sent as <b>a resident of Seksyen 19</b>, filed under <b>Parking</b></span>
           </motion.div>
         )}
       </AnimatePresence>

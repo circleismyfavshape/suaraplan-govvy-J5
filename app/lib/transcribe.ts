@@ -113,92 +113,127 @@ export function applyTranscript(state: { done: string; partial: string }, messag
 
 /* --------------------------------------------------------------- the session */
 
-export type VoiceSession = { stop: () => void };
+export type VoiceSession = { stop: () => void; cancel: () => void };
 
-/**
- * Starts listening. onText gets the whole transcript so far each time it changes. onEnd is called once, with an error
- * message if something went wrong. language is "en" or "ms".
- */
-export async function startTranscribe(
+/** Streams recognized text until the resident stops recording or leaves the composer. */
+export function startTranscribe(
   language: "en" | "ms",
   signUrl: (language: "en" | "ms") => Promise<{ url: string }>,
   onText: (text: string) => void,
   onEnd: (error?: string) => void,
-  onSound?: (hearing: boolean) => void,
-): Promise<VoiceSession> {
+): VoiceSession {
   let ended = false;
-  let stream: MediaStream | null = null, context: AudioContext | null = null, socket: WebSocket | null = null;
+  let stopping = false;
+  let stream: MediaStream | undefined;
+  let context: AudioContext | undefined;
+  let socket: WebSocket | undefined;
   let timer = 0;
-  const finish = (error?: string) => {
+
+  function releaseMicrophone() {
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = undefined;
+    void context?.close().catch(() => undefined);
+    context = undefined;
+  }
+
+  function cancel() {
     if (ended) return;
     ended = true;
     clearTimeout(timer);
-    stream?.getTracks().forEach((t) => t.stop());
-    void context?.close().catch(() => undefined);
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      // An empty audio event tells Transcribe we're done; it sends the last words, then closes.
-      try { socket.send(encodeAudioEvent(new Uint8Array(0))); } catch { /* closing anyway */ }
-      setTimeout(() => socket?.close(), 1500);
-    }
-    onSound?.(false);
+    releaseMicrophone();
+    socket?.close();
+  }
+
+  function finish(error?: string) {
+    if (ended) return;
+    cancel();
     onEnd(error);
-  };
-
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  } catch (e) {
-    const name = (e as DOMException)?.name;
-    finish(name === "NotAllowedError" ? "Microphone access is blocked. Allow it in the address bar, or type instead."
-      : name === "NotFoundError" ? "No microphone was found. Connect one, or type instead." : "The microphone couldn't start. Type instead.");
-    return { stop: () => finish() };
   }
-  let url: string;
-  try {
-    url = (await signUrl(language)).url;
-  } catch (e) {
-    finish(e instanceof Error ? e.message : "Voice input isn't available right now. Type instead.");
-    return { stop: () => finish() };
-  }
-  if (ended) return { stop: () => undefined };
 
-  const state = { done: "", partial: "" };
-  socket = new WebSocket(url);
-  socket.binaryType = "arraybuffer";
-  socket.onmessage = (event) => {
-    try {
-      const message = decodeMessage(new Uint8Array(event.data as ArrayBuffer));
-      if (message.headers[":message-type"] !== "event") {
-        const detail = (message.body as { Message?: string })?.Message;
-        finish(detail && /language/i.test(detail) ? "That language isn't available for voice right now. Type instead."
-          : "Voice input stopped. Type instead, or try again.");
-        return;
-      }
-      onText(applyTranscript(state, message));
-    } catch {
-      finish("Voice input stopped. Type instead, or try again.");
+  function stop() {
+    if (ended || stopping) return;
+    if (socket?.readyState !== WebSocket.OPEN) {
+      finish();
+      return;
     }
-  };
-  socket.onerror = () => finish("Couldn't reach the voice service. Type instead, or try again.");
-  socket.onclose = () => finish();
+    stopping = true;
+    clearTimeout(timer);
+    releaseMicrophone();
+    // Send the end-of-stream marker and accept the final transcript before closing.
+    try {
+      socket.send(encodeAudioEvent(new Uint8Array(0)));
+      timer = window.setTimeout(() => finish(), 1500);
+    } catch {
+      finish();
+    }
+  }
 
-  socket.onopen = () => {
-    context = new AudioContext();
-    const source = context.createMediaStreamSource(stream!);
-    // ScriptProcessor is old but works everywhere without a separate worklet file; 4096 samples is about 85 ms.
-    const processor = context.createScriptProcessor(4096, 1, 1);
-    let loud = false;
-    processor.onaudioprocess = (e) => {
-      if (ended || socket?.readyState !== WebSocket.OPEN) return;
-      const samples = e.inputBuffer.getChannelData(0);
-      let peak = 0;
-      for (let i = 0; i < samples.length; i += 16) peak = Math.max(peak, Math.abs(samples[i]));
-      if ((peak > 0.06) !== loud) { loud = peak > 0.06; onSound?.(loud); }
-      socket.send(encodeAudioEvent(toPcm16k(samples, context!.sampleRate)));
+  async function connect() {
+    if (ended) return;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (error) {
+      const name = (error as DOMException)?.name;
+      finish(name === "NotAllowedError" ? "Microphone access is blocked. Allow it in the address bar, or type instead."
+        : name === "NotFoundError" ? "No microphone was found. Connect one, or type instead." : "The microphone couldn't start. Type instead.");
+      return;
+    }
+    if (ended) {
+      releaseMicrophone();
+      return;
+    }
+    try {
+      const { url } = await signUrl(language);
+      if (ended) return;
+      socket = new WebSocket(url);
+    } catch {
+      finish("Couldn't reach the voice service. Type instead, or try again.");
+      return;
+    }
+
+    const state = { done: "", partial: "" };
+    socket.binaryType = "arraybuffer";
+    socket.onmessage = (event) => {
+      if (ended) return;
+      try {
+        const message = decodeMessage(new Uint8Array(event.data as ArrayBuffer));
+        if (message.headers[":message-type"] !== "event") {
+          const detail = (message.body as { Message?: string })?.Message;
+          finish(detail && /language/i.test(detail) ? "That language isn't available for voice right now. Type instead."
+            : "Voice input stopped. Type instead, or try again.");
+          return;
+        }
+        onText(applyTranscript(state, message));
+      } catch {
+        finish("Voice input stopped. Type instead, or try again.");
+      }
     };
-    source.connect(processor);
-    processor.connect(context.destination);
-    timer = window.setTimeout(() => finish(), MAX_SECONDS * 1000);
-  };
+    socket.onerror = () => finish("Couldn't reach the voice service. Type instead, or try again.");
+    socket.onclose = () => finish();
+    socket.onopen = () => {
+      if (ended || !stream) return;
+      try {
+        const audio = new AudioContext();
+        context = audio;
+        const source = audio.createMediaStreamSource(stream);
+        // ScriptProcessor avoids a separate worklet file. At 48 kHz, 4096 samples is about 85 ms.
+        const processor = audio.createScriptProcessor(4096, 1, 1);
+        processor.onaudioprocess = (event) => {
+          if (ended || stopping || socket?.readyState !== WebSocket.OPEN) return;
+          const samples = event.inputBuffer.getChannelData(0);
+          socket.send(encodeAudioEvent(toPcm16k(samples, audio.sampleRate)));
+        };
+        source.connect(processor);
+        processor.connect(audio.destination);
+        timer = window.setTimeout(stop, MAX_SECONDS * 1000);
+      } catch {
+        finish("The microphone couldn't start. Type instead.");
+      }
+    };
+  }
 
-  return { stop: () => finish() };
+  void Promise.resolve().then(connect);
+  return { stop, cancel };
 }

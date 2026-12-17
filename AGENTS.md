@@ -19,7 +19,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Current stack
 
 - The frontend uses Next.js App Router, React, TypeScript and plain CSS, with MapLibre GL JS and OpenFreeMap for the 3D map. [Frontend stack](README.md#website)
-- API Gateway routes requests to a Python 3.13 Lambda that uses Amazon Bedrock for inference and DynamoDB for aggregate counts.
+- API Gateway routes requests to a Python 3.13 Lambda that uses Amazon Bedrock for inference and DynamoDB for counts and residents' feedback forms (no identity, personal numbers removed).
   AWS SAM defines the infrastructure. [AWS template](infra/template.yaml)
 - CloudFront serves the static Next.js export from S3.
   Check UI changes with `bun run build:static`. [Deployment guide](REDEPLOY.md)

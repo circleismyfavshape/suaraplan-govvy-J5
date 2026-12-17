@@ -53,7 +53,7 @@ function Page({ p, index, id, lift: liftAt, rest }: { p: MotionValue<number>; in
   return (
     <motion.figure className={styles.page} style={{ ...vars({ "--lift": lift, "--done": done, "--arc": arc, "--tilt": `${-2.5 + index * 2}deg` }), zIndex }} aria-hidden="true">
       <img src={imageUrl(record.image_preview)} alt="" decoding="async" />
-      <figcaption className={styles.tag}>Rajah {record.id} · page {record.pdf_page}</figcaption>
+      <figcaption className={styles.tag}>Rajah {record.id}, page {record.pdf_page}</figcaption>
     </motion.figure>
   );
 }
@@ -170,7 +170,7 @@ export function PlanStory() {
         <Beat p={p} at={[0.31, 0.43]}>
           <h2 className={styles.title}>Ask in your own words.</h2>
           <p className={styles.bubble}>Is anything planned for the playground on Jalan 19/9?</p>
-          <p className={styles.lede}>Type or speak. Residents sign in once with their MyKad, then ask anything.</p>
+          <p className={styles.lede}>Type or speak. Sign in with your email or try the demo.</p>
         </Beat>
 
         <Beat p={p} at={[0.43, 0.555]}>
@@ -193,7 +193,7 @@ export function PlanStory() {
 
         <Beat p={p} at={[0.695, 0.81]}>
           <h2 className={styles.title}>The council sees what matters to you.</h2>
-          <p className={styles.lede}>SuaraPlan counts which topics people ask about. It never keeps your name or your words.</p>
+          <p className={styles.lede}>Officers see your feedback grouped by topic. Your account details stay private.</p>
           <motion.div className={styles.chart} style={vars({ "--grow": bars })}>
             <div className={styles.chartHead}><span>Questions by topic</span><Badge tone="warning" size="sm">Sample numbers</Badge></div>
             {sampleTopics.map(topic => (

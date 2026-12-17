@@ -1,3 +1,4 @@
+import { AccountGate } from "@/components/suaraplan/account-gate";
 import type { Metadata } from "next";
 import { CouncilApp } from "@/components/suaraplan/council/council-app";
 
@@ -8,10 +9,8 @@ export const metadata: Metadata = {
 
 export default function CouncilPage() {
   return (
-    <>
-      {/* The static export reads the API address and usage key from config.js, written at deploy time. */}
-      {process.env.STATIC_EXPORT === "1" && <script src="/config.js"></script>}
+    <AccountGate role="officer">
       <CouncilApp />
-    </>
+    </AccountGate>
   );
 }

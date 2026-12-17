@@ -1,113 +1,158 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check } from "lucide-react";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
-import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Verification, type LoginResult } from "./resident/verification";
+import { request } from "@/app/lib/api";
 import { LinkButton } from "./link-button";
 import styles from "./sign-in-panel.module.css";
 
-type Role = "resident" | "officer";
-type Step = "email" | "code" | "done";
+type Step = "login" | "forgot" | "recover" | "resend" | "confirm";
 
-/** Design preview only: nothing is sent and no account exists. The real council sign-in is an open decision (milestone M1). */
-const PREVIEW_CODE = "123456";
-const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
+export function enterApp(role: "resident" | "officer", welcome = false) {
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel("suaraplan-auth");
+    channel.postMessage("changed");
+    channel.close();
+  }
+  location.replace(role === "officer" ? "/council" : welcome ? "/ask?welcome" : "/ask");
+}
+
+export function TryDemo() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <>
+      <Button type="button" size="lg" variant="secondary" loading={busy} onClick={async () => {
+        setBusy(true);
+        try {
+          await request("demo", {});
+          enterApp("resident", true);
+        } catch {
+          setError("Demo unavailable. Please try again shortly.");
+          setBusy(false);
+        }
+      }}>Try the resident demo</Button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
 
 export function SignInPanel() {
-  const reduced = useReducedMotion() ?? false;
-  const [role, setRole] = useState<Role>("officer");
-  const [step, setStep] = useState<Step>("email");
+  const [result, setResult] = useState<LoginResult>();
+  const [officer, setOfficer] = useState(false);
+  const [step, setStep] = useState<Step>("login");
   const [email, setEmail] = useState("");
-  const [emailError, setEmailError] = useState<string>();
+  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState<string>();
-  const [sending, setSending] = useState(false);
-  const [direction, setDirection] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  const go = (next: Step, towards = 1) => { setDirection(towards); setStep(next); };
+  useEffect(() => {
+    setOfficer(new URLSearchParams(location.search).get("role") === "officer");
+  }, []);
 
-  const sendCode = (event: FormEvent) => {
+  function change(next: Step, message = "") {
+    setStep(next);
+    setError("");
+    setNotice(message);
+    setPassword("");
+    setCode("");
+  }
+
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!isEmail(email)) { setEmailError("Enter an email address like name@example.gov.my."); return; }
-    setEmailError(undefined);
-    setSending(true);
-    window.setTimeout(() => { setSending(false); setCode(""); setCodeError(undefined); go("code"); }, 700);
-  };
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (step === "login") {
+        const login = await request<LoginResult>(officer ? "officer" : "login", { email, password });
+        setPassword("");
+        if (login.next) setResult(login);
+        else enterApp(officer ? "officer" : "resident");
+      } else if (step === "forgot" || step === "resend") {
+        await request(step, { email });
+        change(step === "forgot" ? "recover" : "confirm", "If this email is eligible, check your inbox and spam folder for a code.");
+      } else {
+        await request(step, { email, code, password });
+        change("login", step === "recover" ? "Password updated. Sign in again." : "Email verified. You can sign in now.");
+      }
+    } catch (err) {
+      setError(err instanceof TypeError ? "Check your connection and try again." : (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  const checkCode = (value: string) => {
-    setCode(value);
-    if (value.length < 6) { setCodeError(undefined); return; }
-    if (value === PREVIEW_CODE) go("done");
-    else setCodeError("That code doesn't match. Check the latest email and try again.");
-  };
+  if (result) return (
+    <section className={styles.panel}>
+      <Verification result={result} onReady={() => enterApp("resident", true)}
+        onExit={() => { setResult(undefined); change("login"); }} />
+    </section>
+  );
 
-  const slide = {
-    initial: (d: number) => reduced ? { opacity: 0 } : { opacity: 0, x: d * 24, filter: `blur(${motionTokens.blur.soft}px)` },
-    animate: { opacity: 1, x: 0, filter: "blur(0px)" },
-    exit: (d: number) => reduced ? { opacity: 0 } : { opacity: 0, x: d * -16, filter: `blur(${motionTokens.blur.subtle}px)` },
-  };
-  const view = role === "resident" ? "resident" : step;
+  const verifying = step === "confirm" || step === "recover";
+  const title = {
+    login: officer ? "Council sign-in" : "Welcome back",
+    forgot: "Reset your password",
+    recover: "Choose a new password",
+    resend: "Request a new code",
+    confirm: "Verify and set a password",
+  }[step];
 
   return (
-    <motion.section className={styles.panel} layout={!reduced} transition={motionTokens.spring.smooth} aria-labelledby="sign-in-title">
-      <SegmentedControl fullWidth label="I am a" value={role} onValueChange={value => { setRole(value as Role); setDirection(value === "resident" ? -1 : 1); }}
-        options={[{ value: "resident", label: "Resident" }, { value: "officer", label: "Council officer" }]} />
-
-      <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-        <motion.div key={view} className={styles.step} custom={direction} variants={slide} initial="initial" animate="animate" exit="exit"
-          transition={{ x: motionTokens.spring.smooth, opacity: { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] }, filter: { duration: motionTokens.duration.standard } }}>
-
-          {view === "resident" && <>
-            <header className={styles.head}>
-              <h1 id="sign-in-title">Residents join with their MyKad</h1>
-              <p>A two-minute check shows you live in Seksyen 19, 51 or 51A. In this demo it is simulated: nothing you enter leaves your browser.</p>
-            </header>
-            <div className={styles.actions}>
-              <LinkButton href="/join" size="lg">Join as a resident</LinkButton>
-              <LinkButton href="/ask" size="lg" variant="ghost">Already joined on this device</LinkButton>
-            </div>
-          </>}
-
-          {view === "email" && <form className={styles.form} onSubmit={sendCode} noValidate>
-            <header className={styles.head}>
-              <h1 id="sign-in-title">Sign in to the council view</h1>
-              <p>For the planning team. We&apos;ll email you a 6-digit code.</p>
-            </header>
-            <Input label="Work email" type="email" autoComplete="email" inputMode="email" placeholder="name@example.gov.my"
-              value={email} onChange={event => { setEmail(event.target.value); if (emailError) setEmailError(undefined); }}
-              error={emailError} description="Design preview: no email is sent." />
-            <Button type="submit" size="lg" loading={sending} className={styles.wide}>Email me a code</Button>
-          </form>}
-
-          {view === "code" && <div className={styles.form}>
-            <header className={styles.head}>
-              <h1 id="sign-in-title">Check your email</h1>
-              <p>We sent a code to <strong>{email.trim()}</strong>. In this preview the code is {PREVIEW_CODE}.</p>
-            </header>
-            <OtpInput label="6-digit code" value={code} onChange={checkCode} error={codeError} autoFocus />
-            <Button variant="ghost" onClick={() => go("email", -1)}>Use a different email</Button>
-          </div>}
-
-          {view === "done" && <div className={styles.form}>
-            <motion.span className={styles.tick} initial={reduced ? false : { scale: .6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={motionTokens.spring.snappy}>
-              <Check size={22} aria-hidden="true" />
-            </motion.span>
-            <header className={styles.head}>
-              <h1 id="sign-in-title">You&apos;re signed in</h1>
-              <p>This is a preview: no account was checked. Turn on Officer tools in the council view to post updates.</p>
-            </header>
-            <div className={styles.actions}>
-              <LinkButton href="/council" size="lg">Open the council view</LinkButton>
-              <Button variant="ghost" size="lg" onClick={() => { setEmail(""); go("email", -1); }}>Sign out</Button>
-            </div>
-          </div>}
-        </motion.div>
-      </AnimatePresence>
-    </motion.section>
+    <section className={styles.panel} aria-labelledby="sign-in-title">
+      {step === "login" && (
+        <SegmentedControl fullWidth label="I am a" value={officer ? "officer" : "resident"}
+          onValueChange={value => {
+            if (busy) return;
+            setOfficer(value === "officer");
+            setEmail("");
+            change("login");
+          }}
+          options={[{ value: "resident", label: "Resident" }, { value: "officer", label: "Council officer" }]} />
+      )}
+      <form className={styles.form} onSubmit={submit}>
+        <header className={styles.head}>
+          <h1 id="sign-in-title">{title}</h1>
+          {officer && <p>Use the email and password assigned by your administrator.</p>}
+          {notice && <p role="status">{notice}</p>}
+        </header>
+        {verifying ? (
+          <OtpInput label="Six-digit email code" value={code} onChange={setCode} autoFocus />
+        ) : (
+          <Input label={officer ? "Work email" : "Email address"} type="email" autoComplete="username" required
+            value={email} maxLength={254} onChange={e => setEmail(e.target.value)} />
+        )}
+        {verifying && <input type="hidden" autoComplete="username" value={email} />}
+        {(step === "login" || verifying) && (
+          <Input label={step === "login" ? "Password" : "New password"} type="password" required
+            minLength={verifying ? 15 : 1} maxLength={128}
+            description={verifying ? "At least 15 characters, without spaces." : undefined}
+            autoComplete={step === "login" ? "current-password" : "new-password"}
+            value={password} onChange={e => setPassword(e.target.value)} />
+        )}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        <Button type="submit" size="lg" loading={busy} disabled={verifying && code.length !== 6}>
+          {step === "login" ? "Sign in" : verifying ? "Confirm" : "Email me a code"}
+        </Button>
+        {step !== "login" && <Button type="button" variant="ghost" onClick={() => change("login")}>Back to sign-in</Button>}
+      </form>
+      {step === "login" && (officer ? (
+        <LinkButton variant="secondary" href="/council?sample=1">Explore the sample dashboard</LinkButton>
+      ) : (
+        <div className={styles.actions}>
+          <Button type="button" variant="ghost" onClick={() => change("forgot")}>Forgot password?</Button>
+          <Button type="button" variant="ghost" onClick={() => change("resend")}>Finish verifying my email</Button>
+          <LinkButton href="/join" variant="secondary" size="lg">Create a resident account</LinkButton>
+          <TryDemo />
+        </div>
+      ))}
+    </section>
   );
 }

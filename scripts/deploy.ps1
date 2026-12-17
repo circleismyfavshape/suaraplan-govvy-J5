@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1                 # backend + website
 #   powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1 -FrontendOnly   # website only
 #
-# The API key value goes straight into out/config.js (git-ignored) and is never printed.
+# CloudFront supplies the usage key at the origin. Never write it into the static export.
 param(
   [string]$ModelId = $(if ($env:MODEL_ID) { $env:MODEL_ID } else { "global.anthropic.claude-haiku-5-5" }),
   [string]$FallbackModelId = $(if ($env:FALLBACK_MODEL_ID) { $env:FALLBACK_MODEL_ID } else { "global.amazon.nova-2-lite-v1:0" }),
@@ -56,12 +56,8 @@ $outputs = aws cloudformation describe-stacks --stack-name $Stack --query "Stack
 Assert-Ok "describe-stacks"
 function Get-Output([string]$Key) { ($outputs | Where-Object { $_.OutputKey -eq $Key }).OutputValue }
 
-$apiKey = aws apigateway get-api-key --api-key (Get-Output "ApiKeyId") --include-value --query value --output text `
-  @AwsArgs
-Assert-Ok "get-api-key"
-$config = 'window.APP_CONFIG = { apiUrl: "' + (Get-Output "ApiUrl") + '", apiKey: "' + $apiKey.Trim() + '" };'
-[IO.File]::WriteAllText((Join-Path $ExportDir "config.js"), $config, (New-Object Text.UTF8Encoding $false))
-Remove-Variable apiKey, config
+# Replace any previously cached public config, including builds made before the key rotation.
+[IO.File]::WriteAllText((Join-Path $ExportDir "config.js"), "// Same-origin API", (New-Object Text.UTF8Encoding $false))
 
 $bucket = "s3://" + (Get-Output "FrontendBucketName") + "/"
 # s3 sync skips a file whose size is unchanged and whose copy in the bucket is newer. Rebuilt pages often keep their

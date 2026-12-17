@@ -1,0 +1,176 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SuaraPlan account directories and short-lived sessions. No SMS, paid threat protection or SES identity.
+Resources:
+  Residents:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: suaraplan-residents
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AutoVerifiedAttributes: [email]
+      EmailConfiguration: {EmailSendingAccount: COGNITO_DEFAULT}
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Verify your SuaraPlan email
+        EmailMessage: 'Your SuaraPlan verification code is {####}. Only enter it on SuaraPlan. If you did not request a code, ignore this email.'
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Priority: 1, Name: verified_email}]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 15
+          RequireUppercase: false
+          RequireLowercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+      Schema:
+        - Name: section
+          AttributeDataType: String
+          Mutable: true
+          StringAttributeConstraints: {MaxLength: '24'}
+  Officers:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: suaraplan-council
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 6
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+  ResidentClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Residents
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      WriteAttributes: [email, given_name, phone_number, 'custom:section']
+      ReadAttributes: [email, email_verified, given_name, phone_number, 'custom:section']
+  OfficerClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Officers
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ReadAttributes: [email]
+  # Separate confirmation codes keep the resident's sign-in password unchanged after review.
+  Activations:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: suaraplan-activations
+      UserPoolTier: LITE
+      EmailConfiguration: {EmailSendingAccount: COGNITO_DEFAULT}
+      # This pool only delivers the numeric approval challenge. No resident signs in here.
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: Your SuaraPlan application is approved
+          EmailMessage: 'Your MyKad review is complete.<br><br>Your six-digit approval code is<br><strong>{####}</strong><br><br>Sign in to SuaraPlan as {username} with your original password, then enter this code. It expires in one day. Never share it.'
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 6
+          RequireUppercase: false
+          RequireLowercase: false
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 1
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Priority: 1, Name: admin_only}]
+  ActivationClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Activations
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH]
+      WriteAttributes: [email]
+      ReadAttributes: [email]
+  Reviews:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: {ReadCapacityUnits: 4, WriteCapacityUnits: 4}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+  Documents:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireReviewPhotos
+            Status: Enabled
+            ExpirationInDays: 7
+  DocumentsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Documents
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Documents.Arn, !Sub '${Documents.Arn}/*']
+            Condition:
+              Bool: {'aws:SecureTransport': 'false'}
+  Sessions:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: {ReadCapacityUnits: 8, WriteCapacityUnits: 10}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+Outputs:
+  ActivationPool:
+    Value: !Ref Activations
+    Export: {Name: SuaraPlan-ActivationPool}
+  ActivationClient:
+    Value: !Ref ActivationClient
+    Export: {Name: SuaraPlan-ActivationClient}
+  Reviews:
+    Value: !Ref Reviews
+    Export: {Name: SuaraPlan-Reviews}
+  Documents:
+    Value: !Ref Documents
+    Export: {Name: SuaraPlan-Documents}
+  ResidentPool:
+    Value: !Ref Residents
+    Export: {Name: SuaraPlan-ResidentPool}
+  OfficerPool:
+    Value: !Ref Officers
+    Export: {Name: SuaraPlan-OfficerPool}
+  ResidentClient:
+    Value: !Ref ResidentClient
+    Export: {Name: SuaraPlan-ResidentClient}
+  OfficerClient:
+    Value: !Ref OfficerClient
+    Export: {Name: SuaraPlan-OfficerClient}
+  Sessions:
+    Value: !Ref Sessions
+    Export: {Name: SuaraPlan-Sessions}
