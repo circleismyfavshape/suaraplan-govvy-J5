@@ -21,7 +21,7 @@ The [original Kiro prompt](kiro-prompts/2-deploy.md) records the initial setup.
 | Frontend bucket | my-partyrock-app-app-frontendbucket-0szeeof6ud7g |
 | CloudFront distribution | E1HOCKGQI23LD6 |
 | API key ID | Read the current `ApiKeyId` stack output. |
-| Bedrock model | global.amazon.nova-2-lite-v1:0 |
+| Bedrock model | Claude Haiku 5.5 primary and Claude Haiku 4.5 fallback. See [Model](#model). |
 
 The website address, API address, bucket, distribution and key ID all change in a new sandbox. Read them from the stack outputs.
 
@@ -38,9 +38,14 @@ Set `role-to-assume` in the workflow to the `GitHubFrontendDeployRoleArn` stack 
 
 ## Model
 
-Claude Haiku 4.5 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) is the template default, but this sandbox refuses it with "Model use case details have not been submitted". To use it, submit the one-time form in the Bedrock console (Model catalog → Claude Haiku 4.5), wait up to 15 minutes, then deploy without the `--parameter-overrides` line and rerun the live tests. Until then the app runs on Nova 2 Lite.
+The primary profile is `global.anthropic.claude-haiku-5-5` and the fallback is `global.anthropic.claude-haiku-4-5-20251001-v1:0`. Pass both parameters explicitly. CloudFormation can reuse old parameter values. The PowerShell script reads `MODEL_ID` and `FALLBACK_MODEL_ID` from the shell, so verify both before deploying. See [model selection](docs/model-choice.md).
 
-`sam deploy` keeps the previous value of a parameter it is not given, so always pass `ModelId` explicitly.
+Check the live Lambda configuration and recent fallback logs after deployment:
+
+```
+aws lambda get-function-configuration --function-name my-partyrock-app-app-chat --profile sandbox --region ap-southeast-5 --query "Environment.Variables.[MODEL_ID,FALLBACK_MODEL_ID]"
+aws logs tail /aws/lambda/my-partyrock-app-app-chat --profile sandbox --region ap-southeast-5 --since 10m --filter-pattern '"Main model failed"'
+```
 
 ## Local deployments
 
@@ -49,15 +54,15 @@ Use the [AWS CLI instructions](AGENTS.md#aws-cli) to sign in and verify the loca
 Model check (`hi.json` holds `[{"role":"user","content":[{"text":"hi"}]}]`):
 
 ```
+aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.anthropic.claude-haiku-5-5 --messages file://hi.json --inference-config maxTokens=20
 aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.anthropic.claude-haiku-4-5-20251001-v1:0 --messages file://hi.json --inference-config maxTokens=20
-aws bedrock-runtime converse --profile sandbox --region ap-southeast-5 --model-id global.amazon.nova-2-lite-v1:0 --messages file://hi.json --inference-config maxTokens=20
 ```
 
 Validate and deploy (no `sam build`):
 
 ```
 sam validate --lint --template infra/template.yaml --region ap-southeast-5 --profile sandbox
-sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.amazon.nova-2-lite-v1:0
+sam deploy --template-file infra/template.yaml --stack-name my-partyrock-app-app --resolve-s3 --capabilities CAPABILITY_IAM --region ap-southeast-5 --profile sandbox --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides ModelId=global.anthropic.claude-haiku-5-5 FallbackModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0
 ```
 
 [Account access](docs/accounts.md) covers the separate authentication stack. For an existing stack, preserve the previous `OriginKey` and `SiteOrigin` parameters. The key must never be written to browser configuration or echoed during deployment.

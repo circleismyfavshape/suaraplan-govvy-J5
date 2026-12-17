@@ -8,7 +8,7 @@ import time
 import urllib.parse
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault("MODEL_ID", "global.amazon.nova-2-lite-v1:0")
+os.environ.setdefault("MODEL_ID", "global.anthropic.claude-haiku-5-5")
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-southeast-5")
 
 sys.path.insert(0, os.path.join(REPO, "backend", "chat"))

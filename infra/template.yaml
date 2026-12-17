@@ -29,7 +29,7 @@ Parameters:
     Description: Bedrock model or inference profile ID used by the chat Lambda. Must start with "global.".
   FallbackModelId:
     Type: String
-    Default: global.amazon.nova-2-lite-v1:0
+    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
     Description: Model the Lambda uses once if the main model is busy, slow or failing. Must start with "global.".
   # Team addresses for the error alarm (the budget is in infra/budget.yaml). Kept out of the repository: scripts/deploy.ps1 passes
   # them from the ALERT_EMAILS environment variable (comma-separated, up to five). Empty means no alert is sent.
